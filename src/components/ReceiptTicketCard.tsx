@@ -35,8 +35,8 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
   const [showConfetti, setShowConfetti] = React.useState(false);
 
   // Soft gray card background for peeking shadow receipt, white for active front receipt
-  const cardBgClass = isPeekingShadow ? 'bg-[#E3E8E4]' : 'bg-white';
-  const cardSvgFill = isPeekingShadow ? '#E3E8E4' : '#FFFFFF';
+  const cardBgClass = isPeekingShadow ? 'bg-[#E4E8E5]' : 'bg-white';
+  const cardSvgFill = isPeekingShadow ? '#E4E8E5' : '#FFFFFF';
 
   const displayStoreName =
     storeName?.trim() ||
@@ -136,7 +136,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
             <div
               className={`flex-1 ${cardBgClass} border-t ${
                 hideBrokenLine
-                  ? 'border-solid border-[#D4DBD5]'
+                  ? 'border-solid border-[#D8DCD9]'
                   : 'border-dashed border-[#DCE1DC] border-t-2'
               }`}
             />

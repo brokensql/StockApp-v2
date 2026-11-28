@@ -65,6 +65,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallbackDenylist: [/^\/__cookie_check/],
           cleanupOutdatedCaches: true,
@@ -83,15 +84,39 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
     },
     optimizeDeps: {
-      include: ['react', 'react-dom', 'lucide-react', 'lottie-web'],
+      include: ['react', 'react-dom', 'lucide-react', 'lottie-web/build/player/lottie_light'],
     },
     build: {
       chunkSizeWarningLimit: 1000,
       rollupOptions: {
         output: {
-          manualChunks: {
-            'zxing-vendor': ['@zxing/browser', '@zxing/library'],
-            'motion-vendor': ['motion', 'framer-motion'],
+          manualChunks(id) {
+            if (id.includes('/src/assets/lottie/')) {
+              return 'lottie-assets';
+            }
+            if (id.includes('node_modules')) {
+              if (id.includes('/lucide-react/')) return 'icons-vendor';
+              if (id.includes('/lottie-web/')) return 'lottie-vendor';
+              if (id.includes('/@zxing/')) return 'zxing-vendor';
+              if (id.includes('/motion/') || id.includes('/framer-motion/')) {
+                return 'motion-vendor';
+              }
+              if (
+                id.includes('/react/') ||
+                id.includes('/react-dom/') ||
+                id.includes('/scheduler/')
+              ) {
+                return 'react-vendor';
+              }
+              if (
+                id.includes('/@capacitor/') ||
+                id.includes('/@capacitor-community/') ||
+                id.includes('/html-to-image/') ||
+                id.includes('/sonner/')
+              ) {
+                return 'vendor-utils';
+              }
+            }
           },
         },
       },

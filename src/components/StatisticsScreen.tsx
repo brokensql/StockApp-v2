@@ -215,7 +215,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
         >
           <div
             id="kpi-metrics-container"
-            className="bg-white border border-[#E1E6E2] rounded-2xl p-4.5 shadow-[0_2px_8px_rgba(32,37,34,0.02)] grid grid-cols-2 divide-x divide-[#E1E6E2]"
+            className="bg-white border border-[#E1E6E2] rounded-[22px] sm:rounded-[24px] p-4.5 shadow-[0_2px_8px_rgba(32,37,34,0.02)] grid grid-cols-2 divide-x divide-[#E1E6E2]"
           >
             {/* 1. Total Revenue */}
             <div className="flex flex-col items-center text-center px-2.5">
@@ -328,71 +328,99 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
         />
       </div>
 
-      {/* Inventory Health Section - Clean Horizontal Progress Bars matching requested design */}
+      {/* Inventory Health Section */}
       <section aria-label="Inventory Health" className="mb-7 select-none">
-        <div className="flex items-center justify-between mb-3 px-0.5">
-          <h2 className="text-[17px] font-bold text-[#202522]">
-            Inventory health
-          </h2>
-          {onNavigateToStore && (
-            <button
-              type="button"
-              onClick={() => onNavigateToStore('inventory')}
-              className="text-[13px] font-medium text-[#202522] hover:text-black transition-colors cursor-pointer"
-            >
-              Manage stock →
-            </button>
-          )}
-        </div>
-
-        {/* 3 Metric Rows matching the requested design */}
         <div
           id="inventory-health-container"
-          className="space-y-4 pt-1"
+          className="bg-white border border-[#E1E6E2] rounded-[22px] sm:rounded-[24px] p-4.5 sm:p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
         >
-          {[
-            {
-              id: 'in-stock',
-              label: 'In Stock',
-              percentage: stockHealth.inStockPct,
-              fillColor: '#2F7D32', // Vibrant green
-            },
-            {
-              id: 'low-stock',
-              label: 'Low Stock',
-              percentage: stockHealth.lowStockPct,
-              fillColor: '#E5A020', // Warm amber
-            },
-            {
-              id: 'out-of-stock',
-              label: 'Out of Stock',
-              percentage: stockHealth.outOfStockPct,
-              fillColor: '#D94841', // Vibrant red
-            },
-          ].map((metric) => (
-            <div key={metric.id} className="w-full">
-              {/* Top row: Label on left, Percentage on right */}
-              <div className="flex items-baseline justify-between mb-1.5">
-                <span className="text-[14px] sm:text-[14.5px] font-semibold text-[#202522]">
-                  {metric.label}
-                </span>
-                <span className="text-[14.5px] sm:text-[15px] font-bold text-[#202522] tabular-nums">
-                  {metric.percentage}%
-                </span>
-              </div>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-[17px] font-bold text-[#202522]">
+              Inventory health
+            </h2>
+            {onNavigateToStore && (
+              <button
+                type="button"
+                onClick={() => onNavigateToStore('inventory')}
+                className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
+              >
+                Manage stock →
+              </button>
+            )}
+          </div>
 
-              {/* Full-width rounded horizontal progress bar */}
-              <div className="w-full bg-[#E8EDE9] h-2.5 rounded-full overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-500 ease-out"
-                  style={{
-                    width: `${metric.percentage}%`,
-                    backgroundColor: metric.fillColor,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
+          <div className="space-y-3.5">
+            {[
+              {
+                id: 'in-stock',
+                label: 'In Stock',
+                count: stockHealth.inStock,
+                percentage: stockHealth.inStockPct,
+                gradient:
+                  'linear-gradient(90deg, rgba(47, 125, 50, 0.08) 0%, rgba(47, 125, 50, 0.42) 55%, #2F7D32 100%)',
+              },
+              {
+                id: 'low-stock',
+                label: 'Low Stock',
+                count: stockHealth.lowStock,
+                percentage: stockHealth.lowStockPct,
+                gradient:
+                  'linear-gradient(90deg, rgba(229, 160, 32, 0.08) 0%, rgba(229, 160, 32, 0.45) 55%, #E5A020 100%)',
+              },
+              {
+                id: 'out-of-stock',
+                label: 'Out of Stock',
+                count: stockHealth.outOfStock,
+                percentage: stockHealth.outOfStockPct,
+                gradient:
+                  'linear-gradient(90deg, rgba(217, 72, 65, 0.08) 0%, rgba(217, 72, 65, 0.42) 55%, #D94841 100%)',
+              },
+            ].map((metric) => {
+              const hasValue = metric.percentage > 0;
+              const fitsInside = metric.percentage >= 24;
+
+              return (
+                <div key={metric.id} className="w-full">
+                  <div className="flex items-baseline justify-between mb-1.5 px-0.5">
+                    <span className="text-[13.5px] font-medium text-[#68716C]">
+                      {metric.label}
+                    </span>
+                    <span className="text-[13.5px] font-semibold text-[#202522] tabular-nums">
+                      {metric.count}
+                    </span>
+                  </div>
+
+                  <div className="relative w-full h-8 bg-[#F3F4F3] rounded-full overflow-hidden flex items-center">
+                    {hasValue && (
+                      <div
+                        className="h-full rounded-full transition-all duration-500 ease-out flex items-center justify-center shrink-0"
+                        style={{
+                          width: `${Math.max(10, metric.percentage)}%`,
+                          background: metric.gradient,
+                        }}
+                      >
+                        {fitsInside && (
+                          <span className="text-[12.5px] font-semibold text-[#202522] tabular-nums px-2">
+                            {metric.percentage}%
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {!fitsInside && (
+                      <span
+                        className={`text-[12.5px] font-semibold tabular-nums ${
+                          hasValue ? 'ml-2.5 text-[#202522]' : 'pl-3.5 text-[#68716C]'
+                        }`}
+                      >
+                        {metric.percentage}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
       </motion.div>

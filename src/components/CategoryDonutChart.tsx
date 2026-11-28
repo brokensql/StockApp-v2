@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { PieChart } from 'lucide-react';
 import { Product, SaleTransaction } from '../types';
 import { getProductColor } from '../utils/productColors';
@@ -86,11 +87,13 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
   totalRevenue,
   formatCurrency,
 }) => {
-  const cx = 100;
-  const cy = 100;
-  const rIn = 52;
-  const rOut = 88;
-  const cornerRadius = 5.5;
+  const vbWidth = 348;
+  const vbHeight = 264;
+  const cx = 174;
+  const cy = 132;
+  const rIn = 60;
+  const rOut = 98;
+  const cornerRadius = 6;
 
   const hasSalesInPeriod = totalRevenue > 0;
 
@@ -213,87 +216,255 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
     });
   }, [chartItems, cx, cy, rIn, rOut, cornerRadius]);
 
+  const [selectedSliceId, setSelectedSliceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (selectedSliceId && !slices.some((s) => s.id === selectedSliceId)) {
+      setSelectedSliceId(null);
+    }
+  }, [slices, selectedSliceId]);
+
+  const selectedSlice = useMemo(
+    () => slices.find((s) => s.id === selectedSliceId) ?? null,
+    [slices, selectedSliceId]
+  );
+
+  // Compute callout line and label coordinates anchored to the selected slice's position
+  const selectedCallout = useMemo(() => {
+    if (!selectedSlice) return null;
+
+    const isSingle = slices.length === 1;
+    const effAngle = isSingle
+      ? -Math.PI / 4
+      : (selectedSlice.startAngle + selectedSlice.endAngle) / 2;
+    const cosA = Math.cos(effAngle);
+    const sinA = Math.sin(effAngle);
+    const side: 1 | -1 = Math.abs(cosA) < 0.08 ? 1 : cosA >= 0 ? 1 : -1;
+
+    const liftDistance = isSingle ? 0 : 7.5;
+    const rRim = rOut + liftDistance;
+    const sx = cx + rRim * cosA;
+    const sy = cy + rRim * sinA;
+
+    // Move near-equator slices slightly into upper/lower space so labels have comfortable width
+    const sinAdjusted =
+      Math.abs(sinA) < 0.42 ? (sinA >= 0 ? 0.65 : -0.65) : sinA;
+    const rawEy = cy + (rRim + 14) * sinAdjusted;
+    const ey = Math.max(28, Math.min(vbHeight - 28, rawEy));
+
+    const dy = Math.abs(ey - cy);
+    const circleEdgeAtEy =
+      dy < rRim ? Math.sqrt(rRim * rRim - dy * dy) : 0;
+
+    const minOffset = Math.max(circleEdgeAtEy + 10, 34);
+    const radialEx = Math.abs(sx - cx) + 4;
+    const exOffset =
+      Math.abs(sinA) < 0.42
+        ? Math.max(circleEdgeAtEy + 10, radialEx)
+        : Math.max(minOffset, Math.min(radialEx + 4, 108));
+
+    const ex = cx + side * Math.min(exOffset, 110);
+    const endX = side === 1 ? vbWidth - 2 : 2;
+    const maxLabelWidthUnits = Math.max(60, Math.abs(endX - ex));
+
+    return {
+      slice: selectedSlice,
+      side,
+      sx,
+      sy,
+      ex,
+      ey,
+      endX,
+      maxLabelWidthUnits,
+      pathD: `M ${sx.toFixed(2)} ${sy.toFixed(2)} L ${ex.toFixed(2)} ${ey.toFixed(2)} L ${endX.toFixed(2)} ${ey.toFixed(2)}`,
+    };
+  }, [selectedSlice, slices.length, cx, cy, rOut, vbWidth, vbHeight]);
+
+  // Render unselected slices first and the selected slice last so its lifted shadow sits above neighbors
+  const orderedSlices = useMemo(() => {
+    if (!selectedSliceId) return slices;
+    return [
+      ...slices.filter((s) => s.id !== selectedSliceId),
+      ...slices.filter((s) => s.id === selectedSliceId),
+    ];
+  }, [slices, selectedSliceId]);
+
+  const handleToggleSlice = (id: string) => {
+    setSelectedSliceId((prev) => (prev === id ? null : id));
+  };
+
   return (
     <section aria-label="Top 5 product sales" className="select-none">
-      <h2 className="text-[17px] font-bold text-[#202522] mb-4">
-        Top 5 product sales
-      </h2>
+      <div className="bg-white border border-[#E1E6E2] rounded-[22px] sm:rounded-[24px] p-4.5 sm:p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]">
+        <h2 className="text-[17px] font-bold text-[#202522] mb-2">
+          Top 5 product sales
+        </h2>
 
-      {chartItems.length === 0 ? (
-        <div className="py-8 text-center text-[14px] text-[#68716C] flex flex-col items-center">
-          <PieChart size={32} strokeWidth={1.5} className="text-[#68716C]/60 mb-2" />
-          <span>No sales recorded for this timeframe yet.</span>
-        </div>
-      ) : (
-        <div className="flex items-center gap-4 sm:gap-8 justify-between">
-          {/* Donut Chart Ring */}
-          <div className="relative w-[155px] sm:w-[170px] h-[155px] sm:h-[170px] flex items-center justify-center flex-shrink-0">
-            <svg viewBox="0 0 200 200" className="w-full h-full overflow-visible">
-              {slices.map((slice) => (
-                <g key={slice.id}>
-                  {slice.paths.map((p, pathIdx) => (
-                    <path
-                      key={pathIdx}
-                      d={p}
-                      fill={slice.color}
-                      className="transition-all duration-300"
-                    />
-                  ))}
-
-                  {/* Percentage label right on the slice */}
-                  {slice.percentage >= 9 && (
-                    <text
-                      x={slice.textPos.x}
-                      y={slice.textPos.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      className="font-bold text-[11px] select-none pointer-events-none fill-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]"
-                    >
-                      {Math.round(slice.percentage)}%
-                    </text>
-                  )}
-                </g>
-              ))}
-            </svg>
-
-            {/* Center Revenue metric */}
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-1">
-              <span className="text-[16.5px] sm:text-[18px] font-bold text-[#202522] tracking-tight tabular-nums leading-none">
-                ₱{Math.round(totalRevenue || 0).toLocaleString('en-PH')}
-              </span>
-              <span className="text-[10px] sm:text-[10.5px] font-medium text-[#68716C] mt-1 leading-none">
-                Total Revenue
-              </span>
-            </div>
+        {chartItems.length === 0 ? (
+          <div className="py-8 text-center text-[14px] text-[#68716C] flex flex-col items-center">
+            <PieChart size={32} strokeWidth={1.5} className="text-[#68716C]/60 mb-2" />
+            <span>No sales recorded for this timeframe yet.</span>
           </div>
+        ) : (
+          <div className="flex flex-col items-center">
+            {/* Centered Interactive Donut Chart with Slice-Anchored Callout */}
+            <div
+              className="relative w-full max-w-[430px] mx-auto my-0.5 flex items-center justify-center"
+              style={{ aspectRatio: `${vbWidth} / ${vbHeight}` }}
+            >
+              <svg
+                viewBox={`0 0 ${vbWidth} ${vbHeight}`}
+                className="w-full h-full overflow-visible"
+              >
+                {orderedSlices.map((slice) => {
+                  const isSelected = slice.id === selectedSliceId;
+                  const isSingle = slices.length === 1;
+                  const midAngle = (slice.startAngle + slice.endAngle) / 2;
+                  const liftDistance = isSingle ? 0 : 7.5;
+                  const liftX = isSelected ? Math.cos(midAngle) * liftDistance : 0;
+                  const liftY = isSelected ? Math.sin(midAngle) * liftDistance : 0;
 
-          {/* Right Product List with color dots and percentages */}
-          <div className="flex-1 min-w-0 space-y-3.5">
-            {chartItems.map((item) => (
-              <div key={item.id} className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <div className="min-w-0">
-                    <span className="text-[13.5px] sm:text-[14px] font-semibold text-[#202522] block truncate leading-snug">
-                      {item.name}
-                    </span>
-                    <span className="text-[11.5px] text-[#929A95] block tabular-nums leading-none mt-0.5">
-                      {item.formattedValue}
-                    </span>
-                  </div>
-                </div>
+                  return (
+                    <motion.g
+                      key={slice.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isSelected}
+                      aria-label={`${slice.name}: ${selectedSlice?.id === slice.id ? 'hide' : 'show'} details (${Math.round(slice.percentage)}%, ${slice.formattedValue})`}
+                      onClick={() => handleToggleSlice(slice.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleToggleSlice(slice.id);
+                        }
+                      }}
+                      initial={false}
+                      animate={{
+                        x: liftX,
+                        y: liftY,
+                        scale: isSelected ? 1.035 : 1,
+                        opacity: selectedSlice && !isSelected ? 0.55 : 1,
+                      }}
+                      transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+                      style={{
+                        transformOrigin: `${cx}px ${cy}px`,
+                        filter: isSelected
+                          ? 'drop-shadow(0px 7px 12px rgba(32, 37, 34, 0.18))'
+                          : 'none',
+                      }}
+                      className="cursor-pointer focus:outline-none"
+                    >
+                      {slice.paths.map((p, pathIdx) => (
+                        <path
+                          key={pathIdx}
+                          d={p}
+                          fill={slice.color}
+                        />
+                      ))}
 
-                <span className="text-[13.5px] font-semibold text-[#202522] tabular-nums flex-shrink-0 ml-2">
-                  {Math.round(item.percentage)}%
+                      {/* Percentage label right on the slice */}
+                      {slice.percentage >= 9 && (
+                        <text
+                          x={slice.textPos.x}
+                          y={slice.textPos.y}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          className="font-bold text-[10.5px] select-none pointer-events-none fill-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]"
+                        >
+                          {Math.round(slice.percentage)}%
+                        </text>
+                      )}
+                    </motion.g>
+                  );
+                })}
+
+                {/* Callout Connecting Line */}
+                <AnimatePresence>
+                  {selectedCallout && (
+                    <motion.g
+                      key={`line-${selectedCallout.slice.id}`}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.18 }}
+                      className="pointer-events-none"
+                    >
+                      <motion.circle
+                        cx={selectedCallout.sx}
+                        cy={selectedCallout.sy}
+                        r={2.5}
+                        fill="#68716C"
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        exit={{ scale: 0 }}
+                        transition={{ duration: 0.18, ease: 'easeOut' }}
+                      />
+                      <motion.path
+                        d={selectedCallout.pathD}
+                        fill="none"
+                        stroke="#949C97"
+                        strokeWidth={1.35}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        initial={{ pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        exit={{ pathLength: 0 }}
+                        transition={{ duration: 0.24, ease: 'easeOut' }}
+                      />
+                    </motion.g>
+                  )}
+                </AnimatePresence>
+              </svg>
+
+              {/* Slice-Anchored Header Label (no color dot, no duplicate percentage) */}
+              <AnimatePresence>
+                {selectedCallout && (
+                  <motion.div
+                    key={`label-${selectedCallout.slice.id}`}
+                    initial={{ opacity: 0, x: selectedCallout.side * 6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: selectedCallout.side * 4 }}
+                    transition={{ duration: 0.22, ease: 'easeOut', delay: 0.05 }}
+                    className="absolute h-0 pointer-events-none"
+                    style={{
+                      top: `${(selectedCallout.ey / vbHeight) * 100}%`,
+                      ...(selectedCallout.side === 1
+                        ? { right: `${((vbWidth - selectedCallout.endX) / vbWidth) * 100}%` }
+                        : { left: `${(selectedCallout.endX / vbWidth) * 100}%` }),
+                      width: `${(selectedCallout.maxLabelWidthUnits / vbWidth) * 100}%`,
+                    }}
+                  >
+                    <span
+                      className={`block absolute bottom-[4px] w-full text-[13px] sm:text-[13.5px] font-semibold text-[#202522] leading-tight truncate ${
+                        selectedCallout.side === 1 ? 'right-0 text-right' : 'left-0 text-left'
+                      }`}
+                    >
+                      {selectedCallout.slice.name}
+                    </span>
+                    <span
+                      className={`block absolute top-[4px] w-full text-[11.5px] sm:text-[12px] font-normal text-[#68716C] tabular-nums leading-tight truncate ${
+                        selectedCallout.side === 1 ? 'right-0 text-right' : 'left-0 text-left'
+                      }`}
+                    >
+                      {selectedCallout.slice.formattedValue}
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Center Revenue metric */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-3">
+                <span className="text-[21px] sm:text-[23px] font-bold text-[#202522] tracking-tight tabular-nums leading-none">
+                  ₱{Math.round(totalRevenue || 0).toLocaleString('en-PH')}
+                </span>
+                <span className="text-[11px] sm:text-[12px] font-medium text-[#68716C] mt-1.5 leading-none">
+                  Total Revenue
                 </span>
               </div>
-            ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 };

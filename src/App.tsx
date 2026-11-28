@@ -13,6 +13,8 @@ import { SalesScreen } from './components/SalesScreen';
 import { StatisticsScreen } from './components/StatisticsScreen';
 import { ProfileScreen } from './components/ProfileScreen';
 import { ActiveSaleScreen } from './components/ActiveSaleScreen';
+import { GoalsScreen } from './components/GoalsScreen';
+import { LoansScreen } from './components/LoansScreen';
 import { BottomNav } from './components/BottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { User, ArrowLeft, Plus } from 'lucide-react';
@@ -501,6 +503,10 @@ export default function App() {
         return 'Inventory';
       case 'sales':
         return 'Sales';
+      case 'goals':
+        return 'Goals';
+      case 'loans':
+        return 'Loans';
       case 'statistics':
         return 'Stats';
       case 'profile':
@@ -581,7 +587,7 @@ export default function App() {
                 paddingTop: 'var(--safe-area-top, env(safe-area-inset-top, 0px))',
               }}
             >
-              {activeTab === 'sales' ? (
+              {activeTab === 'sales' || activeTab === 'goals' || activeTab === 'loans' ? (
                 <div className="h-16 sm:h-[68px] px-5 flex items-center gap-2 relative">
                   <button
                     type="button"
@@ -595,7 +601,7 @@ export default function App() {
                     id="page-header-title"
                     className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] text-left leading-tight"
                   >
-                    Sales
+                    {getHeaderTitle(activeTab)}
                   </h1>
                 </div>
               ) : (
@@ -660,6 +666,19 @@ export default function App() {
                 onDeleteSale={handleDeleteSale}
                 onBack={() => setActiveTab('home')}
                 onStartNewSale={handleQuickNewSale}
+              />
+            )}
+
+            {activeTab === 'goals' && (
+              <GoalsScreen
+                sales={sales}
+                currencySymbol={userProfile.currency?.includes('$') ? '$' : '₱'}
+              />
+            )}
+
+            {activeTab === 'loans' && (
+              <LoansScreen
+                currencySymbol={userProfile.currency?.includes('$') ? '$' : '₱'}
               />
             )}
 

@@ -1,4 +1,4 @@
-export type NavTab = 'home' | 'store' | 'statistics' | 'profile' | 'inventory' | 'sales';
+export type NavTab = 'home' | 'store' | 'statistics' | 'profile' | 'inventory' | 'sales' | 'goals' | 'loans';
 
 export interface UserProfile {
   ownerName: string;

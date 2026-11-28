@@ -657,7 +657,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="bg-white border border-[#E1E6E2] rounded-2xl p-4 sm:p-5 shadow-[0_2px_8px_rgba(32,37,34,0.03)] flex items-center justify-between"
+              className="bg-white border border-[#E1E6E2] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 shadow-[0_2px_8px_rgba(32,37,34,0.03)] flex items-center justify-between"
             >
               <div>
                 <span className="text-[13px] sm:text-[14px] font-medium text-[#68716C] block">

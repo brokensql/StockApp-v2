@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown } from 'lucide-react';
 import { LottieAnimation } from './LottieAnimation';
 import {
   goldMedalData,
@@ -17,6 +17,7 @@ export interface TopSoldItem {
   trendLabel?: string;
   trendDirection?: 'up' | 'down' | 'neutral';
   historyPoints?: number[];
+  historyLabels?: string[];
 }
 
 interface MostSoldProductsCarouselProps {
@@ -29,6 +30,20 @@ const MEDAL_BADGES = [
   { rank: 2, name: '2nd Place Silver Medal', data: silverMedalData },
   { rank: 3, name: '3rd Place Bronze Medal', data: bronzeMedalData },
 ];
+
+const HATCHED_BAR_STYLE: React.CSSProperties = {
+  backgroundImage:
+    'repeating-linear-gradient(-45deg, #F3F5F4, #F3F5F4 3px, #E6EAE7 3px, #E6EAE7 5px)',
+};
+
+function normalizeSevenBars(points?: number[]): number[] {
+  if (!points || points.length === 0) {
+    return [0, 0, 0, 0, 0, 0, 0];
+  }
+  if (points.length === 7) return points;
+  if (points.length > 7) return points.slice(-7);
+  return [...new Array(7 - points.length).fill(0), ...points];
+}
 
 export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> = ({
   items,
@@ -142,19 +157,19 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
 
   return (
     <div id="most-sold-products-card" className="w-full mb-5">
-      {/* Section Header: Clean title, no dots, no "Top 3" text */}
+      {/* Section Header */}
       <div className="flex items-center justify-between mb-2.5 px-0.5">
         <h2 className="text-[17px] font-bold text-[#202522] tracking-[-0.015em]">
           Most sold products
         </h2>
 
-        {/* Looping Carousel Navigation Controls (Visible on both mobile & desktop) */}
+        {/* Looping Carousel Navigation Controls */}
         {totalSlides > 1 && (
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={scrollPrev}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-[#68716C] hover:text-[#202522] active:bg-[#E1E6E2] hover:bg-[#F0F3F1] transition-all cursor-pointer"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-[#68716C] hover:text-[#202522] active:bg-[#E1E6E2] hover:bg-[#F0F3F1] transition-all cursor-pointer"
               aria-label="Previous slide"
             >
               <ChevronLeft size={16} strokeWidth={2.2} />
@@ -162,7 +177,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
             <button
               type="button"
               onClick={scrollNext}
-              className="w-7 h-7 rounded-full flex items-center justify-center text-[#68716C] hover:text-[#202522] active:bg-[#E1E6E2] hover:bg-[#F0F3F1] transition-all cursor-pointer"
+              className="w-8 h-8 rounded-full flex items-center justify-center text-[#68716C] hover:text-[#202522] active:bg-[#E1E6E2] hover:bg-[#F0F3F1] transition-all cursor-pointer"
               aria-label="Next slide"
             >
               <ChevronRight size={16} strokeWidth={2.2} />
@@ -173,33 +188,43 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
 
       {/* Carousel Track */}
       {displayItems.length === 0 ? (
-        // Empty State Card
-        <div className="w-full bg-white border border-[#E1E6E2] rounded-2xl p-4 sm:p-5 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex items-center justify-between">
-          <div className="flex-1 min-w-0 pr-3">
-            <div className="flex items-center text-[13.5px] sm:text-[14px] leading-tight mb-2">
-              <span className="font-semibold text-[#1F2421]">No sales yet</span>
-              <span className="text-[#8E9893] font-normal ml-1.5">/ All time</span>
-            </div>
-            <div className="flex items-baseline mb-2">
-              <span className="text-[26px] sm:text-[28px] font-bold text-[#191D1A] tracking-tight leading-none">
-                0
-              </span>
-              <span className="text-[15px] sm:text-[16px] font-medium text-[#707973] ml-1.5 leading-none">
-                sold
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#8E9893] leading-none">
-              <span>0% store share</span>
+        <div className="w-full bg-white border border-[#E5E8E5] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col">
+          {/* Top Header Row: Title + Medal (no container) */}
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <span className="text-[14.5px] font-semibold text-[#202522] truncate">
+              No sales yet
+            </span>
+
+            <div className="w-9 h-9 shrink-0 opacity-50 pointer-events-none select-none">
+              <LottieAnimation
+                animationData={goldMedalData}
+                loop={false}
+                autoplay={false}
+                className="w-full h-full"
+              />
             </div>
           </div>
 
-          <div className="w-[62px] sm:w-[68px] h-[74px] sm:h-[82px] shrink-0 opacity-40 flex items-center justify-center select-none pointer-events-none">
-            <LottieAnimation
-              animationData={goldMedalData}
-              loop={false}
-              autoplay={false}
-              className="w-full h-full"
-            />
+          {/* Primary Metric & Percentage Below */}
+          <div className="mb-4">
+            <div className="text-[28px] sm:text-[30px] font-bold text-[#191D1A] tracking-tight leading-none tabular-nums">
+              0 sold
+            </div>
+            <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EDF6E7] text-[#2F7D32] text-[12px] font-semibold tabular-nums">
+              <TrendingUp size={13} strokeWidth={2.3} />
+              <span>0%</span>
+            </div>
+          </div>
+
+          {/* 7-Bar Capsule Chart (Last 7 Days) */}
+          <div className="grid grid-cols-7 gap-2 items-end h-[54px]" aria-hidden="true">
+            {Array.from({ length: 7 }).map((_, barIdx) => (
+              <div
+                key={barIdx}
+                className="w-full h-full rounded-full"
+                style={HATCHED_BAR_STYLE}
+              />
+            ))}
           </div>
         </div>
       ) : (
@@ -214,59 +239,104 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
         >
           {displayItems.map((item, index) => {
             const medal = MEDAL_BADGES[index % MEDAL_BADGES.length];
-            const percentValue = item.percentage;
+            const bars = normalizeSevenBars(item.historyPoints);
+            const maxBar = Math.max(...bars, 1);
+            const isDown = item.trendDirection === 'down';
 
             return (
-              <div
+              <button
                 key={item.productId || `${item.name}-${index}`}
+                type="button"
                 onClick={() => onItemClick && onItemClick(item)}
-                className="snap-start shrink-0 w-[88%] sm:w-[320px] bg-white border border-[#E1E6E2] rounded-2xl p-4 sm:p-4.5 shadow-[0_2px_10px_rgba(32,37,34,0.02)] hover:shadow-[0_4px_16px_rgba(32,37,34,0.05)] transition-all flex items-center justify-between cursor-pointer select-none"
+                className="snap-start shrink-0 w-[88%] sm:w-[320px] bg-white border border-[#E5E8E5] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 text-left shadow-[0_2px_10px_rgba(32,37,34,0.02)] hover:border-[#CBD3CD] hover:shadow-[0_4px_16px_rgba(32,37,34,0.05)] active:scale-[0.99] transition-all flex flex-col cursor-pointer select-none"
               >
-                {/* Left Column: Title, Big Metric, Percentage store share without green container */}
-                <div className="flex-1 min-w-0 pr-3 flex flex-col justify-between">
-                  {/* Title & Scope: Item Name / Category (No "Top X" label) */}
-                  <div className="flex items-center text-[13.5px] sm:text-[14px] leading-tight mb-2 truncate">
-                    <span
-                      className="font-semibold text-[#1F2421] truncate max-w-[145px] sm:max-w-[160px]"
-                      title={item.name}
-                    >
-                      {item.name}
-                    </span>
-                    <span className="text-[#8E9893] font-normal shrink-0 ml-1.5 truncate max-w-[100px]">
-                      / {item.category || 'Best seller'}
-                    </span>
-                  </div>
+                {/* Top Header Row: Product Name + Containerless Medal in top-right */}
+                <div className="flex items-center justify-between gap-2 w-full mb-2.5">
+                  <span
+                    className="text-[14.5px] font-semibold text-[#202522] truncate"
+                    title={item.name}
+                  >
+                    {item.name}
+                  </span>
 
-                  {/* Large Metric: 24 sold */}
-                  <div className="flex items-baseline mb-2">
-                    <span className="text-[26px] sm:text-[28px] font-bold text-[#191D1A] tracking-tight tabular-nums leading-none">
-                      {item.totalSold}
-                    </span>
-                    <span className="text-[15px] sm:text-[16px] font-medium text-[#707973] ml-1.5 leading-none">
-                      sold
-                    </span>
-                  </div>
-
-                  {/* Clean percentage store share - removed the green container */}
-                  <div className="flex items-center gap-1.5 text-[12px] font-medium text-[#68716C] leading-none">
-                    <span className="font-semibold text-[#10B981]">{percentValue}%</span>
-                    <span>store share</span>
+                  <div
+                    className="w-9 h-9 shrink-0 pointer-events-none select-none"
+                    aria-label={medal.name}
+                  >
+                    <LottieAnimation
+                      animationData={medal.data}
+                      loop={true}
+                      autoplay={true}
+                      className="w-full h-full"
+                    />
                   </div>
                 </div>
 
-                {/* Right Column: Animated Top 3 Lottie Medal Badge replacing graph */}
-                <div
-                  className="w-[64px] sm:w-[70px] h-[78px] sm:h-[86px] shrink-0 flex items-center justify-center relative select-none pointer-events-none"
-                  aria-label={medal.name}
-                >
-                  <LottieAnimation
-                    animationData={medal.data}
-                    loop={true}
-                    autoplay={true}
-                    className="w-full h-full"
-                  />
+                {/* Big Metric & Percentage Below */}
+                <div className="mb-4">
+                  <div className="text-[28px] sm:text-[30px] font-bold text-[#191D1A] tracking-tight leading-none tabular-nums">
+                    {item.totalSold} sold
+                  </div>
+                  <div
+                    className={`mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold tabular-nums ${
+                      isDown
+                        ? 'bg-red-50 text-[#D94841]'
+                        : 'bg-[#EDF6E7] text-[#2F7D32]'
+                    }`}
+                  >
+                    {isDown ? (
+                      <TrendingDown size={13} strokeWidth={2.3} />
+                    ) : (
+                      <TrendingUp size={13} strokeWidth={2.3} />
+                    )}
+                    <span>{item.percentage}%</span>
+                  </div>
                 </div>
-              </div>
+
+                {/* 7-Bar Capsule Chart (Real Daily Sales over Last 7 Days) */}
+                <div className="w-full" aria-hidden="true">
+                  <div className="grid grid-cols-7 gap-2 items-end w-full h-[54px]">
+                    {bars.map((val, barIdx) => {
+                      const isActive = val > 0;
+                      const heightPct = isActive
+                        ? Math.max(28, Math.round((val / maxBar) * 100))
+                        : 0;
+
+                      return (
+                        <div
+                          key={barIdx}
+                          className="w-full h-full rounded-full overflow-hidden flex items-end"
+                          style={HATCHED_BAR_STYLE}
+                        >
+                          {isActive && (
+                            <div
+                              className="w-full rounded-full bg-[#5CB319] transition-all duration-300"
+                              style={{ height: `${heightPct}%` }}
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {item.historyLabels && item.historyLabels.length === 7 && (
+                    <div className="grid grid-cols-7 gap-2 mt-1.5 text-center">
+                      {item.historyLabels.map((lbl, idx) => (
+                        <span
+                          key={idx}
+                          className={`text-[10px] leading-none ${
+                            idx === 6
+                              ? 'font-semibold text-[#68716C]'
+                              : 'font-medium text-[#9CA5A0]'
+                          }`}
+                        >
+                          {lbl}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </button>
             );
           })}
         </div>

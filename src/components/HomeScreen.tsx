@@ -2,31 +2,95 @@ import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Receipt,
-  User,
   ChevronDown,
-  Banknote,
-  Wallet,
   Eye,
   EyeOff,
   Store,
-  ArrowUpRight,
-  ArrowDownLeft,
   TrendingUp,
   TrendingDown,
+  HandCoins,
+  AlertTriangle,
 } from 'lucide-react';
 import { NavTab, Product, SaleTransaction, UserProfile } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReceiptTicketCard } from './ReceiptTicketCard';
-import { ScoopedMetricCard } from './ScoopedMetricCard';
 import { MostSoldProductsCarousel } from './MostSoldProductsCarousel';
-import { GoalsSection } from './GoalsSection';
+import { LowStockAlertsModal } from './StoreOverviewModals';
 import { SwipeDeck } from '@/components/ui/swipe-deck';
 import {
   calculatePHTSalesGrowth,
   getPHTParts,
+  getPHTTodayMidnightEpoch,
   getTransactionTimestamp,
   isTransactionInPHTPeriod,
+  PHILIPPINES_TIMEZONE,
 } from '../utils/philippineDate';
+
+interface QuickActionIconProps {
+  size?: number;
+  strokeWidth?: number;
+  className?: string;
+  'aria-hidden'?: boolean | 'true' | 'false';
+}
+
+const TotalSalesIcon: React.FC<QuickActionIconProps> = ({
+  size = 70,
+  strokeWidth = 1.75,
+  className,
+  'aria-hidden': ariaHidden = true,
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden={ariaHidden}
+    className={className}
+  >
+    {/* Ascending sales bars */}
+    <rect x="4" y="14.5" width="3.5" height="6.5" rx="1.2" />
+    <rect x="9.75" y="11" width="3.5" height="10" rx="1.2" />
+    <rect x="15.5" y="7.5" width="3.5" height="13.5" rx="1.2" />
+    {/* Rising sales arrow */}
+    <path d="M4 10 L9.5 6.5 L13 8.2 L18.5 3" />
+    <path d="M15 3 H18.5 V6.5" />
+  </svg>
+);
+
+const TargetArrowIcon: React.FC<QuickActionIconProps> = ({
+  size = 76,
+  strokeWidth = 1.75,
+  className,
+  'aria-hidden': ariaHidden = true,
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden={ariaHidden}
+    className={className}
+  >
+    {/* Target concentric rings */}
+    <circle cx="10.5" cy="13.5" r="9.2" />
+    <circle cx="10.5" cy="13.5" r="5.8" />
+    <circle cx="10.5" cy="13.5" r="2.1" />
+    {/* Arrow hitting the bullseye */}
+    <path d="M20.5 3 L11 13" />
+    <path d="M14.3 12.8 L11 13 L11.2 9.7" />
+    {/* Arrow tail feathers */}
+    <path d="M16.6 3.5 L17.6 6.1 L20.2 7.1" />
+    <path d="M18.2 1.8 L19.2 4.4 L21.8 5.4" />
+  </svg>
+);
 
 interface HomeScreenProps {
   products?: Product[];
@@ -50,17 +114,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isPriceHidden, setIsPriceHidden] = useState<boolean>(false);
   const [activeTimeframe, setActiveTimeframe] = useState<TimeframeFilter>('today');
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState<boolean>(false);
-
-  // Derive date in PHT
-  const phtDate = useMemo(() => getPHTParts(new Date()), []);
-
-  // Products metrics
-  const totalProducts = products.length;
-
-  // Inventory value (Expenses / Asset worth)
-  const totalInventoryValue = useMemo(() => {
-    return products.reduce((acc, p) => acc + (p.price || 0) * (p.stock || 0), 0);
-  }, [products]);
+  const [isLowStockModalOpen, setIsLowStockModalOpen] = useState<boolean>(false);
 
   // Sales metrics
   const totalSalesRevenue = useMemo(() => {
@@ -124,77 +178,58 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       }
     }
 
-    // Last 7 calendar days in Philippine Time
-    const now = new Date();
-    const last7DaysDateKeys: string[] = [];
+    // Last 7 calendar days in Philippine Time (6 days ago -> Today)
+    const phtTodayMidnight = getPHTTodayMidnightEpoch();
+    const weekdayFormatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: PHILIPPINES_TIMEZONE,
+      weekday: 'narrow',
+    });
+    const last7Days: { dateKey: string; label: string }[] = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-      last7DaysDateKeys.push(getPHTParts(d).dateKey);
+      const noonEpoch = phtTodayMidnight - (i * 24 - 12) * 60 * 60 * 1000;
+      const parts = getPHTParts(noonEpoch);
+      last7Days.push({
+        dateKey: parts.dateKey,
+        label: weekdayFormatter.format(new Date(noonEpoch)),
+      });
     }
-    const todayKey = last7DaysDateKeys[6];
-    const yesterdayKey = last7DaysDateKeys[5];
+    const todayKey = last7Days[6].dateKey;
+    const yesterdayKey = last7Days[5].dateKey;
 
     return Array.from(soldMap.values())
       .filter((item) => item.totalSold > 0)
       .sort((a, b) => b.totalSold - a.totalSold)
       .slice(0, 3)
       .map((item) => {
-        // 1. Exact mathematical percentage of all store items sold
+        // 1. Exact mathematical percentage share of all store items sold
         const calculatedPercent =
           totalAllUnitsSold > 0
             ? Math.round((item.totalSold / totalAllUnitsSold) * 100)
             : 0;
 
-        // 2. Data-driven 7-point history curve
-        const activeDaysCount = Array.from(item.dateSales.values()).filter((q) => q > 0).length;
-        let historyPoints: number[] = [];
-
-        if (activeDaysCount >= 2) {
-          historyPoints = last7DaysDateKeys.map((k) => item.dateSales.get(k) || 0);
-        } else {
-          const sortedTx = [...item.txEvents].sort((a, b) => a.timestamp - b.timestamp);
-          if (sortedTx.length > 1) {
-            // Intra-day distribution across 7 time windows
-            const hourlyBuckets = new Array(7).fill(0);
-            for (const ev of sortedTx) {
-              const hour = getPHTParts(ev.timestamp).hour;
-              const bIdx = Math.min(6, Math.max(0, Math.floor(hour / 3.43)));
-              hourlyBuckets[bIdx] += ev.qty;
-            }
-            historyPoints = hourlyBuckets;
-          } else {
-            // Single transaction event curve progression
-            const qty = item.totalSold;
-            historyPoints = [0, 0, Math.round(qty * 0.25), Math.round(qty * 0.6), qty, qty, qty];
-          }
-        }
+        // 2. Real 7-day daily units sold in PHT (no synthetic or interpolated values)
+        const historyPoints = last7Days.map((d) => item.dateSales.get(d.dateKey) || 0);
+        const historyLabels = last7Days.map((d) => d.label);
 
         // 3. Real Trend Direction & Label
         const todayUnits = item.dateSales.get(todayKey) || 0;
         const yesterdayUnits = item.dateSales.get(yesterdayKey) || 0;
 
         let trendLabel = `${calculatedPercent}% store share`;
-        let trendDirection: 'up' | 'down' | 'neutral' = 'up';
+        const trendDirection: 'up' | 'down' | 'neutral' = 'up';
 
         if (yesterdayUnits > 0) {
           const diff = todayUnits - yesterdayUnits;
           const trendPct = Math.round((diff / yesterdayUnits) * 100);
           if (trendPct > 0) {
             trendLabel = `+${trendPct}% vs yesterday`;
-            trendDirection = 'up';
           } else if (trendPct < 0) {
             trendLabel = `${trendPct}% vs yesterday`;
-            trendDirection = 'down';
           } else {
-            trendLabel = `Same as yesterday`;
-            trendDirection = 'neutral';
+            trendLabel = 'Same as yesterday';
           }
-        } else if (todayUnits > 0 && yesterdayUnits === 0 && activeDaysCount >= 2) {
+        } else if (todayUnits > 0) {
           trendLabel = `+${todayUnits} sold today`;
-          trendDirection = 'up';
-        } else {
-          trendLabel = `${calculatedPercent}% store share`;
-          trendDirection = 'up';
         }
 
         return {
@@ -207,6 +242,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           trendLabel,
           trendDirection,
           historyPoints,
+          historyLabels,
         };
       });
   }, [sales, products]);
@@ -482,56 +518,65 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* ============================================================ */}
       {/* CURVED WHITE CONTENT SHEET (CARDS & OVERVIEW)                 */}
       {/* ============================================================ */}
-      <div className="flex-1 bg-[#F7F9FB] rounded-t-[30px] sm:rounded-t-[34px] -mt-6 relative z-20 pt-6 px-5 shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
-        {/* Section Header: Store Overview & Details > */}
+      <div className="flex-1 bg-[#F7F9FB] rounded-t-[22px] sm:rounded-t-[24px] -mt-6 relative z-20 pt-6 px-5 shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
+        {/* Section Header: Quick actions */}
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-[17px] font-bold text-[#202522]">
-            Store Overview
+            Quick actions
           </h2>
-
-          <button
-            type="button"
-            id="home-details-button"
-            onClick={() => onNavigate && onNavigate('statistics')}
-            className="text-[13px] font-semibold text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
-          >
-            Details
-          </button>
         </div>
 
-        {/* Two Metric Cards: Total Sales (Income) and Stock Value */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-3.5 mb-5 w-full">
-          {/* Card 1: Total Sales */}
-          <ScoopedMetricCard
-            id="home-income-card"
-            value={isPriceHidden ? '••••••' : formatCurrency(displayedSalesTotal)}
-            titleLine1="Total"
-            titleLine2="Sales"
-            subtitle={
-              sales.length > 0
-                ? `${sales.length} ${sales.length === 1 ? 'sale' : 'sales'} recorded`
-                : "Good start, don't stop"
-            }
-            badgeIcon={<Banknote size={22} strokeWidth={2.2} className="text-[#2F7D32]" />}
-            badgeVariant="stats-green"
-            onClick={() => onNavigate && onNavigate('sales')}
-          />
+        {/* 4 Compact Store Overview Cards */}
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 mb-5 w-full">
+          {[
+            {
+              id: 'home-total-sales-card',
+              label: 'Total sales',
+              Icon: TotalSalesIcon,
+              iconSize: 70,
+              onClick: () => onNavigate && onNavigate('sales'),
+            },
+            {
+              id: 'home-goals-card',
+              label: 'Goals',
+              Icon: TargetArrowIcon,
+              iconSize: 78,
+              onClick: () => onNavigate && onNavigate('goals'),
+            },
+            {
+              id: 'home-loans-card',
+              label: 'Loans',
+              Icon: HandCoins,
+              iconSize: 70,
+              onClick: () => onNavigate && onNavigate('loans'),
+            },
+            {
+              id: 'home-low-stock-card',
+              label: 'Low stock',
+              Icon: AlertTriangle,
+              iconSize: 70,
+              onClick: () => setIsLowStockModalOpen(true),
+            },
+          ].map(({ id, label, Icon, iconSize, onClick }) => (
+            <button
+              key={id}
+              id={id}
+              type="button"
+              onClick={onClick}
+              className="relative w-full h-[84px] sm:h-[90px] bg-white rounded-[22px] sm:rounded-[24px] border border-[#E5E8E5] px-4 py-3.5 sm:px-4.5 sm:py-4 text-left overflow-hidden flex flex-col justify-between cursor-pointer select-none shadow-[0_1px_2px_rgba(32,37,34,0.03)] hover:border-[#CBD3CD] active:scale-[0.98] transition-all"
+            >
+              <span className="text-[13.5px] sm:text-[14px] font-semibold text-[#202522] tracking-[-0.01em] leading-snug relative z-10 pr-8">
+                {label}
+              </span>
 
-          {/* Card 2: Stock Value (Sales / Inventory Value) */}
-          <ScoopedMetricCard
-            id="home-expenses-card"
-            value={isPriceHidden ? '••••••' : formatCurrency(totalInventoryValue)}
-            titleLine1="Stock"
-            titleLine2="Value"
-            subtitle={
-              totalProducts > 0
-                ? `${totalProducts} ${totalProducts === 1 ? 'item' : 'items'} in stock`
-                : "Good start, don't stop"
-            }
-            badgeIcon={<Wallet size={22} strokeWidth={2.2} className="text-[#2F7D32]" />}
-            badgeVariant="stats-green"
-            onClick={() => onNavigate && onNavigate('store')}
-          />
+              <Icon
+                size={iconSize}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className="absolute -bottom-3 -right-2.5 text-[#E4E8E5] pointer-events-none select-none"
+              />
+            </button>
+          ))}
         </div>
 
         {/* Most Sold Products (Carousel) */}
@@ -539,9 +584,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           items={topSoldProducts}
           onItemClick={() => onNavigate && onNavigate('store')}
         />
-
-        {/* Goals Section (Future Feature) */}
-        <GoalsSection />
 
         {/* In-app PWA install prompt banner */}
         <div className="-mx-1 mb-5">
@@ -603,7 +645,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     <ReceiptTicketCard
                       transaction={sale}
                       storeName={userProfile?.storeName || sale.storeName}
-                      tinNumber={userProfile?.tinNumber || sale.tinNumber}
                       hideThankYou
                       hideBrokenLine={!active}
                       isPeekingShadow={!active}
@@ -616,6 +657,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           )}
         </section>
       </div>
+
+      <LowStockAlertsModal
+        isOpen={isLowStockModalOpen}
+        onClose={() => setIsLowStockModalOpen(false)}
+        products={products}
+        onManageInventory={() => onNavigate && onNavigate('store')}
+      />
     </motion.div>
   );
 };
