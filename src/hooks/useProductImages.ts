@@ -4,6 +4,8 @@ import {
   saveProductImage,
   deleteProductImage,
   getCachedProductImage,
+  getCachedProductImagesSnapshot,
+  isProductImagesHydrated,
 } from '../utils/imageStorage';
 
 /**
@@ -11,22 +13,29 @@ import {
  * Keeps UI components in sync with IndexedDB and in-memory cache.
  */
 export function useProductImages() {
-  const [images, setImages] = useState<Record<string, string>>({});
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [images, setImages] = useState<Record<string, string>>(() =>
+    getCachedProductImagesSnapshot()
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(() => !isProductImagesHydrated());
 
-  // Load all images from IndexedDB on initial mount
+  // Load all images from IndexedDB once on initial hydration
   useEffect(() => {
     let isMounted = true;
-    getAllProductImages()
-      .then((loaded) => {
-        if (isMounted) {
-          setImages(loaded);
-          setIsLoading(false);
-        }
-      })
-      .catch(() => {
-        if (isMounted) setIsLoading(false);
-      });
+    if (isProductImagesHydrated()) {
+      setImages(getCachedProductImagesSnapshot());
+      setIsLoading(false);
+    } else {
+      getAllProductImages()
+        .then((loaded) => {
+          if (isMounted) {
+            setImages(loaded);
+            setIsLoading(false);
+          }
+        })
+        .catch(() => {
+          if (isMounted) setIsLoading(false);
+        });
+    }
 
     const handleUpdated = (e: Event) => {
       const customEvent = e as CustomEvent<{ productId: string; dataUrl: string }>;

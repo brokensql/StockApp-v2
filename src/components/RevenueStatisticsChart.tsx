@@ -1,6 +1,6 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Calendar, TrendingUp, TrendingDown } from 'lucide-react';
+import { TrendingUp, TrendingDown } from 'lucide-react';
 import { SaleTransaction } from '../types';
 import {
   getPHTParts,
@@ -8,6 +8,7 @@ import {
   getPHTYesterdayDateKey,
   getPHTDaysInMonth,
   getTransactionTimestamp,
+  isCompletedSale,
   PHILIPPINES_TIMEZONE,
 } from '../utils/philippineDate';
 
@@ -16,52 +17,26 @@ export type RevenueTimeframe = 'day' | 'week' | 'month' | 'year';
 interface RevenueStatisticsChartProps {
   sales: SaleTransaction[];
   timeframe: RevenueTimeframe;
+  currencySymbol?: string;
   onTimeframeChange: (tf: RevenueTimeframe) => void;
 }
 
 interface ChartPoint {
-  label: string; // e.g. "Sat", "Sun"
-  shortLabel: string;
-  fullDate: string; // e.g. "Saturday, Aug 29, 2026"
+  label: string;
+  fullDate: string;
   currentValue: number;
   previousValue: number;
-}
-
-// Generates smooth cubic bezier curves from a list of points
-function getSmoothCurvePath(points: { x: number; y: number }[]): string {
-  if (points.length === 0) return '';
-  if (points.length === 1) return `M ${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`;
-  if (points.length === 2) {
-    return `M ${points[0].x.toFixed(2)},${points[0].y.toFixed(2)} L ${points[1].x.toFixed(2)},${points[1].y.toFixed(2)}`;
-  }
-
-  let path = `M ${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`;
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i === 0 ? i : i - 1];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[i + 2 < points.length ? i + 2 : i + 1];
-
-    const cp1x = p1.x + (p2.x - p0.x) / 4.5;
-    const cp1y = p1.y + (p2.y - p0.y) / 4.5;
-    const cp2x = p2.x - (p3.x - p1.x) / 4.5;
-    const cp2y = p2.y - (p3.y - p1.y) / 4.5;
-
-    path += ` C ${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`;
-  }
-
-  return path;
 }
 
 export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
   sales = [],
   timeframe,
+  currencySymbol = '₱',
   onTimeframeChange,
 }) => {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const svgRef = useRef<SVGSVGElement | null>(null);
 
-  // Group all sales by Philippine dateKey (YYYY-MM-DD) and hour
+  // Group completed sales by Philippine dateKey (YYYY-MM-DD) and hour
   const { salesByDate, salesByHourToday, salesByHourYesterday } = useMemo(() => {
     const byDate: Record<string, number> = {};
     const byHourToday: Record<number, number> = {};
@@ -71,6 +46,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
     const yesterdayDateKey = getPHTYesterdayDateKey();
 
     for (const s of sales) {
+      if (!isCompletedSale(s)) continue;
       const epoch = getTransactionTimestamp(s);
       const parts = getPHTParts(epoch);
       byDate[parts.dateKey] = (byDate[parts.dateKey] || 0) + s.total;
@@ -89,7 +65,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
     };
   }, [sales]);
 
-  // Build the dataset and date range string based on timeframe
+  // Build timeframe dataset (aligned with Philippine Time)
   const { dataset, dateRangeText, totalCurrent, totalPrevious } = useMemo(() => {
     const phtMidnight = getPHTTodayMidnightEpoch();
     const now = new Date();
@@ -97,7 +73,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
 
     const monthNames = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ];
 
     const formatDayMonthYear = (d: Date) => {
@@ -105,16 +81,15 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
       return `${String(parts.day).padStart(2, '0')} ${monthNames[parts.month - 1]}, ${parts.year}`;
     };
 
-    let points: ChartPoint[] = [];
+    const points: ChartPoint[] = [];
     let rangeStr = '';
     let currentSum = 0;
     let prevSum = 0;
 
     if (timeframe === 'week') {
-      // 7 days ending today: e.g. Sat, Sun, Mon, Tue, Wed, Thu, Fri
       const startDate = new Date(phtMidnight - 6 * 24 * 3600 * 1000);
       const endDate = new Date(phtMidnight);
-      rangeStr = `${formatDayMonthYear(startDate)} - ${formatDayMonthYear(endDate)}`;
+      rangeStr = `${formatDayMonthYear(startDate)} – ${formatDayMonthYear(endDate)}`;
 
       const dayFormatter = new Intl.DateTimeFormat('en-US', {
         timeZone: PHILIPPINES_TIMEZONE,
@@ -136,31 +111,27 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
         const prevParts = getPHTParts(previousEpoch);
 
         const curVal = salesByDate[curParts.dateKey] || 0;
-        // Previous period real sales from stored transaction history
         const prevVal = salesByDate[prevParts.dateKey] || 0;
 
         currentSum += curVal;
         prevSum += prevVal;
 
-        const dayName = dayFormatter.format(curDate);
         points.push({
-          label: dayName,
-          shortLabel: dayName,
+          label: dayFormatter.format(curDate),
           fullDate: fullDateFormatter.format(curDate),
           currentValue: curVal,
           previousValue: prevVal,
         });
       }
     } else if (timeframe === 'day') {
-      // Day: 6 intervals (4h each) across 24h
-      rangeStr = `${formatDayMonthYear(now)}`;
+      rangeStr = formatDayMonthYear(now);
       const intervals = [
-        { label: '4am', hours: [0, 1, 2, 3] },
-        { label: '8am', hours: [4, 5, 6, 7] },
-        { label: '12pm', hours: [8, 9, 10, 11] },
-        { label: '4pm', hours: [12, 13, 14, 15] },
-        { label: '8pm', hours: [16, 17, 18, 19] },
-        { label: '12am', hours: [20, 21, 22, 23] },
+        { label: '4am', full: 'Today · 12am – 4am', hours: [0, 1, 2, 3] },
+        { label: '8am', full: 'Today · 4am – 8am', hours: [4, 5, 6, 7] },
+        { label: '12pm', full: 'Today · 8am – 12pm', hours: [8, 9, 10, 11] },
+        { label: '4pm', full: 'Today · 12pm – 4pm', hours: [12, 13, 14, 15] },
+        { label: '8pm', full: 'Today · 4pm – 8pm', hours: [16, 17, 18, 19] },
+        { label: '12am', full: 'Today · 8pm – 12am', hours: [20, 21, 22, 23] },
       ];
 
       intervals.forEach((interval) => {
@@ -176,36 +147,41 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
 
         points.push({
           label: interval.label,
-          shortLabel: interval.label,
-          fullDate: `Today around ${interval.label}`,
+          fullDate: interval.full,
           currentValue: curVal,
           previousValue: prevVal,
         });
       });
     } else if (timeframe === 'month') {
-      // Month: 4 Weeks of the current month
       const daysInCurrentMonth = getPHTDaysInMonth(currentParts.year, currentParts.month);
       const prevMonth = currentParts.month === 1 ? 12 : currentParts.month - 1;
       const prevYear = currentParts.month === 1 ? currentParts.year - 1 : currentParts.year;
       const prevDaysInMonth = getPHTDaysInMonth(prevYear, prevMonth);
 
-      const startOfMonthStr = `01 ${monthNames[currentParts.month - 1]}, ${currentParts.year}`;
-      const endOfMonthStr = `${String(daysInCurrentMonth).padStart(2, '0')} ${monthNames[currentParts.month - 1]}, ${currentParts.year}`;
-      rangeStr = `${startOfMonthStr} - ${endOfMonthStr}`;
+      rangeStr = `${monthNames[currentParts.month - 1]} ${currentParts.year}`;
 
-      const weeks = ['Week 1', 'Week 2', 'Week 3', 'Week 4'];
-      weeks.forEach((wName, idx) => {
+      const ranges: { startDay: number; endDay: number; label: string }[] = [
+        { startDay: 1, endDay: 7, label: '1–7' },
+        { startDay: 8, endDay: 14, label: '8–14' },
+        { startDay: 15, endDay: 21, label: '15–21' },
+        { startDay: 22, endDay: Math.min(28, daysInCurrentMonth), label: `22–${Math.min(28, daysInCurrentMonth)}` },
+      ];
+      if (daysInCurrentMonth > 28) {
+        ranges.push({
+          startDay: 29,
+          endDay: daysInCurrentMonth,
+          label: daysInCurrentMonth === 29 ? '29' : `29–${daysInCurrentMonth}`,
+        });
+      }
+
+      ranges.forEach(({ startDay, endDay, label }) => {
         let curVal = 0;
         let prevVal = 0;
-        // Group days 1-7, 8-14, 15-21, 22-end
-        const startDay = idx * 7 + 1;
-        const endDay = idx === 3 ? daysInCurrentMonth : (idx + 1) * 7;
 
         for (let d = startDay; d <= endDay; d++) {
           const key = `${currentParts.year}-${String(currentParts.month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
           curVal += salesByDate[key] || 0;
 
-          // Previous month day
           if (d <= prevDaysInMonth) {
             const prevKey = `${prevYear}-${String(prevMonth).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
             prevVal += salesByDate[prevKey] || 0;
@@ -216,16 +192,14 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
         prevSum += prevVal;
 
         points.push({
-          label: wName,
-          shortLabel: `W${idx + 1}`,
-          fullDate: `${wName} of ${monthNames[currentParts.month - 1]}`,
+          label,
+          fullDate: `${monthNames[currentParts.month - 1]} ${label}`,
           currentValue: curVal,
           previousValue: prevVal,
         });
       });
     } else {
-      // Year: 6 two-month intervals (Jan, Mar, May, Jul, Sep, Nov)
-      rangeStr = `01 Jan, ${currentParts.year} - 31 Dec, ${currentParts.year}`;
+      rangeStr = `${currentParts.year}`;
       const months = ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov'];
 
       months.forEach((mName, idx) => {
@@ -252,8 +226,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
 
         points.push({
           label: mName,
-          shortLabel: mName,
-          fullDate: `${mName} ${currentParts.year}`,
+          fullDate: `${monthNames[m1 - 1]}–${monthNames[m2 - 1]} ${currentParts.year}`,
           currentValue: curVal,
           previousValue: prevVal,
         });
@@ -268,145 +241,63 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
     };
   }, [salesByDate, salesByHourToday, salesByHourYesterday, timeframe]);
 
-  // Compute maximum value for Y-axis scaling
-  const maxVal = useMemo(() => {
-    let highest = 0;
-    dataset.forEach((pt) => {
-      if (pt.currentValue > highest) highest = pt.currentValue;
-      if (pt.previousValue > highest) highest = pt.previousValue;
-    });
-
-    if (highest <= 0) return 2000;
-    // Round up nicely to nearest clean increment
+  const maxBarValue = useMemo(() => {
+    const highest = Math.max(...dataset.map((d) => d.currentValue), 0);
+    if (highest <= 0) return 1000;
+    if (highest <= 500) return 500;
     if (highest <= 1000) return 1000;
     if (highest <= 5000) return Math.ceil(highest / 1000) * 1000;
     if (highest <= 20000) return Math.ceil(highest / 2500) * 2500;
     return Math.ceil(highest / 5000) * 5000;
   }, [dataset]);
 
-  // Generate 5 evenly spaced Y-axis ticks from top (max) to bottom (0)
-  const yTicks = useMemo(() => {
-    const step = maxVal / 4;
-    return [
-      maxVal,
-      Math.round(step * 3),
-      Math.round(step * 2),
-      Math.round(step * 1),
-      0,
-    ];
-  }, [maxVal]);
+  const peakIndex = useMemo(() => {
+    let best = -1;
+    let highest = 0;
+    dataset.forEach((d, idx) => {
+      if (d.currentValue > highest) {
+        highest = d.currentValue;
+        best = idx;
+      }
+    });
+    return best;
+  }, [dataset]);
 
-  // Format currency ticks with 'k' formatting when large, matching the screenshot style (e.g. ₱20k, ₱15k, ₱10k, ₱05k, 0)
   const formatYTick = (val: number) => {
     if (val === 0) return '0';
     if (val >= 1000) {
-      const thousands = val / 1000;
-      const formatted = thousands < 10 && thousands >= 1 && Number.isInteger(thousands)
-        ? `0${thousands}`
-        : `${thousands}`;
-      return `₱${formatted}k`;
+      const k = val / 1000;
+      return `${currencySymbol}${Number.isInteger(k) ? k : k.toFixed(1)}k`;
     }
-    return `₱${val}`;
+    return `${currencySymbol}${val}`;
   };
 
   const formatCurrency = (val?: number | null) => {
     const num = typeof val === 'number' && !isNaN(val) ? val : 0;
-    return `₱${num.toLocaleString('en-PH', {
+    return `${currencySymbol}${num.toLocaleString('en-PH', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
   };
 
-  // SVG Coordinate Math
-  const svgWidth = 360;
-  const svgHeight = 195;
-  const padLeft = 46; // Space for left Y-axis labels
-  const padRight = 14;
-  const padTop = 18;
-  const padBottom = 48; // Space for X-axis labels well below line 0
+  const selectedPoint =
+    selectedIndex !== null && dataset[selectedIndex] ? dataset[selectedIndex] : null;
 
-  const plotWidth = svgWidth - padLeft - padRight;
-  const plotHeight = svgHeight - padTop - padBottom;
-
-  // Convert dataset points to coordinates
-  const currentCoords = useMemo(() => {
-    if (dataset.length === 0) return [];
-    return dataset.map((pt, i) => {
-      const x = padLeft + (i / Math.max(1, dataset.length - 1)) * plotWidth;
-      const normY = maxVal > 0 ? pt.currentValue / maxVal : 0;
-      const y = padTop + plotHeight - normY * plotHeight;
-      return { x, y, pt, index: i };
-    });
-  }, [dataset, maxVal, padLeft, padTop, plotWidth, plotHeight]);
-
-  const previousCoords = useMemo(() => {
-    if (dataset.length === 0) return [];
-    return dataset.map((pt, i) => {
-      const x = padLeft + (i / Math.max(1, dataset.length - 1)) * plotWidth;
-      const normY = maxVal > 0 ? pt.previousValue / maxVal : 0;
-      const y = padTop + plotHeight - normY * plotHeight;
-      return { x, y, pt, index: i };
-    });
-  }, [dataset, maxVal, padLeft, padTop, plotWidth, plotHeight]);
-
-  const currentPath = useMemo(() => getSmoothCurvePath(currentCoords), [currentCoords]);
-  const previousPath = useMemo(() => getSmoothCurvePath(previousCoords), [previousCoords]);
-
-  // Default active point index (picks peak day or middle day, matching Tuesday in screenshot)
-  const activeIndex = useMemo(() => {
-    if (selectedIndex !== null && selectedIndex >= 0 && selectedIndex < dataset.length) {
-      return selectedIndex;
-    }
-    // Default to the point with the highest sales or middle point
-    let bestIdx = Math.min(3, Math.max(0, dataset.length - 1));
-    let highest = -1;
-    dataset.forEach((d, idx) => {
-      if (d.currentValue > highest) {
-        highest = d.currentValue;
-        bestIdx = idx;
-      }
-    });
-    return bestIdx;
-  }, [selectedIndex, dataset]);
-
-  const activePoint = currentCoords[activeIndex] || null;
-  const activePrevious = previousCoords[activeIndex] || null;
-
-  // Interaction handlers
-  const handleSvgPointer = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!svgRef.current || currentCoords.length === 0) return;
-    const rect = svgRef.current.getBoundingClientRect();
-    const clientX = e.clientX - rect.left;
-    const relativeRatio = (clientX - (padLeft / svgWidth) * rect.width) / ((plotWidth / svgWidth) * rect.width);
-    const clampedRatio = Math.max(0, Math.min(1, relativeRatio));
-
-    let closestIdx = 0;
-    let closestDist = Infinity;
-    currentCoords.forEach((p, idx) => {
-      const pRatio = idx / Math.max(1, currentCoords.length - 1);
-      const dist = Math.abs(pRatio - clampedRatio);
-      if (dist < closestDist) {
-        closestDist = dist;
-        closestIdx = idx;
-      }
-    });
-
-    setSelectedIndex(closestIdx);
-  };
-
-  const growthPct = totalPrevious > 0
-    ? Math.round(((totalCurrent - totalPrevious) / totalPrevious) * 100)
-    : totalCurrent > 0 ? 100 : 0;
+  const displayTitle = selectedPoint ? selectedPoint.fullDate : 'Total revenue';
+  const displayAmount = selectedPoint ? selectedPoint.currentValue : totalCurrent;
+  const compareBase = selectedPoint ? selectedPoint.previousValue : totalPrevious;
+  const hasCompareBase = compareBase > 0;
+  const isUp = displayAmount >= compareBase;
+  const diffPct = hasCompareBase
+    ? Math.abs(Math.round(((displayAmount - compareBase) / compareBase) * 100))
+    : 0;
 
   return (
-    <div
-      id="revenue-statistics-section"
-      className="w-full mb-7"
-    >
-      {/* 1. Timeframe Navigation Tabs with Smooth Sliding Pill */}
+    <div id="revenue-statistics-section" className="w-full space-y-4">
+      {/* 1. Timeframe Switcher Container (matches Loans filter bar) */}
       <div
         id="stats-timeframe-selector"
-        className="flex items-center justify-center gap-1 sm:gap-2 mb-5 select-none"
+        className="bg-white border border-[#E1E6E2] rounded-full p-1.5 shadow-[0_2px_6px_rgba(32,37,34,0.02)] grid grid-cols-4 gap-0.5 select-none"
       >
         {(['day', 'week', 'month', 'year'] as RevenueTimeframe[]).map((tf) => {
           const isActive = timeframe === tf;
@@ -421,7 +312,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
                 onTimeframeChange(tf);
                 setSelectedIndex(null);
               }}
-              className="relative px-4 sm:px-5 py-1.5 text-[13.5px] rounded-full transition-colors cursor-pointer select-none text-center"
+              className="relative py-1.5 text-[13px] rounded-full transition-colors cursor-pointer select-none text-center whitespace-nowrap"
             >
               {isActive && (
                 <motion.div
@@ -444,266 +335,162 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
         })}
       </div>
 
-      {/* 2. Subheader: Date Range with Calendar Icon */}
-      <div className="flex items-center justify-between mb-3 px-1">
-        {/* Date Range with Calendar Icon & Smooth Cross-fade */}
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="text-[#202522] flex-shrink-0">
-            <Calendar size={18} strokeWidth={2} />
+      {/* 2. Unified Revenue Headline & Bar Graph Card */}
+      <div className="bg-white border border-[#E1E6E2] rounded-[22px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)] select-none">
+        {/* Card Header: Headline Total (or Selected Bar) */}
+        <div className="mb-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[12.5px] font-medium text-[#68716C] truncate">
+                {displayTitle}
+              </span>
+              {selectedPoint && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedIndex(null)}
+                  className="text-[11.5px] font-medium text-[#2F7D32] hover:underline cursor-pointer shrink-0"
+                >
+                  Show total
+                </button>
+              )}
+            </div>
+            <span
+              id="revenue-date-range-text"
+              className="text-[11.5px] font-medium text-[#8E9791] text-right shrink-0 tabular-nums"
+            >
+              {dateRangeText}
+            </span>
           </div>
-          <div className="overflow-hidden min-w-0">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={dateRangeText}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                id="revenue-date-range-text"
-                className="text-[14px] sm:text-[15px] font-bold text-[#202522] tracking-tight truncate block"
-              >
-                {dateRangeText}
-              </motion.span>
-            </AnimatePresence>
-          </div>
-        </div>
-      </div>
 
-      {/* 3. The Chart Area with Smooth Transition Between Timeframes */}
-      <div className="relative w-full select-none pt-2 overflow-visible">
+          <div className="text-[30px] sm:text-[32px] font-bold text-[#202522] tracking-[-0.03em] leading-[1.1] tabular-nums mt-1">
+            {formatCurrency(displayAmount)}
+          </div>
+
+          {hasCompareBase && (
+            <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-medium tabular-nums">
+              {isUp ? (
+                <TrendingUp size={13.5} strokeWidth={2.2} className="text-[#2F7D32] shrink-0" />
+              ) : (
+                <TrendingDown size={13.5} strokeWidth={2.2} className="text-[#D94841] shrink-0" />
+              )}
+              <span className={isUp ? 'text-[#2F7D32]' : 'text-[#D94841]'}>
+                {isUp ? '+' : '-'}
+                {diffPct}% vs previous {timeframe}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Clean Interactive Bar Graph */}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={timeframe}
-            initial={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className="w-full"
           >
-            <svg
-              ref={svgRef}
-              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-              className="w-full h-auto overflow-visible cursor-pointer"
-              onPointerDown={handleSvgPointer}
-              onPointerMove={handleSvgPointer}
-            >
-              {/* Subtle horizontal dashed grid lines & Y-axis labels */}
-              {yTicks.map((val, idx) => {
-                const y = padTop + (idx / 4) * plotHeight;
-
-                return (
-                  <g key={`ytick-${val}-${idx}`}>
-                    {/* Y-axis Text Label */}
-                    <text
-                      x={padLeft - 8}
-                      y={y + 3.5}
-                      textAnchor="end"
-                      className="text-[11px] fill-[#929A95] font-medium select-none"
-                      style={{ fontSize: '10.5px' }}
-                    >
-                      {formatYTick(val)}
-                    </text>
-
-                    {/* Horizontal Dashed Grid Line */}
-                    <line
-                      x1={padLeft}
-                      y1={y}
-                      x2={svgWidth - padRight}
-                      y2={y}
-                      stroke="#E1E6E2"
-                      strokeWidth={1}
-                      strokeDasharray="4 4"
-                    />
-                  </g>
-                );
-              })}
-
-              {/* Secondary Gold / Amber Spline Curve (Previous Period) */}
-              {previousPath && (
-                <motion.path
-                  d={previousPath}
-                  fill="none"
-                  stroke="#D99426"
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="opacity-90"
-                  initial={{ pathLength: 0.3, opacity: 0 }}
-                  animate={{ pathLength: 1, opacity: 0.9 }}
-                  transition={{ duration: 0.42, ease: 'easeOut' }}
-                />
-              )}
-
-              {/* Primary Green Spline Curve (Current Period Revenue) */}
-              {currentPath && (
-                <motion.path
-                  d={currentPath}
-                  fill="none"
-                  stroke="#2F7D32"
-                  strokeWidth={2.5}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  initial={{ pathLength: 0.3, opacity: 0 }}
-                  animate={{ pathLength: 1, opacity: 1 }}
-                  transition={{ duration: 0.45, ease: 'easeOut' }}
-                />
-              )}
-
-              {/* Active / Selected Day Vertical Dashed Guide Line & Point Pin */}
-              {activePoint && (
-                <motion.g
-                  key={`pin-${activePoint.pt.label}-${activePoint.x}`}
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.15 }}
-                >
-                  {/* Vertical Dashed Line from top of curve down to X axis */}
-                  <line
-                    x1={activePoint.x}
-                    y1={activePoint.y}
-                    x2={activePoint.x}
-                    y2={padTop + plotHeight}
-                    stroke="#2F7D32"
-                    strokeWidth={1.5}
-                    strokeDasharray="3 3"
-                  />
-
-                  {/* Green Target Pin / Dot */}
-                  <circle
-                    cx={activePoint.x}
-                    cy={activePoint.y}
-                    r={4.5}
-                    fill="#2F7D32"
-                    stroke="#FFFFFF"
-                    strokeWidth={2}
-                    className="shadow-sm filter drop-shadow-[0_1px_2px_rgba(47,125,50,0.4)]"
-                  />
-
-                  {/* Optional previous period dot on gold line */}
-                  {activePrevious && (
-                    <circle
-                      cx={activePrevious.x}
-                      cy={activePrevious.y}
-                      r={3.5}
-                      fill="#D99426"
-                      stroke="#FFFFFF"
-                      strokeWidth={1.5}
-                      opacity={0.85}
-                    />
-                  )}
-                </motion.g>
-              )}
-
-              {/* X-axis Labels at the bottom with generous clearance below line 0 */}
-              {currentCoords.map((coord, idx) => {
-                const isSelected = idx === activeIndex;
-
-                return (
-                  <text
-                    key={`x-label-${coord.pt.label}-${idx}`}
-                    x={coord.x}
-                    y={padTop + plotHeight + 32}
-                    textAnchor="middle"
-                    className={`text-[11.5px] select-none transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'fill-[#202522] font-bold'
-                        : 'fill-[#929A95] font-medium hover:fill-[#202522]'
-                    }`}
-                    style={{ fontSize: '11px' }}
-                    onClick={() => setSelectedIndex(idx)}
-                  >
-                    {coord.pt.label}
-                  </text>
-                );
-              })}
-            </svg>
-          </motion.div>
-        </AnimatePresence>
-
-        {/* 4. Legend directly under chart */}
-        <div className="flex items-center justify-center gap-6 mt-4 mb-3.5 text-[12.5px]">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#2F7D32] inline-block" />
-            <span className="font-medium text-[#68716C]">Current Revenue</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#E5A020] inline-block" />
-            <span className="font-medium text-[#68716C]">Previous Period</span>
-          </div>
-        </div>
-
-        {/* 5. Clean White Revenue Card matching screenshot */}
-        {activePoint && (() => {
-          const curVal = activePoint.pt.currentValue;
-          const prevVal = activePoint.pt.previousValue;
-          const hasPrev = prevVal > 0;
-          
-          // If the matching previous cycle is 0, check the preceding point in the chart sequence
-          const prevSequentialVal = activeIndex > 0 ? dataset[activeIndex - 1].currentValue : 0;
-          const hasSequentialPrev = !hasPrev && prevSequentialVal > 0;
-
-          const baselineVal = hasPrev ? prevVal : hasSequentialPrev ? prevSequentialVal : 0;
-          const hasBaseline = baselineVal > 0;
-
-          const isUp = curVal >= baselineVal;
-          const diffPct = hasBaseline
-            ? Math.abs(Math.round(((curVal - baselineVal) / baselineVal) * 100))
-            : curVal > 0
-            ? 100
-            : 0;
-
-          return (
-            <motion.div
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="bg-white border border-[#E1E6E2] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 shadow-[0_2px_8px_rgba(32,37,34,0.03)] flex items-center justify-between"
-            >
-              <div>
-                <span className="text-[13px] sm:text-[14px] font-medium text-[#68716C] block">
-                  {activePoint.pt.fullDate}
+            <div className="flex items-stretch gap-2.5 h-[156px]">
+              {/* Subtle Y-axis labels */}
+              <div className="flex flex-col justify-between pb-6 text-right shrink-0 min-w-[36px]">
+                <span className="text-[10.5px] font-medium text-[#929A95] tabular-nums leading-none">
+                  {formatYTick(maxBarValue)}
                 </span>
-                <div className="text-[24px] sm:text-[26px] font-bold text-[#202522] tracking-tight tabular-nums mt-0.5">
-                  {formatCurrency(curVal)}
+                <span className="text-[10.5px] font-medium text-[#929A95] tabular-nums leading-none">
+                  {formatYTick(Math.round(maxBarValue / 2))}
+                </span>
+                <span className="text-[10.5px] font-medium text-[#929A95] tabular-nums leading-none">
+                  0
+                </span>
+              </div>
+
+              {/* Bars + horizontal dashed guide lines */}
+              <div className="relative flex-1 flex flex-col">
+                <div className="relative flex-1">
+                  {/* Guide lines */}
+                  <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
+                    <div className="w-full border-t border-dashed border-[#EDF1EE]" />
+                    <div className="w-full border-t border-dashed border-[#EDF1EE]" />
+                    <div className="w-full border-t border-[#E6ECE7]" />
+                  </div>
+
+                  {/* Interactive Columns */}
+                  <div className="relative z-10 h-full flex items-end justify-between gap-2 px-1">
+                    {dataset.map((pt, idx) => {
+                      const ratio = maxBarValue > 0 ? pt.currentValue / maxBarValue : 0;
+                      const heightPct =
+                        pt.currentValue > 0 ? Math.max(8, Math.round(ratio * 100)) : 0;
+                      const isSelected = selectedIndex === idx;
+                      const isHighlighted =
+                        selectedIndex !== null ? isSelected : idx === peakIndex && pt.currentValue > 0;
+
+                      const barColor =
+                        pt.currentValue === 0
+                          ? 'bg-[#EAEFEA]'
+                          : isHighlighted
+                          ? 'bg-[#2F7D32]'
+                          : selectedIndex !== null
+                          ? 'bg-[#DCE5DD]'
+                          : 'bg-[#BFD9C1]';
+
+                      return (
+                        <button
+                          key={`${timeframe}-${pt.label}`}
+                          type="button"
+                          onClick={() => setSelectedIndex(isSelected ? null : idx)}
+                          className="flex-1 h-full flex items-end justify-center group cursor-pointer focus-visible:outline-none"
+                          aria-label={`${pt.fullDate}: ${formatCurrency(pt.currentValue)}`}
+                          aria-pressed={isSelected}
+                        >
+                          <motion.div
+                            initial={{ scaleY: 0 }}
+                            animate={{ scaleY: 1 }}
+                            transition={{
+                              duration: 0.32,
+                              delay: idx * 0.03,
+                              ease: [0.16, 1, 0.3, 1],
+                            }}
+                            className={`w-full max-w-[30px] rounded-t-lg transition-colors duration-150 origin-bottom ${barColor} ${
+                              pt.currentValue > 0 && !isHighlighted
+                                ? 'group-hover:bg-[#7FB482]'
+                                : ''
+                            }`}
+                            style={{
+                              height: pt.currentValue > 0 ? `${heightPct}%` : '4px',
+                            }}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* X-axis Labels */}
+                <div className="h-6 pt-2 flex items-center justify-between gap-2 px-1">
+                  {dataset.map((pt, idx) => {
+                    const isSelected = selectedIndex === idx;
+                    const isPeakDefault = selectedIndex === null && idx === peakIndex && pt.currentValue > 0;
+                    return (
+                      <button
+                        key={`label-${timeframe}-${pt.label}`}
+                        type="button"
+                        onClick={() => setSelectedIndex(isSelected ? null : idx)}
+                        className={`flex-1 text-center text-[11px] leading-none truncate cursor-pointer transition-colors ${
+                          isSelected || isPeakDefault
+                            ? 'text-[#202522] font-semibold'
+                            : 'text-[#929A95] font-medium hover:text-[#202522]'
+                        }`}
+                      >
+                        {pt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-
-              <div className="text-right">
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-bold ${
-                    curVal === 0 && baselineVal === 0
-                      ? 'bg-[#F1F3F0] text-[#68716C]'
-                      : isUp
-                      ? 'bg-[#E8F3E8] text-[#2F7D32]'
-                      : 'bg-[#FDF0EE] text-[#D94841]'
-                  }`}
-                >
-                  {curVal === 0 && baselineVal === 0 ? (
-                    <span>0%</span>
-                  ) : (
-                    <>
-                      {isUp ? (
-                        <TrendingUp size={13} strokeWidth={2.4} />
-                      ) : (
-                        <TrendingDown size={13} strokeWidth={2.4} />
-                      )}
-                      <span>{isUp ? `+${diffPct}%` : `-${diffPct}%`}</span>
-                    </>
-                  )}
-                </span>
-                <span className="text-[11px] text-[#929A95] mt-1 block text-right tabular-nums">
-                  {hasPrev
-                    ? `vs ${formatCurrency(prevVal)} prev cycle`
-                    : hasSequentialPrev
-                    ? `vs ${formatCurrency(prevSequentialVal)} prev ${timeframe === 'day' ? 'slot' : timeframe === 'week' ? 'day' : 'period'}`
-                    : curVal > 0
-                    ? `prev period: ₱0.00`
-                    : 'no sales in period'}
-                </span>
-              </div>
-            </motion.div>
-          );
-        })()}
+            </div>
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );

@@ -13,8 +13,17 @@
  * - Corruption recovery and repair path for damaged stores or partial payloads
  */
 
-import { Product, SaleTransaction, UserProfile } from '../types';
-import { validateCartStock } from '../utils/stockValidation';
+import {
+  DraftSaleTransaction,
+  Product,
+  SaleTransaction,
+  Shelf,
+  StockMovement,
+  StockMovementReason,
+  UserProfile,
+} from '../types';
+import { parseReceiptNumber } from '../utils/receiptNumber';
+import { consumeSimulatedFault } from './__testFaultInjection';
 import {
   PRODUCTS_STORAGE_KEY,
   SALES_STORAGE_KEY,
@@ -28,7 +37,7 @@ import {
 } from '../utils/storageKeys';
 
 export const REPOSITORY_DB_NAME = 'stockapp_pos_db';
-export const REPOSITORY_DB_VERSION = 2;
+export const REPOSITORY_DB_VERSION = 4;
 
 // Object Store Names
 export const STORE_PRODUCTS = 'products';
@@ -36,6 +45,8 @@ export const STORE_SALES = 'sales';
 export const STORE_PROFILE = 'profile';
 export const STORE_RECEIPT_SEQUENCE = 'receipt_sequence';
 export const STORE_IMAGE_METADATA = 'image_metadata';
+export const STORE_STOCK_MOVEMENTS = 'stock_movements';
+export const STORE_SHELVES = 'shelves';
 export const STORE_META = 'meta';
 
 // Migration & Health Keys
@@ -72,18 +83,30 @@ export interface SaleExecutionResult {
   isQuotaError?: boolean;
 }
 
-export interface DeleteSaleResult {
+export interface VoidSaleResult {
   success: boolean;
-  updatedSales: SaleTransaction[];
-  updatedProducts: Product[];
-  deletedSale?: SaleTransaction;
+  updatedSales?: SaleTransaction[];
+  updatedProducts?: Product[];
+  voidedSale?: SaleTransaction;
   error?: string;
+  isQuotaError?: boolean;
 }
 
 export interface CompleteSaleOptions {
-  simulateFailureBetweenWrites?: boolean;
-  simulateQuotaError?: boolean;
   db?: IDBDatabase;
+}
+
+export interface ProductMutationResult {
+  success: boolean;
+  error?: string;
+  isQuotaError?: boolean;
+}
+
+export interface ProductWriteOptions {
+  reason?: StockMovementReason;
+  note?: string;
+  refId?: string;
+  skipMovement?: boolean;
 }
 
 export interface StorageHealthReport {
@@ -128,6 +151,12 @@ export interface CorruptionRecoveryResult {
 
 let cachedDBInstance: IDBDatabase | null = null;
 let dbOpenPromise: Promise<IDBDatabase> | null = null;
+let movementIdSeq = 0;
+
+function createStockMovementId(): string {
+  movementIdSeq = (movementIdSeq + 1) % 1000000;
+  return `mov_${Date.now()}_${movementIdSeq}_${Math.random().toString(36).slice(2, 7)}`;
+}
 
 /**
  * Returns the IndexedDB factory (from window or globalThis).
@@ -235,9 +264,57 @@ export async function openRepositoryDB(customDbName?: string): Promise<IDBDataba
           imgStore.createIndex('updatedAt', 'updatedAt', { unique: false });
         }
 
-        // Record schema upgrade in meta store
+        // Version 3: Append-only Stock Movement Ledger
+        if (!db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
+          const movementStore = db.createObjectStore(STORE_STOCK_MOVEMENTS, { keyPath: 'id' });
+          movementStore.createIndex('productId', 'productId', { unique: false });
+          movementStore.createIndex('createdAt', 'createdAt', { unique: false });
+        }
+
+        // Version 4: Custom User-Created Shelves / Folders
+        if (!db.objectStoreNames.contains(STORE_SHELVES)) {
+          const shelvesStore = db.createObjectStore(STORE_SHELVES, { keyPath: 'id' });
+          shelvesStore.createIndex('name', 'name', { unique: false });
+        }
+
+        // Record schema upgrade in meta store & seed shelves from existing products
         const tx = (event.target as IDBOpenDBRequest).transaction;
         if (tx) {
+          if (oldVersion < 4 && db.objectStoreNames.contains(STORE_PRODUCTS) && db.objectStoreNames.contains(STORE_SHELVES)) {
+            try {
+              const prodStore = tx.objectStore(STORE_PRODUCTS);
+              const shelvesStore = tx.objectStore(STORE_SHELVES);
+              const existingShelvesReq = shelvesStore.getAll();
+              existingShelvesReq.onsuccess = () => {
+                const seenNames = new Set<string>(
+                  ((existingShelvesReq.result || []) as Shelf[])
+                    .filter((s) => s && typeof s.name === 'string')
+                    .map((s) => s.name.trim().toLowerCase())
+                );
+                const allProdsReq = prodStore.getAll();
+                allProdsReq.onsuccess = () => {
+                  const prods = (allProdsReq.result || []) as Product[];
+                  const now = Date.now();
+                  let offset = 0;
+                  for (const p of prods) {
+                    const name = (p?.category || '').trim();
+                    if (!name) continue;
+                    const key = name.toLowerCase();
+                    if (seenNames.has(key)) continue;
+                    seenNames.add(key);
+                    shelvesStore.put({
+                      id: `shelf_${now}_${offset++}_${Math.random().toString(36).slice(2, 7)}`,
+                      name,
+                      createdAt: now + offset,
+                    } as Shelf);
+                  }
+                };
+              };
+            } catch (e) {
+              console.warn('Non-fatal: could not seed shelves during v4 upgrade:', e);
+            }
+          }
+
           try {
             const metaStore = tx.objectStore(STORE_META);
             metaStore.put({
@@ -351,7 +428,7 @@ export async function saveAllProducts(
 
       store.clear();
       for (const prod of products) {
-        const { imageUrl, ...rest } = prod;
+        const { imageUrl: _ignoredImageUrl, ...rest } = prod;
         store.put(rest as Product);
       }
 
@@ -360,6 +437,646 @@ export async function saveAllProducts(
       tx.onerror = () => resolve(false);
     } catch {
       resolve(false);
+    }
+  });
+}
+
+/**
+ * Inserts or updates a single product record in IndexedDB and appends a
+ * corresponding stock movement ('initial', 'restock', or 'adjustment') in the same transaction.
+ */
+export async function putProduct(
+  product: Product,
+  overrideDb?: IDBDatabase,
+  options?: ProductWriteOptions
+): Promise<ProductMutationResult> {
+  if (!product || !product.id || !String(product.id).trim()) {
+    return {
+      success: false,
+      error: 'Invalid product record: missing product ID.',
+    };
+  }
+
+  const normalizedStock = Number(product.stock);
+  if (!Number.isFinite(normalizedStock) || normalizedStock < 0) {
+    return {
+      success: false,
+      error: 'Invalid stock quantity: stock cannot be negative.',
+    };
+  }
+
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    const isQuota = isQuotaExceededError(err);
+    return {
+      success: false,
+      isQuotaError: isQuota,
+      error: isQuota
+        ? 'Storage quota exceeded: product was not saved.'
+        : err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
+
+  return new Promise<ProductMutationResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: ProductMutationResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
+    try {
+      if (!db.objectStoreNames.contains(STORE_PRODUCTS)) {
+        return safeResolve({
+          success: false,
+          error: 'Products object store is missing in IndexedDB.',
+        });
+      }
+
+      if (consumeSimulatedFault('product_write_quota_error')) {
+        return safeResolve({
+          success: false,
+          isQuotaError: true,
+          error: 'Storage quota exceeded: product was not saved.',
+        });
+      }
+
+      if (consumeSimulatedFault('product_write_error')) {
+        return safeResolve({
+          success: false,
+          error: 'Simulated storage write error: product was not saved.',
+        });
+      }
+
+      const hasMovementStore = db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS);
+      const hasShelvesStore = db.objectStoreNames.contains(STORE_SHELVES);
+      const stores = [STORE_PRODUCTS];
+      if (hasMovementStore) stores.push(STORE_STOCK_MOVEMENTS);
+      if (hasShelvesStore) stores.push(STORE_SHELVES);
+
+      const txOptions: IDBTransactionOptions = { durability: 'strict' };
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction(stores, 'readwrite', txOptions);
+      } catch {
+        tx = db.transaction(stores, 'readwrite');
+      }
+
+      tx.oncomplete = () => safeResolve({ success: true });
+
+      tx.onabort = (event) => {
+        const txError = tx.error || (event.target as IDBTransaction)?.error;
+        const isQuota = isQuotaExceededError(txError);
+        safeResolve({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: product was not saved.'
+            : txError?.message || 'Transaction aborted: product was not saved.',
+        });
+      };
+
+      tx.onerror = (event) => {
+        const reqError = (event.target as IDBRequest)?.error || tx.error;
+        const isQuota = isQuotaExceededError(reqError);
+        safeResolve({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: product was not saved.'
+            : reqError?.message || 'Storage write failure: product was not saved.',
+        });
+      };
+
+      const store = tx.objectStore(STORE_PRODUCTS);
+      const movementStore = hasMovementStore ? tx.objectStore(STORE_STOCK_MOVEMENTS) : null;
+      const shelvesStore = hasShelvesStore ? tx.objectStore(STORE_SHELVES) : null;
+      const { imageUrl: _ignoredImageUrl, ...restProduct } = product;
+      const cleanProduct: Product = {
+        ...restProduct,
+        category: (restProduct.category || 'General').trim() || 'General',
+        stock: normalizedStock,
+      };
+
+      const existingReq = store.get(cleanProduct.id);
+      existingReq.onsuccess = () => {
+        const existing = existingReq.result as Product | undefined;
+        store.put(cleanProduct);
+
+        if (shelvesStore) {
+          const shelvesReq = shelvesStore.getAll();
+          shelvesReq.onsuccess = () => {
+            const existingShelves = (shelvesReq.result || []) as Shelf[];
+            const targetKey = cleanProduct.category.trim().toLowerCase();
+            if (!existingShelves.some((s) => s.name.trim().toLowerCase() === targetKey)) {
+              shelvesStore.put({
+                id: `shelf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                name: cleanProduct.category,
+                createdAt: Date.now(),
+              } as Shelf);
+            }
+          };
+        }
+
+        if (movementStore && !options?.skipMovement) {
+          if (!existing) {
+            const movement: StockMovement = {
+              id: createStockMovementId(),
+              productId: cleanProduct.id,
+              productName: cleanProduct.name,
+              delta: normalizedStock,
+              stockAfter: normalizedStock,
+              reason: options?.reason || 'initial',
+              ...(options?.refId ? { refId: options.refId } : {}),
+              note: options?.note || 'Initial stock',
+              createdAt: Date.now(),
+            };
+            movementStore.put(movement);
+          } else {
+            const oldStock = Number(existing.stock) || 0;
+            if (normalizedStock !== oldStock) {
+              const delta = normalizedStock - oldStock;
+              const reason: StockMovementReason =
+                options?.reason || (delta > 0 ? 'restock' : 'adjustment');
+              const movement: StockMovement = {
+                id: createStockMovementId(),
+                productId: cleanProduct.id,
+                productName: cleanProduct.name,
+                delta,
+                stockAfter: normalizedStock,
+                reason,
+                ...(options?.refId ? { refId: options.refId } : {}),
+                ...(options?.note ? { note: options.note } : {}),
+                createdAt: Date.now(),
+              };
+              movementStore.put(movement);
+            }
+          }
+        }
+      };
+    } catch (err: any) {
+      const isQuota = isQuotaExceededError(err);
+      safeResolve({
+        success: false,
+        isQuotaError: isQuota,
+        error: isQuota
+          ? 'Storage quota exceeded: product was not saved.'
+          : err?.message || 'Database write error: product was not saved.',
+      });
+    }
+  });
+}
+
+/**
+ * Inserts or updates multiple product records in ONE IndexedDB read-write transaction
+ * and logs initial/restock/adjustment movements in the same transaction.
+ */
+export async function putProducts(
+  products: Product[],
+  overrideDb?: IDBDatabase,
+  options?: ProductWriteOptions
+): Promise<ProductMutationResult> {
+  if (!Array.isArray(products)) {
+    return {
+      success: false,
+      error: 'Invalid products payload: expected an array.',
+    };
+  }
+
+  for (const prod of products) {
+    if (!prod || !prod.id || !String(prod.id).trim()) {
+      return {
+        success: false,
+        error: 'Invalid product record in batch: missing product ID.',
+      };
+    }
+    const stockNum = Number(prod.stock);
+    if (!Number.isFinite(stockNum) || stockNum < 0) {
+      return {
+        success: false,
+        error: `Invalid stock quantity for "${prod.name || prod.id}": stock cannot be negative.`,
+      };
+    }
+  }
+
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    const isQuota = isQuotaExceededError(err);
+    return {
+      success: false,
+      isQuotaError: isQuota,
+      error: isQuota
+        ? 'Storage quota exceeded: products were not saved.'
+        : err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
+
+  return new Promise<ProductMutationResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: ProductMutationResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
+    try {
+      if (!db.objectStoreNames.contains(STORE_PRODUCTS)) {
+        return safeResolve({
+          success: false,
+          error: 'Products object store is missing in IndexedDB.',
+        });
+      }
+
+      if (consumeSimulatedFault('product_write_quota_error')) {
+        return safeResolve({
+          success: false,
+          isQuotaError: true,
+          error: 'Storage quota exceeded: products were not saved.',
+        });
+      }
+
+      if (consumeSimulatedFault('product_write_error')) {
+        return safeResolve({
+          success: false,
+          error: 'Simulated storage write error: products were not saved.',
+        });
+      }
+
+      if (products.length === 0) {
+        return safeResolve({ success: true });
+      }
+
+      const hasMovementStore = db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS);
+      const hasShelvesStore = db.objectStoreNames.contains(STORE_SHELVES);
+      const stores = [STORE_PRODUCTS];
+      if (hasMovementStore) stores.push(STORE_STOCK_MOVEMENTS);
+      if (hasShelvesStore) stores.push(STORE_SHELVES);
+
+      const txOptions: IDBTransactionOptions = { durability: 'strict' };
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction(stores, 'readwrite', txOptions);
+      } catch {
+        tx = db.transaction(stores, 'readwrite');
+      }
+
+      tx.oncomplete = () => safeResolve({ success: true });
+
+      tx.onabort = (event) => {
+        const txError = tx.error || (event.target as IDBTransaction)?.error;
+        const isQuota = isQuotaExceededError(txError);
+        safeResolve({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: batch product save aborted.'
+            : txError?.message || 'Transaction aborted: batch product save failed.',
+        });
+      };
+
+      tx.onerror = (event) => {
+        const reqError = (event.target as IDBRequest)?.error || tx.error;
+        const isQuota = isQuotaExceededError(reqError);
+        safeResolve({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: batch product save failed.'
+            : reqError?.message || 'Storage write failure: batch product save failed.',
+        });
+      };
+
+      const store = tx.objectStore(STORE_PRODUCTS);
+      const movementStore = hasMovementStore ? tx.objectStore(STORE_STOCK_MOVEMENTS) : null;
+      const shelvesStore = hasShelvesStore ? tx.objectStore(STORE_SHELVES) : null;
+      const baseTs = Date.now();
+      const knownShelfKeys = new Set<string>();
+
+      const processAt = (idx: number) => {
+        if (idx >= products.length) return;
+        const prod = products[idx];
+        const normalizedStock = Number(prod.stock);
+        const { imageUrl: _ignoredImageUrl, ...restProduct } = prod;
+        const cleanCategory = (restProduct.category || 'General').trim() || 'General';
+        const cleanProduct: Product = {
+          ...restProduct,
+          category: cleanCategory,
+          stock: normalizedStock,
+        };
+
+        if (shelvesStore) {
+          const catKey = cleanCategory.toLowerCase();
+          if (!knownShelfKeys.has(catKey)) {
+            knownShelfKeys.add(catKey);
+            shelvesStore.put({
+              id: `shelf_${baseTs}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+              name: cleanCategory,
+              createdAt: baseTs + idx,
+            } as Shelf);
+          }
+        }
+
+        const existingReq = store.get(cleanProduct.id);
+        existingReq.onsuccess = () => {
+          const existing = existingReq.result as Product | undefined;
+          store.put(cleanProduct);
+
+          if (movementStore && !options?.skipMovement) {
+            if (!existing) {
+              const movement: StockMovement = {
+                id: createStockMovementId(),
+                productId: cleanProduct.id,
+                productName: cleanProduct.name,
+                delta: normalizedStock,
+                stockAfter: normalizedStock,
+                reason: options?.reason || 'initial',
+                ...(options?.refId ? { refId: options.refId } : {}),
+                note: options?.note || 'Initial stock',
+                createdAt: baseTs + idx,
+              };
+              movementStore.put(movement);
+            } else {
+              const oldStock = Number(existing.stock) || 0;
+              if (normalizedStock !== oldStock) {
+                const delta = normalizedStock - oldStock;
+                const reason: StockMovementReason =
+                  options?.reason || (delta > 0 ? 'restock' : 'adjustment');
+                const movement: StockMovement = {
+                  id: createStockMovementId(),
+                  productId: cleanProduct.id,
+                  productName: cleanProduct.name,
+                  delta,
+                  stockAfter: normalizedStock,
+                  reason,
+                  ...(options?.refId ? { refId: options.refId } : {}),
+                  ...(options?.note ? { note: options.note } : {}),
+                  createdAt: baseTs + idx,
+                };
+                movementStore.put(movement);
+              }
+            }
+          }
+
+          processAt(idx + 1);
+        };
+      };
+
+      if (shelvesStore) {
+        const shelvesReq = shelvesStore.getAll();
+        shelvesReq.onsuccess = () => {
+          for (const s of (shelvesReq.result || []) as Shelf[]) {
+            if (s?.name) knownShelfKeys.add(s.name.trim().toLowerCase());
+          }
+          processAt(0);
+        };
+      } else {
+        processAt(0);
+      }
+    } catch (err: any) {
+      const isQuota = isQuotaExceededError(err);
+      safeResolve({
+        success: false,
+        isQuotaError: isQuota,
+        error: isQuota
+          ? 'Storage quota exceeded: batch product save failed.'
+          : err?.message || 'Database write error: batch product save failed.',
+      });
+    }
+  });
+}
+
+/**
+ * Deletes a single product record (and its image metadata) from IndexedDB
+ * and appends a final 'product_deleted' stock movement in the same transaction.
+ */
+export async function deleteProduct(
+  productId: string,
+  overrideDb?: IDBDatabase,
+  options?: ProductWriteOptions
+): Promise<ProductMutationResult> {
+  if (!productId || !String(productId).trim()) {
+    return {
+      success: false,
+      error: 'Invalid product ID for deletion.',
+    };
+  }
+
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    const isQuota = isQuotaExceededError(err);
+    return {
+      success: false,
+      isQuotaError: isQuota,
+      error: isQuota
+        ? 'Storage quota exceeded while deleting product.'
+        : err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
+
+  return new Promise<ProductMutationResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: ProductMutationResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
+    try {
+      if (!db.objectStoreNames.contains(STORE_PRODUCTS)) {
+        return safeResolve({
+          success: false,
+          error: 'Products object store is missing in IndexedDB.',
+        });
+      }
+
+      if (consumeSimulatedFault('product_write_quota_error')) {
+        return safeResolve({
+          success: false,
+          isQuotaError: true,
+          error: 'Storage quota exceeded: failed to delete product.',
+        });
+      }
+
+      if (consumeSimulatedFault('product_write_error')) {
+        return safeResolve({
+          success: false,
+          error: 'Simulated storage error: failed to delete product.',
+        });
+      }
+
+      const stores = [STORE_PRODUCTS];
+      const hasImgMeta = db.objectStoreNames.contains(STORE_IMAGE_METADATA);
+      const hasMovementStore = db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS);
+      if (hasImgMeta) stores.push(STORE_IMAGE_METADATA);
+      if (hasMovementStore) stores.push(STORE_STOCK_MOVEMENTS);
+
+      const txOptions: IDBTransactionOptions = { durability: 'strict' };
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction(stores, 'readwrite', txOptions);
+      } catch {
+        tx = db.transaction(stores, 'readwrite');
+      }
+
+      tx.oncomplete = () => safeResolve({ success: true });
+
+      tx.onabort = (event) => {
+        const txError = tx.error || (event.target as IDBTransaction)?.error;
+        const isQuota = isQuotaExceededError(txError);
+        safeResolve({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: failed to delete product.'
+            : txError?.message || 'Transaction aborted: failed to delete product.',
+        });
+      };
+
+      tx.onerror = (event) => {
+        const reqError = (event.target as IDBRequest)?.error || tx.error;
+        const isQuota = isQuotaExceededError(reqError);
+        safeResolve({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: failed to delete product.'
+            : reqError?.message || 'Storage write failure: failed to delete product.',
+        });
+      };
+
+      const productsStore = tx.objectStore(STORE_PRODUCTS);
+      const movementStore = hasMovementStore ? tx.objectStore(STORE_STOCK_MOVEMENTS) : null;
+
+      const existingReq = productsStore.get(productId);
+      existingReq.onsuccess = () => {
+        const existing = existingReq.result as Product | undefined;
+
+        if (existing && movementStore && !options?.skipMovement) {
+          const prevStock = Number(existing.stock);
+          const safePrev = Number.isFinite(prevStock) ? prevStock : 0;
+          const movement: StockMovement = {
+            id: createStockMovementId(),
+            productId: existing.id,
+            productName: existing.name,
+            delta: safePrev === 0 ? 0 : -safePrev,
+            stockAfter: 0,
+            reason: 'product_deleted',
+            ...(options?.refId ? { refId: options.refId } : {}),
+            note: options?.note || 'Product deleted',
+            createdAt: Date.now(),
+          };
+          movementStore.put(movement);
+        }
+
+        productsStore.delete(productId);
+        if (hasImgMeta) {
+          tx.objectStore(STORE_IMAGE_METADATA).delete(productId);
+        }
+      };
+    } catch (err: any) {
+      const isQuota = isQuotaExceededError(err);
+      safeResolve({
+        success: false,
+        isQuotaError: isQuota,
+        error: isQuota
+          ? 'Storage quota exceeded: failed to delete product.'
+          : err?.message || 'Database error: failed to delete product.',
+      });
+    }
+  });
+}
+
+/* =========================================================================
+   STOCK MOVEMENTS LEDGER (APPEND-ONLY)
+   ========================================================================= */
+
+/**
+ * Retrieves all stock movement records ordered newest first.
+ */
+export async function getAllStockMovements(
+  overrideDb?: IDBDatabase
+): Promise<StockMovement[]> {
+  const db = overrideDb || (await openRepositoryDB());
+
+  return new Promise((resolve) => {
+    try {
+      if (!db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
+        return resolve([]);
+      }
+      const tx = db.transaction([STORE_STOCK_MOVEMENTS], 'readonly');
+      const store = tx.objectStore(STORE_STOCK_MOVEMENTS);
+      const req = store.getAll();
+
+      req.onsuccess = () => {
+        const records = ((req.result || []) as StockMovement[]).slice();
+        records.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        resolve(records);
+      };
+
+      req.onerror = () => {
+        console.error('Failed to retrieve stock movements from IndexedDB:', req.error);
+        resolve([]);
+      };
+    } catch (err) {
+      console.error('Error initiating stock movements query:', err);
+      resolve([]);
+    }
+  });
+}
+
+/**
+ * Retrieves stock movement records for a single product ordered newest first.
+ */
+export async function getStockMovementsByProduct(
+  productId: string,
+  overrideDb?: IDBDatabase
+): Promise<StockMovement[]> {
+  if (!productId) return [];
+  const db = overrideDb || (await openRepositoryDB());
+
+  return new Promise((resolve) => {
+    try {
+      if (!db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
+        return resolve([]);
+      }
+      const tx = db.transaction([STORE_STOCK_MOVEMENTS], 'readonly');
+      const store = tx.objectStore(STORE_STOCK_MOVEMENTS);
+
+      const handleResult = (items: StockMovement[]) => {
+        const sorted = items.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        resolve(sorted);
+      };
+
+      if (store.indexNames.contains('productId')) {
+        const index = store.index('productId');
+        const req = index.getAll(IDBKeyRange.only(productId));
+        req.onsuccess = () => handleResult((req.result || []) as StockMovement[]);
+        req.onerror = () => {
+          console.error('Failed to query stock movements by productId:', req.error);
+          resolve([]);
+        };
+      } else {
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const filtered = ((req.result || []) as StockMovement[]).filter(
+            (m) => m.productId === productId
+          );
+          handleResult(filtered);
+        };
+        req.onerror = () => resolve([]);
+      }
+    } catch (err) {
+      console.error('Error querying stock movements by product:', err);
+      resolve([]);
     }
   });
 }
@@ -700,24 +1417,54 @@ export async function deleteImageMetadataFromIDB(
  * - Supports simulated failures between writes to rigorously prove atomic rollback.
  */
 export async function completeSaleTransactionInIDB(
-  newTransaction: SaleTransaction,
-  updatedProducts: Product[],
-  currentProducts: Product[],
+  draftTransaction: DraftSaleTransaction,
   options?: CompleteSaleOptions
 ): Promise<SaleExecutionResult> {
-  // Step 1: Pre-validation of stock
-  const validation = validateCartStock(newTransaction.items, currentProducts);
-  if (!validation.isValid) {
-    const names = validation.invalidItems.map((i) => `"${i.name}"`).join(', ');
+  if (!draftTransaction || !draftTransaction.id || !String(draftTransaction.id).trim()) {
     return {
       success: false,
-      error: `Cannot complete sale: ${names} ${
-        validation.invalidItems.length === 1 ? 'is' : 'are'
-      } out of stock.`,
+      error: 'Invalid sale transaction: missing transaction ID.',
     };
   }
 
-  const db = options?.db || (await openRepositoryDB());
+  if (!Array.isArray(draftTransaction.items) || draftTransaction.items.length === 0) {
+    return {
+      success: false,
+      error: 'Cannot complete sale: cart has no items.',
+    };
+  }
+
+  // Group quantities per productId for strict transactional validation, deduction & movement logging
+  const qtyByProduct = new Map<string, { qty: number; itemName: string }>();
+  for (const item of draftTransaction.items) {
+    const qty = Number(item.quantity);
+    if (!item.productId || !Number.isFinite(qty) || qty <= 0) {
+      return {
+        success: false,
+        error: `Invalid quantity for "${item.name || item.productId}".`,
+      };
+    }
+    const existing = qtyByProduct.get(item.productId);
+    if (existing) {
+      existing.qty += qty;
+    } else {
+      qtyByProduct.set(item.productId, { qty, itemName: item.name });
+    }
+  }
+
+  let db: IDBDatabase;
+  try {
+    db = options?.db || (await openRepositoryDB());
+  } catch (err: any) {
+    const isQuota = isQuotaExceededError(err);
+    return {
+      success: false,
+      isQuotaError: isQuota,
+      error: isQuota
+        ? 'Storage quota exceeded: database connection failed.'
+        : err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
 
   return new Promise<SaleExecutionResult>((resolve) => {
     let hasResolved = false;
@@ -730,9 +1477,14 @@ export async function completeSaleTransactionInIDB(
     };
 
     try {
-      // Step 2: Open ONE read-write transaction spanning BOTH stores (and receipt_sequence if present)
+      // Step 1: Open ONE read-write transaction spanning products, sales, stock_movements, and receipt_sequence
+      const hasMovementStore = db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS);
+      const hasSeqStore = db.objectStoreNames.contains(STORE_RECEIPT_SEQUENCE);
       const storesToInclude = [STORE_PRODUCTS, STORE_SALES];
-      if (db.objectStoreNames.contains(STORE_RECEIPT_SEQUENCE)) {
+      if (hasMovementStore) {
+        storesToInclude.push(STORE_STOCK_MOVEMENTS);
+      }
+      if (hasSeqStore) {
         storesToInclude.push(STORE_RECEIPT_SEQUENCE);
       }
 
@@ -746,16 +1498,37 @@ export async function completeSaleTransactionInIDB(
 
       const productsStore = tx.objectStore(STORE_PRODUCTS);
       const salesStore = tx.objectStore(STORE_SALES);
+      const movementStore = hasMovementStore ? tx.objectStore(STORE_STOCK_MOVEMENTS) : null;
+      const seqStore = hasSeqStore ? tx.objectStore(STORE_RECEIPT_SEQUENCE) : null;
+
+      let committedTransaction: SaleTransaction | undefined;
+      let committedUpdatedProducts: Product[] = [];
+      let pendingAbortResult: SaleExecutionResult | null = null;
+
+      const abortTransaction = (result: SaleExecutionResult) => {
+        if (!pendingAbortResult) {
+          pendingAbortResult = result;
+        }
+        try {
+          tx.abort();
+        } catch {
+          safeResolve(pendingAbortResult);
+        }
+      };
 
       tx.oncomplete = () => {
         safeResolve({
           success: true,
-          transaction: newTransaction,
-          updatedProducts,
+          transaction: committedTransaction,
+          updatedProducts: committedUpdatedProducts,
         });
       };
 
       tx.onabort = (event) => {
+        if (pendingAbortResult) {
+          safeResolve(pendingAbortResult);
+          return;
+        }
         const txError = tx.error || (event.target as IDBTransaction)?.error;
         const isQuota = isQuotaExceededError(txError);
         safeResolve({
@@ -769,14 +1542,12 @@ export async function completeSaleTransactionInIDB(
       };
 
       tx.onerror = (event) => {
-        try {
-          tx.abort();
-        } catch {
-          // Already aborted
+        if (pendingAbortResult) {
+          return;
         }
         const reqError = (event.target as IDBRequest)?.error;
         const isQuota = isQuotaExceededError(reqError);
-        safeResolve({
+        abortTransaction({
           success: false,
           isQuotaError: isQuota,
           error: isQuota
@@ -785,31 +1556,21 @@ export async function completeSaleTransactionInIDB(
         });
       };
 
-      // Step 3: Duplicate submission check within the active transaction
-      const duplicateCheckReq = salesStore.get(newTransaction.id);
+      // Step 2: Duplicate submission check within the active transaction
+      const duplicateCheckReq = salesStore.get(draftTransaction.id);
 
       duplicateCheckReq.onsuccess = () => {
         if (duplicateCheckReq.result) {
-          try {
-            tx.abort();
-          } catch {
-            // Already aborting
-          }
-          safeResolve({
+          abortTransaction({
             success: false,
-            error: `Duplicate sale submission: Transaction "${newTransaction.id}" has already been processed.`,
+            error: `Duplicate sale submission: Transaction "${draftTransaction.id}" has already been processed.`,
           });
           return;
         }
 
-        // Step 4: Quota / write failure simulation
-        if (options?.simulateQuotaError) {
-          try {
-            tx.abort();
-          } catch {
-            // Already aborted
-          }
-          safeResolve({
+        // Step 3: Test-only quota fault injection
+        if (consumeSimulatedFault('sale_quota_error')) {
+          abortTransaction({
             success: false,
             isQuotaError: true,
             error: 'Storage quota exceeded: could not save transaction. Neither inventory nor sale was saved.',
@@ -817,53 +1578,168 @@ export async function completeSaleTransactionInIDB(
           return;
         }
 
-        // Step 5: Update inventory in productsStore
-        for (const prod of updatedProducts) {
-          const { imageUrl, ...rest } = prod;
-          productsStore.put(rest as Product);
-        }
+        const soldEntries = Array.from(qtyByProduct.entries());
+        const liveProductsMap = new Map<string, Product>();
+        let seqFromStore = 0;
+        let maxSalesSeq = 0;
+        const existingTxNumbers = new Set<string>();
 
-        // Step 6: Simulated failure between inventory and ledger writes
-        if (options?.simulateFailureBetweenWrites) {
-          try {
-            tx.abort();
-          } catch {
-            // Already aborted
-          }
-          safeResolve({
-            success: false,
-            error: 'Simulated failure between inventory and ledger writes: transaction rolled back.',
-          });
-          return;
-        }
+        const commitAfterReads = () => {
+          // Step 4: Verify every sold product against live IndexedDB stock without silent clamping
+          const pendingWrites: Array<{
+            productId: string;
+            updatedProduct: Product;
+            qty: number;
+            newStock: number;
+          }> = [];
 
-        // Step 7: Append sale to ledger using salesStore.add()
-        salesStore.add(newTransaction);
-
-        // Step 8: Update receipt sequence if sequential format matches SA-XX
-        if (db.objectStoreNames.contains(STORE_RECEIPT_SEQUENCE)) {
-          const match = (newTransaction.transactionNumber || '').match(/^SA-(\d+)$/i);
-          if (match) {
-            const seqVal = parseInt(match[1], 10);
-            if (!isNaN(seqVal)) {
-              const seqStore = tx.objectStore(STORE_RECEIPT_SEQUENCE);
-              seqStore.put({
-                key: 'last_sequence',
-                value: seqVal,
-                updatedAt: Date.now(),
+          for (const [productId, { qty, itemName }] of soldEntries) {
+            const liveProd = liveProductsMap.get(productId);
+            const liveStock = liveProd ? Number(liveProd.stock) : NaN;
+            if (!liveProd || !Number.isFinite(liveStock) || liveStock < 0 || liveStock - qty < 0) {
+              abortTransaction({
+                success: false,
+                error: `Cannot complete sale: "${
+                  liveProd?.name || itemName
+                }" has insufficient stock (available: ${
+                  Number.isFinite(liveStock) ? liveStock : 0
+                }, requested: ${qty}).`,
               });
+              return;
+            }
+
+            const newStock = liveStock - qty;
+            const { imageUrl: _ignoredImageUrl, ...cleanLive } = liveProd;
+            pendingWrites.push({
+              productId,
+              updatedProduct: {
+                ...(cleanLive as Product),
+                stock: newStock,
+              },
+              qty,
+              newStock,
+            });
+          }
+
+          // Step 5: Allocate monotonic SA-XX receipt number inside this atomic transaction
+          const highestExistingSeq = Math.max(seqFromStore, maxSalesSeq);
+          let nextSeq = highestExistingSeq + 1;
+          let assignedTxNumber = `SA-${String(nextSeq).padStart(2, '0')}`;
+          while (existingTxNumbers.has(assignedTxNumber.toUpperCase())) {
+            nextSeq += 1;
+            assignedTxNumber = `SA-${String(nextSeq).padStart(2, '0')}`;
+          }
+
+          const {
+            voidedAt: _ignoredVoidedAt,
+            voidReason: _ignoredVoidReason,
+            ...cleanDraft
+          } = draftTransaction;
+
+          committedTransaction = {
+            ...cleanDraft,
+            transactionNumber: assignedTxNumber,
+            status: 'completed',
+          };
+
+          // Step 6: Write post-commit product records to productsStore
+          committedUpdatedProducts = [];
+          for (const entry of pendingWrites) {
+            productsStore.put(entry.updatedProduct);
+            committedUpdatedProducts.push(entry.updatedProduct);
+          }
+
+          // Step 7: Test-only fault injection between inventory and ledger writes
+          if (consumeSimulatedFault('sale_failure_between_writes')) {
+            abortTransaction({
+              success: false,
+              error: 'Simulated failure between inventory and ledger writes: transaction rolled back.',
+            });
+            return;
+          }
+
+          // Step 8: Append committed sale to ledger, write 'sale' stock movements, and persist receipt sequence
+          salesStore.add(committedTransaction);
+
+          if (movementStore) {
+            const baseTs =
+              typeof committedTransaction.createdAt === 'number' &&
+              Number.isFinite(committedTransaction.createdAt)
+                ? committedTransaction.createdAt
+                : Date.now();
+            pendingWrites.forEach((entry, idx) => {
+              const movement: StockMovement = {
+                id: createStockMovementId(),
+                productId: entry.productId,
+                productName: entry.updatedProduct.name,
+                delta: -entry.qty,
+                stockAfter: entry.newStock,
+                reason: 'sale',
+                refId: committedTransaction!.id,
+                note: assignedTxNumber,
+                createdAt: baseTs + idx,
+              };
+              movementStore.put(movement);
+            });
+          }
+
+          if (seqStore) {
+            seqStore.put({
+              key: 'last_sequence',
+              value: nextSeq,
+              updatedAt: Date.now(),
+            });
+          }
+        };
+
+        // Schedule all transactional reads (live products, existing sales for max SA-N, receipt sequence)
+        let pendingReads = soldEntries.length + 1 + (seqStore ? 1 : 0);
+        const onReadFinished = () => {
+          pendingReads -= 1;
+          if (pendingReads === 0) {
+            commitAfterReads();
+          }
+        };
+
+        for (const [productId] of soldEntries) {
+          const prodReq = productsStore.get(productId);
+          prodReq.onsuccess = () => {
+            if (prodReq.result) {
+              liveProductsMap.set(productId, prodReq.result as Product);
+            }
+            onReadFinished();
+          };
+        }
+
+        const allSalesReq = salesStore.getAll();
+        allSalesReq.onsuccess = () => {
+          const allSales = (allSalesReq.result || []) as SaleTransaction[];
+          for (const s of allSales) {
+            if (!s) continue;
+            if (s.transactionNumber) {
+              existingTxNumbers.add(s.transactionNumber.toUpperCase());
+              const parsed = parseReceiptNumber(s.transactionNumber);
+              if (parsed !== null && parsed > maxSalesSeq) {
+                maxSalesSeq = parsed;
+              }
             }
           }
+          onReadFinished();
+        };
+
+        if (seqStore) {
+          const seqReq = seqStore.get('last_sequence');
+          seqReq.onsuccess = () => {
+            const rawVal = seqReq.result?.value;
+            const parsedVal = typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 0 ? Math.floor(rawVal) : 0;
+            seqFromStore = parsedVal;
+            onReadFinished();
+          };
         }
       };
 
       duplicateCheckReq.onerror = () => {
-        try {
-          tx.abort();
-        } catch {
-          // Already aborted
-        }
-        safeResolve({
+        abortTransaction({
           success: false,
           error: 'Failed to verify transaction uniqueness in database.',
         });
@@ -882,87 +1758,249 @@ export async function completeSaleTransactionInIDB(
 }
 
 /**
- * Safely deletes a sale transaction and optionally restores shelf stock
- * in a single atomic read-write IndexedDB transaction.
+ * Safely voids a sale transaction (never hard-deleting it or altering its receipt number)
+ * and optionally restores shelf stock read from the live IndexedDB products store,
+ * all within a single atomic read-write IndexedDB transaction.
+ * Rejects empty reasons and refuses to void an already-voided sale.
  */
-export async function deleteSaleTransactionInIDB(
+export async function voidSaleTransactionInIDB(
   transactionId: string,
-  currentSales: SaleTransaction[],
-  currentProducts: Product[],
+  reason: string,
   restoreStock = false,
   overrideDb?: IDBDatabase
-): Promise<DeleteSaleResult> {
-  const saleToDelete = currentSales.find((s) => s.id === transactionId);
-  if (!saleToDelete) {
+): Promise<VoidSaleResult> {
+  if (!transactionId || !String(transactionId).trim()) {
     return {
       success: false,
-      updatedSales: currentSales,
-      updatedProducts: currentProducts,
-      error: 'Sale transaction not found.',
+      error: 'Invalid sale transaction ID.',
     };
   }
 
-  let nextProducts = currentProducts;
-  if (restoreStock && saleToDelete.items && saleToDelete.items.length > 0) {
-    nextProducts = currentProducts.map((prod) => {
-      const soldItem = saleToDelete.items.find((item) => item.productId === prod.id);
-      if (soldItem && soldItem.quantity > 0) {
-        return { ...prod, stock: prod.stock + soldItem.quantity };
-      }
-      return prod;
-    });
+  const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+  if (!trimmedReason) {
+    return {
+      success: false,
+      error: 'A void reason is required.',
+    };
   }
 
-  const nextSales = currentSales.filter((s) => s.id !== transactionId);
-  const db = overrideDb || (await openRepositoryDB());
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    const isQuota = isQuotaExceededError(err);
+    return {
+      success: false,
+      isQuotaError: isQuota,
+      error: isQuota
+        ? 'Storage quota exceeded: failed to open database.'
+        : err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
 
-  return new Promise((resolve) => {
+  return new Promise<VoidSaleResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: VoidSaleResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
     try {
-      const tx = db.transaction([STORE_PRODUCTS, STORE_SALES], 'readwrite');
-      const productsStore = tx.objectStore(STORE_PRODUCTS);
-      const salesStore = tx.objectStore(STORE_SALES);
-
-      if (restoreStock) {
-        for (const prod of nextProducts) {
-          const { imageUrl, ...rest } = prod;
-          productsStore.put(rest as Product);
-        }
+      if (
+        !db.objectStoreNames.contains(STORE_SALES) ||
+        !db.objectStoreNames.contains(STORE_PRODUCTS)
+      ) {
+        return safeResolve({
+          success: false,
+          error: 'Required IndexedDB object stores are missing.',
+        });
       }
 
-      salesStore.delete(transactionId);
+      const hasMovementStore = db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS);
+      const storesToLock = hasMovementStore
+        ? [STORE_PRODUCTS, STORE_SALES, STORE_STOCK_MOVEMENTS]
+        : [STORE_PRODUCTS, STORE_SALES];
+
+      const txOptions: IDBTransactionOptions = { durability: 'strict' };
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction(storesToLock, 'readwrite', txOptions);
+      } catch {
+        tx = db.transaction(storesToLock, 'readwrite');
+      }
+
+      const productsStore = tx.objectStore(STORE_PRODUCTS);
+      const salesStore = tx.objectStore(STORE_SALES);
+      const movementStore = hasMovementStore ? tx.objectStore(STORE_STOCK_MOVEMENTS) : null;
+
+      let rejectionError: string | null = null;
+      let voidedSale: SaleTransaction | undefined;
+      let latestSales: SaleTransaction[] | undefined;
+      let latestProducts: Product[] | undefined;
 
       tx.oncomplete = () => {
-        resolve({
+        if (rejectionError) {
+          safeResolve({
+            success: false,
+            error: rejectionError,
+          });
+          return;
+        }
+        safeResolve({
           success: true,
-          updatedSales: nextSales,
-          updatedProducts: nextProducts,
-          deletedSale: saleToDelete,
+          updatedSales: latestSales,
+          updatedProducts: latestProducts,
+          voidedSale,
         });
       };
 
-      tx.onabort = () => {
-        resolve({
+      tx.onabort = (event) => {
+        const txError = tx.error || (event.target as IDBTransaction)?.error;
+        const isQuota = isQuotaExceededError(txError);
+        safeResolve({
           success: false,
-          updatedSales: currentSales,
-          updatedProducts: currentProducts,
-          error: 'Transaction aborted: failed to delete sale.',
+          isQuotaError: isQuota,
+          error:
+            rejectionError ||
+            (isQuota
+              ? 'Storage quota exceeded: void transaction rolled back.'
+              : txError?.message || 'Transaction aborted: failed to void sale.'),
         });
       };
 
-      tx.onerror = () => {
-        resolve({
+      tx.onerror = (event) => {
+        const reqError = (event.target as IDBRequest)?.error || tx.error;
+        const isQuota = isQuotaExceededError(reqError);
+        safeResolve({
           success: false,
-          updatedSales: currentSales,
-          updatedProducts: currentProducts,
-          error: 'Storage error: failed to delete sale.',
+          isQuotaError: isQuota,
+          error:
+            rejectionError ||
+            (isQuota
+              ? 'Storage quota exceeded: failed to void sale.'
+              : reqError?.message || 'Storage error: failed to void sale.'),
         });
+      };
+
+      const readFinalSnapshots = () => {
+        const allSalesReq = salesStore.getAll();
+        allSalesReq.onsuccess = () => {
+          const records = ((allSalesReq.result || []) as SaleTransaction[]).slice();
+          records.sort((a, b) => {
+            const timeA = a.createdAt || new Date(a.timestamp).getTime() || 0;
+            const timeB = b.createdAt || new Date(b.timestamp).getTime() || 0;
+            return timeB - timeA;
+          });
+          latestSales = records;
+        };
+
+        const allProdsReq = productsStore.getAll();
+        allProdsReq.onsuccess = () => {
+          latestProducts = ((allProdsReq.result || []) as Product[]).slice();
+        };
+      };
+
+      const getSaleReq = salesStore.get(transactionId);
+      getSaleReq.onsuccess = () => {
+        const existingSale = getSaleReq.result as SaleTransaction | undefined;
+        if (!existingSale) {
+          rejectionError = 'Sale transaction not found.';
+          try {
+            tx.abort();
+          } catch {
+            // ignore
+          }
+          safeResolve({ success: false, error: rejectionError });
+          return;
+        }
+
+        if (existingSale.status === 'voided') {
+          rejectionError = 'Sale transaction is already voided.';
+          try {
+            tx.abort();
+          } catch {
+            // ignore
+          }
+          safeResolve({ success: false, error: rejectionError });
+          return;
+        }
+
+        voidedSale = {
+          ...existingSale,
+          status: 'voided',
+          voidedAt: Date.now(),
+          voidReason: trimmedReason,
+        };
+        salesStore.put(voidedSale);
+
+        if (restoreStock && Array.isArray(existingSale.items) && existingSale.items.length > 0) {
+          const qtyByProduct = new Map<string, number>();
+          for (const item of existingSale.items) {
+            if (item && item.productId && Number(item.quantity) > 0) {
+              qtyByProduct.set(
+                item.productId,
+                (qtyByProduct.get(item.productId) || 0) + Number(item.quantity)
+              );
+            }
+          }
+
+          if (qtyByProduct.size === 0) {
+            readFinalSnapshots();
+            return;
+          }
+
+          let remaining = qtyByProduct.size;
+          let movementOffset = 0;
+          const voidTs = Date.now();
+          for (const [productId, qtyToRestore] of qtyByProduct.entries()) {
+            const prodReq = productsStore.get(productId);
+            prodReq.onsuccess = () => {
+              const liveProduct = prodReq.result as Product | undefined;
+              if (liveProduct) {
+                const { imageUrl: _ignoredImageUrl, ...cleanProd } = liveProduct;
+                const currentStock = Number(cleanProd.stock);
+                const safeCurrent = Number.isFinite(currentStock) ? currentStock : 0;
+                const nextStock = safeCurrent + qtyToRestore;
+                productsStore.put({
+                  ...(cleanProd as Product),
+                  stock: nextStock,
+                });
+
+                if (movementStore) {
+                  const movement: StockMovement = {
+                    id: createStockMovementId(),
+                    productId: cleanProd.id,
+                    productName: cleanProd.name,
+                    delta: qtyToRestore,
+                    stockAfter: nextStock,
+                    reason: 'void',
+                    refId: existingSale.id,
+                    note: trimmedReason,
+                    createdAt: voidTs + movementOffset++,
+                  };
+                  movementStore.put(movement);
+                }
+              }
+              remaining -= 1;
+              if (remaining === 0) {
+                readFinalSnapshots();
+              }
+            };
+          }
+        } else {
+          readFinalSnapshots();
+        }
       };
     } catch (err: any) {
-      resolve({
+      const isQuota = isQuotaExceededError(err);
+      safeResolve({
         success: false,
-        updatedSales: currentSales,
-        updatedProducts: currentProducts,
-        error: err?.message || 'Storage error: failed to delete sale.',
+        isQuotaError: isQuota,
+        error: isQuota
+          ? 'Storage quota exceeded: failed to void sale.'
+          : err?.message || 'Storage error: failed to void sale.',
       });
     }
   });
@@ -1038,6 +2076,327 @@ export async function clearSalesTransactionsInIDB(
  * If IndexedDB or localStorage contains valid products, sales, profile, or sequences,
  * they are preserved, merged, and protected.
  */
+/**
+ * Returns whether localStorage-to-IndexedDB migration has already completed
+ * (checked via IndexedDB meta store first, then localStorage flag).
+ */
+export async function hasCompletedMigration(overrideDb?: IDBDatabase): Promise<boolean> {
+  const alreadyMigratedInStorage =
+    typeof localStorage !== 'undefined' &&
+    localStorage.getItem(LOCALSTORAGE_MIGRATED_FLAG) === 'true';
+
+  if (alreadyMigratedInStorage) {
+    return true;
+  }
+
+  try {
+    const db = overrideDb || (await openRepositoryDB());
+    return await new Promise<boolean>((resolve) => {
+      try {
+        if (!db.objectStoreNames.contains(STORE_META)) return resolve(false);
+        const tx = db.transaction([STORE_META], 'readonly');
+        const store = tx.objectStore(STORE_META);
+        const req = store.get(MIGRATION_FLAG_KEY);
+        req.onsuccess = () => resolve(Boolean(req.result && req.result.value === true));
+        req.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Atomically restores all primary store data (products, sales, profile, sequence, meta)
+ * in a single IndexedDB read-write transaction.
+ */
+export async function restoreAllDataInIDB(
+  payload: {
+    products: Product[];
+    sales: SaleTransaction[];
+    stockMovements?: StockMovement[];
+    shelves?: Shelf[];
+    profile?: UserProfile | null;
+    receiptSequence?: number;
+  },
+  overrideDb?: IDBDatabase,
+  options?: ProductWriteOptions
+): Promise<ProductMutationResult> {
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    const isQuota = isQuotaExceededError(err);
+    return {
+      success: false,
+      isQuotaError: isQuota,
+      error: isQuota
+        ? 'Storage quota exceeded: failed to open IndexedDB for restore.'
+        : err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
+
+  return new Promise<ProductMutationResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: ProductMutationResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
+    try {
+      const storesToLock = [
+        STORE_PRODUCTS,
+        STORE_SALES,
+        STORE_STOCK_MOVEMENTS,
+        STORE_SHELVES,
+        STORE_PROFILE,
+        STORE_RECEIPT_SEQUENCE,
+        STORE_META,
+      ].filter((s) => db.objectStoreNames.contains(s));
+
+      if (!storesToLock.includes(STORE_PRODUCTS) || !storesToLock.includes(STORE_SALES)) {
+        return safeResolve({
+          success: false,
+          error: 'Required IndexedDB stores are missing.',
+        });
+      }
+
+      if (consumeSimulatedFault('product_write_quota_error')) {
+        return safeResolve({
+          success: false,
+          isQuotaError: true,
+          error: 'Storage quota exceeded during backup restore.',
+        });
+      }
+
+      if (consumeSimulatedFault('restore_write_error')) {
+        return safeResolve({
+          success: false,
+          error: 'Simulated storage write error during backup restore.',
+        });
+      }
+
+      const txOptions: IDBTransactionOptions = { durability: 'strict' };
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction(storesToLock, 'readwrite', txOptions);
+      } catch {
+        tx = db.transaction(storesToLock, 'readwrite');
+      }
+
+      tx.oncomplete = () => safeResolve({ success: true });
+
+      tx.onabort = (event) => {
+        const txError = tx.error || (event.target as IDBTransaction)?.error;
+        const isQuota = isQuotaExceededError(txError);
+        safeResolve({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: restore transaction rolled back.'
+            : txError?.message || 'Restore transaction aborted.',
+        });
+      };
+
+      tx.onerror = (event) => {
+        const reqError = (event.target as IDBRequest)?.error || tx.error;
+        const isQuota = isQuotaExceededError(reqError);
+        safeResolve({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: restore failed.'
+            : reqError?.message || 'Restore write error.',
+        });
+      };
+
+      const prodStore = tx.objectStore(STORE_PRODUCTS);
+      prodStore.clear();
+      for (const p of payload.products) {
+        const { imageUrl: _ignoredImageUrl, ...cleanProd } = p;
+        prodStore.put(cleanProd as Product);
+      }
+
+      const salesStore = tx.objectStore(STORE_SALES);
+      salesStore.clear();
+      for (const s of payload.sales) {
+        salesStore.put(s);
+      }
+
+      if (db.objectStoreNames.contains(STORE_STOCK_MOVEMENTS)) {
+        const movementStore = tx.objectStore(STORE_STOCK_MOVEMENTS);
+        movementStore.clear();
+        for (const m of payload.stockMovements || []) {
+          movementStore.put(m);
+        }
+      }
+
+      if (db.objectStoreNames.contains(STORE_SHELVES)) {
+        const shelvesStore = tx.objectStore(STORE_SHELVES);
+        shelvesStore.clear();
+        const seenKeys = new Set<string>();
+        const now = Date.now();
+        let seq = 0;
+
+        for (const shelf of payload.shelves || []) {
+          const trimmed = (shelf?.name || '').trim();
+          if (!trimmed) continue;
+          const key = trimmed.toLowerCase();
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+          shelvesStore.put({
+            id: shelf.id && String(shelf.id).trim() ? shelf.id : `shelf_${now}_${seq++}`,
+            name: trimmed,
+            createdAt:
+              typeof shelf.createdAt === 'number' && Number.isFinite(shelf.createdAt)
+                ? shelf.createdAt
+                : now + seq,
+          } as Shelf);
+        }
+
+        // Also ensure every restored product's shelf exists (handles legacy backups without shelves)
+        for (const p of payload.products) {
+          const trimmed = (p?.category || '').trim();
+          if (!trimmed) continue;
+          const key = trimmed.toLowerCase();
+          if (seenKeys.has(key)) continue;
+          seenKeys.add(key);
+          shelvesStore.put({
+            id: `shelf_${now}_${seq++}_${Math.random().toString(36).slice(2, 7)}`,
+            name: trimmed,
+            createdAt: now + seq,
+          } as Shelf);
+        }
+      }
+
+      if (db.objectStoreNames.contains(STORE_PROFILE)) {
+        const profStore = tx.objectStore(STORE_PROFILE);
+        profStore.clear();
+        if (payload.profile) {
+          const { avatarUrl: _ignoredAvatar, ...cleanProfile } = payload.profile;
+          profStore.put({
+            key: 'current_profile',
+            profile: cleanProfile,
+            updatedAt: Date.now(),
+          });
+        }
+      }
+
+      if (db.objectStoreNames.contains(STORE_RECEIPT_SEQUENCE)) {
+        const seqStore = tx.objectStore(STORE_RECEIPT_SEQUENCE);
+        seqStore.clear();
+        if (typeof payload.receiptSequence === 'number' && payload.receiptSequence >= 0) {
+          seqStore.put({
+            key: 'last_sequence',
+            value: payload.receiptSequence,
+            updatedAt: Date.now(),
+          });
+        }
+      }
+
+      if (db.objectStoreNames.contains(STORE_META)) {
+        tx.objectStore(STORE_META).put({
+          key: MIGRATION_FLAG_KEY,
+          value: true,
+          migratedAt: Date.now(),
+          productCount: payload.products.length,
+          saleCount: payload.sales.length,
+        });
+      }
+    } catch (err: any) {
+      const isQuota = isQuotaExceededError(err);
+      safeResolve({
+        success: false,
+        isQuotaError: isQuota,
+        error: isQuota
+          ? 'Storage quota exceeded during restore.'
+          : err?.message || 'Failed to restore IndexedDB data.',
+      });
+    }
+  });
+}
+
+/**
+ * Clears all business data stores in IndexedDB (products, sales, profile, receipt_sequence, image_metadata)
+ * while keeping the migration flag intact so legacy localStorage data does not resurrect.
+ */
+export async function clearAllBusinessDataInIDB(
+  overrideDb?: IDBDatabase
+): Promise<ProductMutationResult> {
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    return {
+      success: false,
+      isQuotaError: isQuotaExceededError(err),
+      error: err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
+
+  return new Promise<ProductMutationResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: ProductMutationResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
+    try {
+      const storesToLock = [
+        STORE_PRODUCTS,
+        STORE_SALES,
+        STORE_STOCK_MOVEMENTS,
+        STORE_SHELVES,
+        STORE_PROFILE,
+        STORE_RECEIPT_SEQUENCE,
+        STORE_IMAGE_METADATA,
+        STORE_META,
+      ].filter((s) => db.objectStoreNames.contains(s));
+
+      const tx = db.transaction(storesToLock, 'readwrite');
+      for (const s of [
+        STORE_PRODUCTS,
+        STORE_SALES,
+        STORE_STOCK_MOVEMENTS,
+        STORE_SHELVES,
+        STORE_PROFILE,
+        STORE_RECEIPT_SEQUENCE,
+        STORE_IMAGE_METADATA,
+      ]) {
+        if (db.objectStoreNames.contains(s)) {
+          tx.objectStore(s).clear();
+        }
+      }
+      if (db.objectStoreNames.contains(STORE_META)) {
+        tx.objectStore(STORE_META).put({
+          key: MIGRATION_FLAG_KEY,
+          value: true,
+          migratedAt: Date.now(),
+          productCount: 0,
+          saleCount: 0,
+        });
+      }
+
+      tx.oncomplete = () => safeResolve({ success: true });
+      tx.onabort = () =>
+        safeResolve({ success: false, error: tx.error?.message || 'Failed to clear IndexedDB data.' });
+      tx.onerror = () =>
+        safeResolve({ success: false, error: tx.error?.message || 'Failed to clear IndexedDB data.' });
+    } catch (err: any) {
+      safeResolve({
+        success: false,
+        error: err?.message || 'Failed to clear IndexedDB data.',
+      });
+    }
+  });
+}
+
 export async function migrateFromLocalStorage(
   overrideDb?: IDBDatabase
 ): Promise<{
@@ -1076,8 +2435,16 @@ export async function migrateFromLocalStorage(
     typeof localStorage !== 'undefined' &&
     localStorage.getItem(LOCALSTORAGE_MIGRATED_FLAG) === 'true';
 
-  // If already flagged AND IndexedDB already contains data, return current state without modifying
-  if ((alreadyMigratedInMeta || alreadyMigratedInStorage) && (existingProducts.length > 0 || existingSales.length > 0)) {
+  // Once migrated, NEVER re-read legacy localStorage even if IndexedDB is empty
+  // (e.g., user deleted all sales or products).
+  if (alreadyMigratedInMeta || alreadyMigratedInStorage) {
+    if (!alreadyMigratedInStorage && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(LOCALSTORAGE_MIGRATED_FLAG, 'true');
+      } catch {
+        // Non-fatal
+      }
+    }
     return {
       migrated: false,
       productCount: existingProducts.length,
@@ -1512,9 +2879,14 @@ export async function recoverCorruptedDatabase(
         name: String(p.name || 'Unnamed Product').trim(),
         category: String(p.category || 'General').trim(),
         price: isNaN(Number(p.price)) || Number(p.price) < 0 ? 0 : Number(p.price),
+        originalPrice:
+          typeof p.originalPrice === 'number' && !isNaN(p.originalPrice) && p.originalPrice >= 0
+            ? p.originalPrice
+            : undefined,
         stock: isNaN(Number(p.stock)) || Number(p.stock) < 0 ? 0 : Number(p.stock),
         lowStockThreshold: isNaN(Number(p.lowStockThreshold)) ? 0 : Number(p.lowStockThreshold),
         sku: p.sku ? String(p.sku).trim() : undefined,
+        unit: p.unit ? String(p.unit).trim() : undefined,
       });
     } else {
       discardedCorruptCount++;
@@ -1545,6 +2917,15 @@ export async function recoverCorruptedDatabase(
         paymentMethod: s.paymentMethod || 'cash',
         itemCount: isNaN(Number(s.itemCount)) ? items.reduce((acc, it) => acc + (it.quantity || 1), 0) : Number(s.itemCount),
         primaryItemName: s.primaryItemName || (items[0]?.name || 'Sale Item'),
+        ...(s.storeName ? { storeName: s.storeName } : {}),
+        ...(s.tinNumber ? { tinNumber: s.tinNumber } : {}),
+        ...(typeof s.cashTendered === 'number' ? { cashTendered: s.cashTendered } : {}),
+        ...(typeof s.changeAmount === 'number' ? { changeAmount: s.changeAmount } : {}),
+        status: s.status === 'voided' ? 'voided' : 'completed',
+        ...(s.status === 'voided' && typeof s.voidedAt === 'number' ? { voidedAt: s.voidedAt } : {}),
+        ...(s.status === 'voided' && typeof s.voidReason === 'string' && s.voidReason.trim()
+          ? { voidReason: s.voidReason.trim() }
+          : {}),
       });
 
       const match = (s.transactionNumber || s.id || '').match(/SA-(\d+)/i);
@@ -1609,13 +2990,9 @@ export async function recoverCorruptedDatabase(
         }
         details.push(`Reconciled receipt sequence counter to ${Math.max(maxSeq, cleanSales.length)}.`);
 
-        // Mirror repaired data to localStorage cache
         if (typeof localStorage !== 'undefined') {
           try {
-            localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(cleanProducts));
-            localStorage.setItem(SALES_STORAGE_KEY, JSON.stringify(cleanSales));
-            localStorage.setItem(SALES_STORAGE_MIRROR_KEY, JSON.stringify(cleanSales));
-            localStorage.setItem(RECEIPT_SEQUENCE_KEY, String(Math.max(maxSeq, cleanSales.length)));
+            localStorage.setItem(LOCALSTORAGE_MIGRATED_FLAG, 'true');
             localStorage.setItem(CLEAN_SLATE_KEY, 'true');
           } catch {
             // Non-fatal
@@ -1653,6 +3030,506 @@ export async function recoverCorruptedDatabase(
         discardedCorruptCount,
         repairedStores: [],
         details: [err?.message || 'Unexpected error during recovery.'],
+      });
+    }
+  });
+}
+
+/* =========================================================================
+   CUSTOM SHELVES / FOLDERS REPOSITORY (v4)
+   ========================================================================= */
+
+export interface ShelfMutationResult {
+  success: boolean;
+  error?: string;
+  isQuotaError?: boolean;
+  shelf?: Shelf;
+  updatedProducts?: Product[];
+  shelves?: Shelf[];
+}
+
+export function createShelfId(): string {
+  return `shelf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/**
+ * Loads all user-created shelves from IndexedDB, sorted oldest-first (creation order)
+ * or alphabetically fallback.
+ */
+export async function getAllShelves(overrideDb?: IDBDatabase): Promise<Shelf[]> {
+  const db = overrideDb || (await openRepositoryDB());
+
+  return new Promise((resolve) => {
+    try {
+      if (!db.objectStoreNames.contains(STORE_SHELVES)) {
+        return resolve([]);
+      }
+      const tx = db.transaction([STORE_SHELVES], 'readonly');
+      const store = tx.objectStore(STORE_SHELVES);
+      const req = store.getAll();
+
+      req.onsuccess = () => {
+        const list = ((req.result || []) as Shelf[]).filter(
+          (s) => s && typeof s.id === 'string' && typeof s.name === 'string' && s.name.trim()
+        );
+        list.sort((a, b) => a.name.localeCompare(b.name));
+        resolve(list);
+      };
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+/**
+ * Creates a new shelf record in IndexedDB, rejecting blank or duplicate (case-insensitive) names.
+ */
+export async function putShelf(
+  name: string,
+  overrideDb?: IDBDatabase
+): Promise<ShelfMutationResult> {
+  const trimmedName = (name || '').trim();
+  if (!trimmedName) {
+    return {
+      success: false,
+      error: 'Please enter a shelf name.',
+    };
+  }
+
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    const isQuota = isQuotaExceededError(err);
+    return {
+      success: false,
+      isQuotaError: isQuota,
+      error: isQuota
+        ? 'Storage quota exceeded: shelf was not saved.'
+        : err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
+
+  return new Promise<ShelfMutationResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: ShelfMutationResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
+    try {
+      if (!db.objectStoreNames.contains(STORE_SHELVES)) {
+        return safeResolve({
+          success: false,
+          error: 'Shelves store is missing in IndexedDB.',
+        });
+      }
+
+      if (consumeSimulatedFault('product_write_quota_error')) {
+        return safeResolve({
+          success: false,
+          isQuotaError: true,
+          error: 'Storage quota exceeded: shelf was not saved.',
+        });
+      }
+
+      const tx = db.transaction([STORE_SHELVES], 'readwrite');
+      const store = tx.objectStore(STORE_SHELVES);
+
+      let createdShelf: Shelf | undefined;
+      let pendingAbort: ShelfMutationResult | null = null;
+
+      const abortWith = (res: ShelfMutationResult) => {
+        if (!pendingAbort) pendingAbort = res;
+        try {
+          tx.abort();
+        } catch {
+          safeResolve(pendingAbort);
+        }
+      };
+
+      tx.oncomplete = () => {
+        safeResolve({
+          success: true,
+          shelf: createdShelf,
+        });
+      };
+
+      tx.onabort = (event) => {
+        if (pendingAbort) {
+          safeResolve(pendingAbort);
+          return;
+        }
+        const txError = tx.error || (event.target as IDBTransaction)?.error;
+        const isQuota = isQuotaExceededError(txError);
+        safeResolve({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: shelf was not saved.'
+            : txError?.message || 'Transaction aborted: shelf was not saved.',
+        });
+      };
+
+      tx.onerror = (event) => {
+        if (pendingAbort) return;
+        const reqError = (event.target as IDBRequest)?.error || tx.error;
+        const isQuota = isQuotaExceededError(reqError);
+        abortWith({
+          success: false,
+          isQuotaError: isQuota,
+          error: isQuota
+            ? 'Storage quota exceeded: shelf was not saved.'
+            : reqError?.message || 'Failed to save shelf.',
+        });
+      };
+
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const existing = (req.result || []) as Shelf[];
+        const lower = trimmedName.toLowerCase();
+        if (existing.some((s) => s.name.trim().toLowerCase() === lower)) {
+          abortWith({
+            success: false,
+            error: `A shelf named "${trimmedName}" already exists.`,
+          });
+          return;
+        }
+
+        createdShelf = {
+          id: createShelfId(),
+          name: trimmedName,
+          createdAt: Date.now(),
+        };
+        store.put(createdShelf);
+      };
+    } catch (err: any) {
+      safeResolve({
+        success: false,
+        isQuotaError: isQuotaExceededError(err),
+        error: err?.message || 'Database write error: shelf was not saved.',
+      });
+    }
+  });
+}
+
+/**
+ * Atomically renames a shelf AND updates every product whose category matches the old shelf name
+ * (case-insensitive) inside ONE IndexedDB read-write transaction.
+ */
+export async function renameShelfInIDB(
+  shelfId: string,
+  newName: string,
+  overrideDb?: IDBDatabase
+): Promise<ShelfMutationResult> {
+  const trimmedName = (newName || '').trim();
+  if (!shelfId || !trimmedName) {
+    return {
+      success: false,
+      error: 'Please enter a valid shelf name.',
+    };
+  }
+
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    return {
+      success: false,
+      isQuotaError: isQuotaExceededError(err),
+      error: err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
+
+  return new Promise<ShelfMutationResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: ShelfMutationResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
+    try {
+      if (
+        !db.objectStoreNames.contains(STORE_SHELVES) ||
+        !db.objectStoreNames.contains(STORE_PRODUCTS)
+      ) {
+        return safeResolve({
+          success: false,
+          error: 'Required IndexedDB stores are missing.',
+        });
+      }
+
+      const tx = db.transaction([STORE_SHELVES, STORE_PRODUCTS], 'readwrite');
+      const shelvesStore = tx.objectStore(STORE_SHELVES);
+      const productsStore = tx.objectStore(STORE_PRODUCTS);
+
+      let updatedShelf: Shelf | undefined;
+      const updatedProducts: Product[] = [];
+      let pendingAbort: ShelfMutationResult | null = null;
+
+      const abortWith = (res: ShelfMutationResult) => {
+        if (!pendingAbort) pendingAbort = res;
+        try {
+          tx.abort();
+        } catch {
+          safeResolve(pendingAbort);
+        }
+      };
+
+      tx.oncomplete = () => {
+        safeResolve({
+          success: true,
+          shelf: updatedShelf,
+          updatedProducts,
+        });
+      };
+
+      tx.onabort = (event) => {
+        if (pendingAbort) {
+          safeResolve(pendingAbort);
+          return;
+        }
+        const txError = tx.error || (event.target as IDBTransaction)?.error;
+        safeResolve({
+          success: false,
+          isQuotaError: isQuotaExceededError(txError),
+          error: txError?.message || 'Transaction aborted: shelf was not renamed.',
+        });
+      };
+
+      tx.onerror = (event) => {
+        if (pendingAbort) return;
+        const reqError = (event.target as IDBRequest)?.error || tx.error;
+        abortWith({
+          success: false,
+          isQuotaError: isQuotaExceededError(reqError),
+          error: reqError?.message || 'Failed to rename shelf.',
+        });
+      };
+
+      const allShelvesReq = shelvesStore.getAll();
+      allShelvesReq.onsuccess = () => {
+        const allShelves = (allShelvesReq.result || []) as Shelf[];
+        const target = allShelves.find((s) => s.id === shelfId);
+        if (!target) {
+          abortWith({
+            success: false,
+            error: 'Shelf not found.',
+          });
+          return;
+        }
+
+        const oldLower = target.name.trim().toLowerCase();
+        const newLower = trimmedName.toLowerCase();
+
+        if (
+          newLower !== oldLower &&
+          allShelves.some((s) => s.id !== shelfId && s.name.trim().toLowerCase() === newLower)
+        ) {
+          abortWith({
+            success: false,
+            error: `A shelf named "${trimmedName}" already exists.`,
+          });
+          return;
+        }
+
+        updatedShelf = { ...target, name: trimmedName };
+        shelvesStore.put(updatedShelf);
+
+        const allProdsReq = productsStore.getAll();
+        allProdsReq.onsuccess = () => {
+          const allProds = (allProdsReq.result || []) as Product[];
+          for (const p of allProds) {
+            if ((p.category || '').trim().toLowerCase() === oldLower) {
+              const { imageUrl: _ignoredImageUrl, ...cleanProd } = p;
+              const nextProd: Product = { ...(cleanProd as Product), category: trimmedName };
+              productsStore.put(nextProd);
+              updatedProducts.push(nextProd);
+            }
+          }
+        };
+      };
+    } catch (err: any) {
+      safeResolve({
+        success: false,
+        isQuotaError: isQuotaExceededError(err),
+        error: err?.message || 'Database write error: shelf was not renamed.',
+      });
+    }
+  });
+}
+
+/**
+ * Deletes a shelf in ONE atomic IndexedDB transaction.
+ * Never deletes products: if products belong to this shelf, they are reassigned
+ * to `moveProductsTo` (defaulting to "General"), creating that target shelf if needed.
+ */
+export async function deleteShelfInIDB(
+  shelfId: string,
+  moveProductsTo = 'General',
+  overrideDb?: IDBDatabase
+): Promise<ShelfMutationResult> {
+  if (!shelfId) {
+    return {
+      success: false,
+      error: 'Invalid shelf ID.',
+    };
+  }
+
+  const destinationName = (moveProductsTo || 'General').trim() || 'General';
+
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    return {
+      success: false,
+      isQuotaError: isQuotaExceededError(err),
+      error: err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
+
+  return new Promise<ShelfMutationResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: ShelfMutationResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
+    try {
+      if (
+        !db.objectStoreNames.contains(STORE_SHELVES) ||
+        !db.objectStoreNames.contains(STORE_PRODUCTS)
+      ) {
+        return safeResolve({
+          success: false,
+          error: 'Required IndexedDB stores are missing.',
+        });
+      }
+
+      const tx = db.transaction([STORE_SHELVES, STORE_PRODUCTS], 'readwrite');
+      const shelvesStore = tx.objectStore(STORE_SHELVES);
+      const productsStore = tx.objectStore(STORE_PRODUCTS);
+
+      const updatedProducts: Product[] = [];
+      const resultingShelvesMap = new Map<string, Shelf>();
+      let pendingAbort: ShelfMutationResult | null = null;
+
+      const abortWith = (res: ShelfMutationResult) => {
+        if (!pendingAbort) pendingAbort = res;
+        try {
+          tx.abort();
+        } catch {
+          safeResolve(pendingAbort);
+        }
+      };
+
+      tx.oncomplete = () => {
+        const shelves = Array.from(resultingShelvesMap.values()).sort((a, b) =>
+          a.name.localeCompare(b.name)
+        );
+        safeResolve({
+          success: true,
+          updatedProducts,
+          shelves,
+        });
+      };
+
+      tx.onabort = (event) => {
+        if (pendingAbort) {
+          safeResolve(pendingAbort);
+          return;
+        }
+        const txError = tx.error || (event.target as IDBTransaction)?.error;
+        safeResolve({
+          success: false,
+          isQuotaError: isQuotaExceededError(txError),
+          error: txError?.message || 'Transaction aborted: shelf was not deleted.',
+        });
+      };
+
+      tx.onerror = (event) => {
+        if (pendingAbort) return;
+        const reqError = (event.target as IDBRequest)?.error || tx.error;
+        abortWith({
+          success: false,
+          isQuotaError: isQuotaExceededError(reqError),
+          error: reqError?.message || 'Failed to delete shelf.',
+        });
+      };
+
+      const allShelvesReq = shelvesStore.getAll();
+      allShelvesReq.onsuccess = () => {
+        const allShelves = (allShelvesReq.result || []) as Shelf[];
+        const target = allShelves.find((s) => s.id === shelfId);
+        if (!target) {
+          abortWith({
+            success: false,
+            error: 'Shelf not found.',
+          });
+          return;
+        }
+
+        const oldLower = target.name.trim().toLowerCase();
+        for (const s of allShelves) {
+          if (s.id !== shelfId) {
+            resultingShelvesMap.set(s.id, s);
+          }
+        }
+
+        const allProdsReq = productsStore.getAll();
+        allProdsReq.onsuccess = () => {
+          const allProds = (allProdsReq.result || []) as Product[];
+          const matchingProds = allProds.filter(
+            (p) => (p.category || '').trim().toLowerCase() === oldLower
+          );
+
+          if (matchingProds.length > 0) {
+            const destLower = destinationName.toLowerCase();
+            if (destLower === oldLower) {
+              abortWith({
+                success: false,
+                error: 'Please choose a different shelf to move products into.',
+              });
+              return;
+            }
+
+            let destShelf = Array.from(resultingShelvesMap.values()).find(
+              (s) => s.name.trim().toLowerCase() === destLower
+            );
+            if (!destShelf) {
+              destShelf = {
+                id: createShelfId(),
+                name: destinationName,
+                createdAt: Date.now(),
+              };
+              shelvesStore.put(destShelf);
+              resultingShelvesMap.set(destShelf.id, destShelf);
+            }
+
+            for (const p of matchingProds) {
+              const { imageUrl: _ignoredImageUrl, ...cleanProd } = p;
+              const movedProd: Product = { ...(cleanProd as Product), category: destShelf.name };
+              productsStore.put(movedProd);
+              updatedProducts.push(movedProd);
+            }
+          }
+
+          shelvesStore.delete(shelfId);
+        };
+      };
+    } catch (err: any) {
+      safeResolve({
+        success: false,
+        isQuotaError: isQuotaExceededError(err),
+        error: err?.message || 'Database write error: shelf was not deleted.',
       });
     }
   });

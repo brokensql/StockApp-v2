@@ -22,14 +22,15 @@ import {
   Minus,
   Barcode,
   Package,
-  SlidersHorizontal,
+  ArrowLeft,
+  Folder,
 } from 'lucide-react';
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
 import { BarcodeFormat, DecodeHintType } from '@zxing/library';
-import { Product, SaleItem, SaleTransaction } from '../types';
+import { Product, SaleItem, SaleTransaction, Shelf } from '../types';
 import { ProductThumbnail } from './ProductThumbnail';
 import { useProductImages } from '../hooks/useProductImages';
-import { STANDARD_CATEGORIES } from '../data/categories';
+import { KraftBoxCard } from './KraftBoxCard';
 
 
 // Web standard Native BarcodeDetector interface
@@ -53,15 +54,31 @@ declare global {
   }
 }
 
+export interface ScannerOriginContext {
+  inputMethod: 'barcode' | 'key';
+  productViewMode: 'shelves' | 'all';
+  activeShelfName: string | null;
+}
+
 export interface BarcodeScannerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onScanSuccess?: (barcode: string) => void;
-  onProceedToActiveSale?: (items: SaleItem[], unrecognizedBarcode?: string | null) => void;
+  onProceedToActiveSale?: (
+    items: SaleItem[],
+    unrecognizedBarcode?: string | null,
+    context?: ScannerOriginContext
+  ) => void;
+  initialCart?: SaleItem[];
+  initialInputMethod?: 'barcode' | 'key';
+  initialProductViewMode?: 'shelves' | 'all';
+  initialActiveShelfName?: string | null;
   title?: string;
   products?: Product[];
+  shelves?: Shelf[];
   onItemScanned?: (product: Product) => void;
   mode?: 'sale' | 'inventory' | 'single';
+  currencySymbol?: string;
   // Deprecated legacy props kept for type compatibility
   allowMultiScan?: boolean;
   defaultMode?: 'single' | 'multi';
@@ -146,10 +163,16 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   onClose,
   onScanSuccess,
   onProceedToActiveSale,
+  initialCart,
+  initialInputMethod,
+  initialProductViewMode,
+  initialActiveShelfName,
   products = [],
+  shelves = [],
   onItemScanned,
   mode,
   title,
+  currencySymbol = '₱',
 }) => {
   const isInventoryMode =
     mode === 'inventory' || mode === 'single' || (!onProceedToActiveSale && Boolean(onScanSuccess));
@@ -161,9 +184,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   // Input Method: 'barcode' (camera live scanner) vs 'key' (inventory search & select)
   const [inputMethod, setInputMethod] = useState<'barcode' | 'key'>('barcode');
   const [searchQuery, setSearchQuery] = useState('');
-  const [barcodeFilter, setBarcodeFilter] = useState<'all' | 'with-barcode' | 'without-barcode'>('all');
-  const [isCategoryFilterOpen, setIsCategoryFilterOpen] = useState(false);
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [productViewMode, setProductViewMode] = useState<'shelves' | 'all'>('all');
+  const [activeShelfName, setActiveShelfName] = useState<string | null>(null);
   const { images } = useProductImages();
 
   // Undo / Redo history state
@@ -222,6 +244,20 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     onProceedToActiveSale,
     onClose,
     onItemScanned,
+  };
+
+  // Keep latest initial seed props in a ref so useEffect([isOpen]) reads fresh values without re-resetting mid-session
+  const initialPropsRef = useRef({
+    initialCart,
+    initialInputMethod,
+    initialProductViewMode,
+    initialActiveShelfName,
+  });
+  initialPropsRef.current = {
+    initialCart,
+    initialInputMethod,
+    initialProductViewMode,
+    initialActiveShelfName,
   };
 
   const handleScanResultRef = useRef<(text: string) => void>(() => {});
@@ -447,6 +483,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               productId: matched.id,
               name: matched.name,
               unitPrice: matched.price,
+              originalPrice:
+                typeof matched.originalPrice === 'number' &&
+                !isNaN(matched.originalPrice) &&
+                matched.originalPrice >= 0
+                  ? matched.originalPrice
+                  : undefined,
               quantity: 1,
               category: matched.category,
             },
@@ -459,7 +501,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           id: Date.now(),
           type: 'success',
           title: matched.name,
-          subtitle: `₱${matched.price.toFixed(2)} • Added to cart`,
+          subtitle: `${currencySymbol}${matched.price.toFixed(2)} • Added to cart`,
         });
       } else {
         // Unrecognized barcode in sales mode: Show accurate warning toast
@@ -518,13 +560,24 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     } = propsRef.current;
 
     if (currentOnProceedToActiveSale) {
-      currentOnProceedToActiveSale(sanitizedCart, unrecognizedBarcode);
+      currentOnProceedToActiveSale(sanitizedCart, unrecognizedBarcode, {
+        inputMethod,
+        productViewMode,
+        activeShelfName,
+      });
     } else if (currentOnScanSuccess) {
       const firstCode = sanitizedCart[0]?.productId || unrecognizedBarcode || '';
       currentOnScanSuccess(firstCode);
     }
     currentOnClose();
-  }, [scannedCart, unrecognizedBarcode, products]);
+  }, [
+    scannedCart,
+    unrecognizedBarcode,
+    products,
+    inputMethod,
+    productViewMode,
+    activeShelfName,
+  ]);
 
   // Trigger a maximum 5-second scan session on button click
   const triggerScanSession = useCallback(() => {
@@ -598,10 +651,20 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   // Modal lifecycle & cleanup
   useEffect(() => {
     if (isOpen) {
-      setInputMethod('barcode');
+      const {
+        initialCart: seedCart,
+        initialInputMethod: seedInputMethod,
+        initialProductViewMode: seedProductViewMode,
+        initialActiveShelfName: seedActiveShelfName,
+      } = initialPropsRef.current;
+      const clonedCart = Array.isArray(seedCart)
+        ? seedCart.map((item) => ({ ...item }))
+        : [];
+      setInputMethod(seedInputMethod || 'barcode');
       setSearchQuery('');
-      setBarcodeFilter('all');
-      setCartHistory([{ cart: [], unrecognizedBarcode: null }]);
+      setProductViewMode(seedProductViewMode || 'all');
+      setActiveShelfName(seedActiveShelfName ?? null);
+      setCartHistory([{ cart: clonedCart, unrecognizedBarcode: null }]);
       setHistoryIndex(0);
       setIsScanningActive(false);
       isScanningActiveRef.current = false;
@@ -928,57 +991,67 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     }
   };
 
-  // Category statistics & list of all categories
-  const categoryStats = useMemo(() => {
-    const counts: Record<string, number> = {};
-    products.forEach((p) => {
-      const cat = (p.category || 'General').trim();
-      counts[cat] = (counts[cat] || 0) + 1;
+  // Live box list matching Inventory identically (alphabetical order, counts, and up to 3 image-first previews)
+  const shelfCards = useMemo(() => {
+    const byKey = new Map<
+      string,
+      { name: string; productCount: number; totalUnits: number; previewProducts: Product[] }
+    >();
+
+    shelves.forEach((s) => {
+      const name = (s.name || '').trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (!byKey.has(key)) {
+        byKey.set(key, { name, productCount: 0, totalUnits: 0, previewProducts: [] });
+      }
     });
 
-    const set = new Set<string>();
-    // Add all categories that exist in products first
-    Object.keys(counts).forEach((c) => set.add(c));
-    // Add standard categories
-    STANDARD_CATEGORIES.forEach((c) => set.add(c));
+    products.forEach((p) => {
+      const name = (p.category || 'General').trim() || 'General';
+      const key = name.toLowerCase();
+      const existing = byKey.get(key);
+      const qty = Math.max(0, Number(p.stock) || 0);
+      if (existing) {
+        existing.productCount += 1;
+        existing.totalUnits += qty;
+        existing.previewProducts.push(p);
+      } else {
+        byKey.set(key, { name, productCount: 1, totalUnits: qty, previewProducts: [p] });
+      }
+    });
 
-    return Array.from(set)
-      .map((catName) => ({
-        name: catName,
-        count: counts[catName] || 0,
-      }))
-      .sort((a, b) => {
-        // Categories with products come first, then alphabetical
-        if (a.count > 0 && b.count === 0) return -1;
-        if (a.count === 0 && b.count > 0) return 1;
-        return a.name.localeCompare(b.name);
+    for (const entry of byKey.values()) {
+      entry.previewProducts.sort((a, b) => {
+        const aHasImg = Boolean(images[a.id]);
+        const bHasImg = Boolean(images[b.id]);
+        if (aHasImg === bHasImg) return 0;
+        return aHasImg ? -1 : 1;
       });
-  }, [products]);
+      entry.previewProducts = entry.previewProducts.slice(0, 3);
+    }
 
-  // Counts for the barcode presence filter
-  const barcodeFilterCounts = useMemo(() => {
-    const all = products.length;
-    const withBarcode = products.filter((p) => Boolean(p.sku && p.sku.trim().length > 0)).length;
-    const withoutBarcode = all - withBarcode;
-    return { all, withBarcode, withoutBarcode };
-  }, [products]);
+    return Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [products, shelves, images]);
 
-  // Filtered products based on search input, barcode filter, and multiple categories
+  const filteredShelves = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return shelfCards;
+    return shelfCards.filter((s) => s.name.toLowerCase().includes(q));
+  }, [shelfCards, searchQuery]);
+
+  const isShowingShelvesGrid = productViewMode === 'shelves' && !activeShelfName;
+  const isInsideShelf = productViewMode === 'shelves' && Boolean(activeShelfName);
+
+  // Filtered products based on active shelf (when inside a shelf) and search input
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const hasCategoryFilter = selectedCategories.length > 0;
+    const shelfKey = isInsideShelf && activeShelfName ? activeShelfName.trim().toLowerCase() : null;
 
     return products.filter((p) => {
-      const hasBarcode = Boolean(p.sku && p.sku.trim().length > 0);
-      if (barcodeFilter === 'with-barcode' && !hasBarcode) return false;
-      if (barcodeFilter === 'without-barcode' && hasBarcode) return false;
-
-      if (hasCategoryFilter) {
+      if (shelfKey) {
         const prodCat = (p.category || 'General').trim().toLowerCase();
-        const matchesCat = selectedCategories.some(
-          (cat) => cat.trim().toLowerCase() === prodCat
-        );
-        if (!matchesCat) return false;
+        if (prodCat !== shelfKey) return false;
       }
 
       if (q) {
@@ -989,18 +1062,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       }
       return true;
     });
-  }, [products, searchQuery, barcodeFilter, selectedCategories]);
+  }, [products, searchQuery, isInsideShelf, activeShelfName]);
 
-  // Toggle category selection for multi-select
-  const handleToggleCategory = useCallback((catName: string) => {
-    setSelectedCategories((prev) => {
-      const exists = prev.some((c) => c.toLowerCase() === catName.toLowerCase());
-      if (exists) {
-        return prev.filter((c) => c.toLowerCase() !== catName.toLowerCase());
-      } else {
-        return [...prev, catName];
-      }
-    });
+  const handleSwitchProductViewMode = useCallback((mode: 'shelves' | 'all') => {
+    setProductViewMode(mode);
+    setActiveShelfName(null);
+    setSearchQuery('');
   }, []);
 
   // Add a product to the cart (accumulates with barcodes scanned in "Barcode" view)
@@ -1076,6 +1143,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             productId: product.id,
             name: product.name,
             unitPrice: product.price,
+            originalPrice:
+              typeof product.originalPrice === 'number' &&
+              !isNaN(product.originalPrice) &&
+              product.originalPrice >= 0
+                ? product.originalPrice
+                : undefined,
             quantity: 1,
             category: product.category,
           },
@@ -1088,7 +1161,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         id: Date.now(),
         type: 'success',
         title: product.name,
-        subtitle: `₱${product.price.toFixed(2)} • Added to cart`,
+        subtitle: `${currencySymbol}${product.price.toFixed(2)} • Added to cart`,
       });
 
       if (toastDismissTimerRef.current) {
@@ -1208,7 +1281,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 transition={{ duration: 0.15, ease: 'easeOut' }}
                 className="relative z-10 w-full h-full flex-1 flex flex-col bg-[#F7F9FB] text-[#252825] overflow-hidden select-none"
               >
-                {/* Sticky Header with Left-Aligned Title, Curvy Search Bar, and Filter Buttons (matching Inventory page) */}
+                {/* Sticky Header with Title, Shelves | All Switch, and Clean Search Bar */}
                 <header
                   className="sticky top-0 z-30 w-full bg-[#f7f9fb]/90 backdrop-blur-md border-b border-transparent select-none shrink-0"
                   style={{
@@ -1217,27 +1290,93 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                     WebkitBackdropFilter: 'blur(12px)',
                   }}
                 >
-                  <div className="px-4 sm:px-5 pt-2 pb-3.5 space-y-3.5">
-                    {/* Top Row: Left-Aligned Title + Close Button */}
-                    <div className="flex items-center justify-between pb-0.5">
-                      <div className="flex items-center gap-2.5">
+                  <div className="px-4 sm:px-5 pt-2 pb-3 space-y-3">
+                    {/* Top Row: Title + Shelves | All Switch (or Back + Shelf name when inside a shelf) */}
+                    {isInsideShelf && activeShelfName ? (
+                      <div className="flex items-center justify-between gap-2 pb-0.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveShelfName(null);
+                              setSearchQuery('');
+                            }}
+                            className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] flex items-center justify-center transition-colors cursor-pointer shrink-0 rounded-full hover:bg-black/5"
+                            aria-label="Back to boxes"
+                          >
+                            <ArrowLeft size={21} strokeWidth={2.2} />
+                          </button>
+                          <h2 className="text-[22px] sm:text-[24px] font-bold text-[#252825] tracking-tight text-left leading-tight truncate">
+                            {activeShelfName}
+                          </h2>
+                        </div>
                         <button
                           type="button"
                           onClick={onClose}
-                          className="p-1 text-[#202522] hover:text-[#68716C] flex items-center justify-center transition-colors cursor-pointer"
+                          className="p-1 text-[#202522] hover:text-[#68716C] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                           aria-label="Close"
                         >
                           <X size={20} strokeWidth={2} />
                         </button>
-                        <div>
-                          <h2 className="text-[22px] sm:text-[24px] font-bold text-[#252825] tracking-tight text-left leading-tight">
-                            {isInventoryMode ? 'Select Product' : 'Product Inventory'}
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 pb-0.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={onClose}
+                            className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            aria-label="Close"
+                          >
+                            <X size={20} strokeWidth={2} />
+                          </button>
+                          <h2 className="text-[20px] sm:text-[22px] font-bold text-[#252825] tracking-tight text-left leading-tight truncate">
+                            {isInventoryMode ? 'Select Product' : 'Products'}
                           </h2>
                         </div>
-                      </div>
-                    </div>
 
-                    {/* Search Row with inside Filter Button */}
+                        {/* Segmented View Toggle: Shelves | All (matching Inventory) */}
+                        <div
+                          role="tablist"
+                          aria-label="Product view"
+                          className="inline-flex items-center p-1 bg-white border border-[#E1E6E2] rounded-full shadow-2xs shrink-0"
+                        >
+                          {(['shelves', 'all'] as const).map((view) => {
+                            const isActive = productViewMode === view;
+                            return (
+                              <button
+                                key={view}
+                                id={`scanner-view-${view}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={isActive}
+                                onClick={() => handleSwitchProductViewMode(view)}
+                                className={`relative px-3.5 h-8 rounded-full text-[12.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                                  isActive ? 'text-white' : 'text-[#68716C] hover:text-[#202522]'
+                                }`}
+                              >
+                                {isActive && (
+                                  <motion.span
+                                    layoutId="scanner-view-active-bg"
+                                    className="absolute inset-0 bg-[#2F7D32] rounded-full shadow-2xs"
+                                    transition={{
+                                      type: 'tween',
+                                      ease: [0.25, 0.1, 0.25, 1],
+                                      duration: 0.18,
+                                    }}
+                                  />
+                                )}
+                                <span className="relative z-10">
+                                  {view === 'shelves' ? 'Boxes' : 'All'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Clean Search Row (no filter button inside) */}
                     <div className="relative">
                       <Search
                         size={19}
@@ -1247,108 +1386,97 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search products, barcodes, category..."
-                        className="w-full h-12 pl-11.5 pr-22 bg-white border border-[#DEE3DE] rounded-full text-[14px] text-[#252825] placeholder:text-[#8E948F] focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-[#2F7D32]/25 transition-all shadow-2xs"
+                        placeholder={
+                          isShowingShelvesGrid
+                            ? 'Search boxes...'
+                            : isInsideShelf && activeShelfName
+                            ? `Search in ${activeShelfName}...`
+                            : 'Search products, barcodes, box...'
+                        }
+                        className="w-full h-12 pl-11.5 pr-11 bg-white border border-[#DEE3DE] rounded-full text-[14px] text-[#252825] placeholder:text-[#8E948F] focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-[#2F7D32]/25 transition-all shadow-2xs"
                       />
-                      <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                        {searchQuery.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setSearchQuery('')}
-                            className="w-6.5 h-6.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
-                            aria-label="Clear search"
-                          >
-                            <X size={13} />
-                          </button>
-                        )}
+                      {searchQuery.length > 0 && (
                         <button
                           type="button"
-                          id="search-category-filter-button"
-                          onClick={() => setIsCategoryFilterOpen(true)}
-                          className={`w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer relative ${
-                            selectedCategories.length > 0 || isCategoryFilterOpen
-                              ? 'bg-[#2F7D32] text-white shadow-xs'
-                              : 'text-[#68716C] hover:text-[#202522] hover:bg-[#F2F4F2]'
-                          }`}
-                          aria-label="Filter by categories"
-                          title="Filter by categories"
+                          onClick={() => setSearchQuery('')}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 w-6.5 h-6.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
+                          aria-label="Clear search"
                         >
-                          <SlidersHorizontal size={18} strokeWidth={2.3} />
+                          <X size={13} />
                         </button>
-                      </div>
+                      )}
                     </div>
-
-                    {/* Filter Tabs / Buttons: Seen completely without horizontal scroll, increased height, smooth tween transition, no number badges */}
-                    <nav
-                      aria-label="Product filter options"
-                      className="grid grid-cols-[0.8fr_1.1fr_1.1fr] gap-1.5 sm:gap-2 w-full pt-0.5 pb-0.5 select-none"
-                    >
-                      {[
-                        { id: 'all' as const, label: 'All' },
-                        { id: 'with-barcode' as const, label: 'With barcodes' },
-                        { id: 'without-barcode' as const, label: 'Without barcodes' },
-                      ].map((filter) => {
-                        const isSelected = barcodeFilter === filter.id;
-                        return (
-                          <button
-                            key={filter.id}
-                            id={`key-filter-${filter.id}`}
-                            type="button"
-                            onClick={() => setBarcodeFilter(filter.id)}
-                            className="relative h-9.5 sm:h-10 px-1 sm:px-2 rounded-full text-[12px] min-[390px]:text-[12.5px] sm:text-[13px] font-medium whitespace-nowrap cursor-pointer flex items-center justify-center border border-[#DEE3DE] bg-white focus:outline-none"
-                          >
-                            {isSelected && (
-                              <motion.div
-                                layoutId="key-barcode-filter-active-pill"
-                                className="absolute -inset-px bg-[#2F7D32] rounded-full shadow-xs"
-                                transition={{
-                                  type: 'tween',
-                                  ease: [0.25, 0.1, 0.25, 1],
-                                  duration: 0.2,
-                                }}
-                              />
-                            )}
-                            <span
-                              className={`relative z-10 transition-colors duration-150 text-center ${
-                                isSelected ? 'text-white' : 'text-[#6E746F] hover:text-[#252825]'
-                              }`}
-                            >
-                              {filter.label}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </nav>
                   </div>
                 </header>
 
-                {/* Available Products Grid (card layout matching user reference) */}
+                {/* Shelves Grid OR Available Products Grid */}
                 <div
                   className="flex-1 overflow-y-auto px-4 py-3"
                   style={{
                     paddingBottom: 'calc(10rem + env(safe-area-inset-bottom, 0px))',
                   }}
                 >
-                  {filteredProducts.length === 0 ? (
+                  {isShowingShelvesGrid ? (
+                    filteredShelves.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-16 text-center px-4">
+                        <Folder size={34} strokeWidth={1.5} className="text-[#68716C]/60 mb-2.5" />
+                        <p className="text-[14.5px] font-semibold text-[#252825]">
+                          {shelfCards.length === 0 ? 'No boxes yet' : 'No matching boxes'}
+                        </p>
+                        <p className="text-[13px] text-[#717671] mt-1 max-w-xs">
+                          {shelfCards.length === 0
+                            ? 'Create boxes in Inventory or switch to All to browse products.'
+                            : `No boxes matching "${searchQuery}".`}
+                        </p>
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            className="mt-4 px-4 py-2 rounded-xl bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#252825] text-[13px] font-semibold cursor-pointer transition-colors"
+                          >
+                            Clear search
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-4 pt-1">
+                        {filteredShelves.map((shelf) => (
+                          <KraftBoxCard
+                            key={shelf.name}
+                            name={shelf.name}
+                            productCount={shelf.productCount}
+                            totalUnits={shelf.totalUnits}
+                            previewProducts={shelf.previewProducts}
+                            images={images}
+                            onClick={() => {
+                              setActiveShelfName(shelf.name);
+                              setSearchQuery('');
+                            }}
+                            ariaLabel={`Open box ${shelf.name}`}
+                          />
+                        ))}
+                      </div>
+                    )
+                  ) : filteredProducts.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center px-4">
                       <div className="w-12 h-12 rounded-2xl bg-gray-100 flex items-center justify-center text-gray-400 mb-3">
                         <Search size={22} strokeWidth={2} />
                       </div>
-                      <p className="text-[15px] font-semibold text-[#252825]">No matching products</p>
-                      <p className="text-[13px] text-[#717671] mt-1 max-w-xs">
-                        Try changing your search keywords or choosing "All" to view every product in your inventory.
+                      <p className="text-[15px] font-semibold text-[#252825]">
+                        {isInsideShelf && !searchQuery ? 'No products in this box' : 'No matching products'}
                       </p>
-                      {(searchQuery || barcodeFilter !== 'all' || selectedCategories.length > 0) && (
+                      <p className="text-[13px] text-[#717671] mt-1 max-w-xs">
+                        {isInsideShelf && !searchQuery
+                          ? 'Add products to this box in Inventory or switch to All.'
+                          : 'Try changing your search keywords.'}
+                      </p>
+                      {searchQuery && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setSearchQuery('');
-                            setBarcodeFilter('all');
-                            setSelectedCategories([]);
-                          }}
+                          onClick={() => setSearchQuery('')}
                           className="mt-4 px-4 py-2 rounded-xl bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#252825] text-[13px] font-semibold cursor-pointer transition-colors"
                         >
-                          Clear filters
+                          Clear search
                         </button>
                       )}
                     </div>
@@ -1424,7 +1552,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <span className="text-[13.5px] sm:text-[14.5px] font-bold text-[#252825] tabular-nums whitespace-nowrap">
-                                  ₱{p.price.toFixed(2)}
+                                  {currencySymbol}{p.price.toFixed(2)}
                                 </span>
 
                                 {!isInventoryMode ? (
@@ -1500,7 +1628,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                           {totalQuantity} {totalQuantity === 1 ? 'item' : 'items'} in cart
                         </span>
                         <span className="text-[15px] font-bold text-[#202522] tracking-tight">
-                          ₱{totalAmount.toFixed(2)}
+                          {currencySymbol}{totalAmount.toFixed(2)}
                         </span>
                       </div>
                       <button
@@ -1537,152 +1665,6 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                     </div>
                   )}
                 </div>
-
-                {/* Category Selection Pop-up Modal */}
-                <AnimatePresence>
-                  {isCategoryFilterOpen && (
-                    <div
-                      id="barcode-category-modal-overlay"
-                      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs select-none"
-                      onClick={() => setIsCategoryFilterOpen(false)}
-                    >
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.94, y: 12 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.94, y: 12 }}
-                        transition={{ duration: 0.18, ease: 'easeOut' }}
-                        onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl border border-[#DEE3DE] flex flex-col max-h-[80vh]"
-                      >
-                        {/* Modal Top Header with Title and X button */}
-                        <div className="flex items-center justify-between pb-3.5 border-b border-[#F0F2F0]">
-                          <div>
-                            <h3 className="text-[17px] font-bold text-[#202522]">Categories</h3>
-                            <p className="text-[12px] text-[#68716C] mt-0.5">
-                              Select one or more categories
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setIsCategoryFilterOpen(false)}
-                            className="w-8 h-8 rounded-full bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#202522] flex items-center justify-center transition-colors cursor-pointer"
-                            aria-label="Close categories"
-                          >
-                            <X size={17} strokeWidth={2.2} />
-                          </button>
-                        </div>
-
-                        {/* Scrollable Categories List */}
-                        <div className="flex-1 overflow-y-auto py-3 space-y-1.5 pr-1 max-h-[55vh]">
-                          {/* All Categories Option */}
-                          <button
-                            type="button"
-                            onClick={() => setSelectedCategories([])}
-                            className={`w-full px-3.5 py-2.5 rounded-2xl text-[13.5px] font-medium transition-all cursor-pointer flex items-center justify-between ${
-                              selectedCategories.length === 0
-                                ? 'bg-[#2F7D32] text-white font-semibold shadow-xs'
-                                : 'bg-[#F7F9FB] hover:bg-[#F2F4F2] text-[#202522] border border-[#DEE3DE]/60'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5">
-                              <div
-                                className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                                  selectedCategories.length === 0
-                                    ? 'bg-white text-[#2F7D32]'
-                                    : 'border border-[#DEE3DE] bg-white'
-                                }`}
-                              >
-                                {selectedCategories.length === 0 && (
-                                  <Check size={13} strokeWidth={3} />
-                                )}
-                              </div>
-                              <span>All categories</span>
-                            </div>
-                            <span
-                              className={`text-[11.5px] px-2 py-0.5 rounded-full font-bold ${
-                                selectedCategories.length === 0
-                                  ? 'bg-white/20 text-white'
-                                  : 'bg-white text-[#68716C] border border-[#DEE3DE]'
-                              }`}
-                            >
-                              {products.length}
-                            </span>
-                          </button>
-
-                          {/* Each Category Option with green container when selected */}
-                          {categoryStats.map((cat) => {
-                            const isSelected = selectedCategories.some(
-                              (c) => c.toLowerCase() === cat.name.toLowerCase()
-                            );
-                            return (
-                              <button
-                                key={cat.name}
-                                type="button"
-                                onClick={() => handleToggleCategory(cat.name)}
-                                className={`w-full px-3.5 py-2.5 rounded-2xl text-[13.5px] font-medium transition-all cursor-pointer flex items-center justify-between ${
-                                  isSelected
-                                    ? 'bg-[#2F7D32] text-white font-semibold shadow-xs'
-                                    : 'bg-[#F7F9FB] hover:bg-[#F2F4F2] text-[#202522] border border-[#DEE3DE]/60'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2.5">
-                                  <div
-                                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                                      isSelected
-                                        ? 'bg-white text-[#2F7D32]'
-                                        : 'border border-[#DEE3DE] bg-white'
-                                    }`}
-                                  >
-                                    {isSelected && <Check size={13} strokeWidth={3} />}
-                                  </div>
-                                  <span>{cat.name}</span>
-                                </div>
-                                {cat.count > 0 && (
-                                  <span
-                                    className={`text-[11.5px] px-2 py-0.5 rounded-full font-bold ${
-                                      isSelected
-                                        ? 'bg-white/20 text-white'
-                                        : 'bg-white text-[#68716C] border border-[#DEE3DE]'
-                                    }`}
-                                  >
-                                    {cat.count}
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {/* Modal Footer with Selection Status & Apply Button */}
-                        <div className="pt-3 border-t border-[#F0F2F0] flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[12px] text-[#68716C] truncate">
-                              {selectedCategories.length === 0
-                                ? 'Showing all categories'
-                                : `${selectedCategories.length} selected`}
-                            </span>
-                            {selectedCategories.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedCategories([])}
-                                className="text-[12px] font-medium text-[#68716C] hover:text-[#202522] hover:underline cursor-pointer"
-                              >
-                                Reset
-                              </button>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setIsCategoryFilterOpen(false)}
-                            className="px-5 py-2 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[13px] font-bold shadow-[0_4px_14px_rgba(47,125,50,0.2)] transition-all cursor-pointer shrink-0"
-                          >
-                            Done
-                          </button>
-                        </div>
-                      </motion.div>
-                    </div>
-                  )}
-                </AnimatePresence>
               </motion.div>
             ) : (
               /* LIVE CAMERA BARCODE SCANNER VIEW (Full Page) */
@@ -1927,7 +1909,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                           {totalQuantity} {totalQuantity === 1 ? 'item' : 'items'} in cart
                         </span>
                         <span className="text-[15px] font-bold text-[#202522] tracking-tight">
-                          ₱{totalAmount.toFixed(2)}
+                          {currencySymbol}{totalAmount.toFixed(2)}
                         </span>
                       </div>
                       <button

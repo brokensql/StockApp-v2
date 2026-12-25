@@ -1,124 +1,122 @@
-import React, { useState, useMemo } from 'react';
-import { motion } from 'motion/react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { motion, AnimatePresence } from 'motion/react';
+import { BarChart2, FileText, Download, X, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { ExpenseEntry, Product, SaleTransaction } from '../types';
+import { getPHTParts, isCompletedSale, isTransactionInPHTPeriod, PHILIPPINES_TIMEZONE } from '../utils/philippineDate';
 import {
-  TrendingUp,
-  BarChart2,
-  Calendar,
-  ShoppingBag,
-  DollarSign,
-  Package,
-  Award,
-  Medal,
-  Gem,
-  AlertTriangle,
-  CheckCircle2,
-  PieChart,
-  ArrowUpRight,
-} from 'lucide-react';
-import { Product, SaleTransaction } from '../types';
-import {
-  getTransactionTimestamp,
-  formatPHTTimestamp,
-  getPHTParts,
-  isTransactionInPHTPeriod,
-} from '../utils/philippineDate';
+  loadExpenses,
+  saveExpenses,
+  isEpochInPHTPeriod,
+  calculateGrossIncome,
+  roundMoney,
+} from '../utils/expenses';
 import { RevenueStatisticsChart, RevenueTimeframe } from './RevenueStatisticsChart';
-import { CategoryDonutChart } from './CategoryDonutChart';
-import { getProductColor } from '../utils/productColors';
 
 interface StatisticsScreenProps {
   products: Product[];
   sales: SaleTransaction[];
+  currencySymbol?: string;
   onNavigateToStore?: (subTab?: 'inventory' | 'sales') => void;
+  onOpenPdfReport?: (period: RevenueTimeframe) => void;
+  onTimeframeChange?: (tf: RevenueTimeframe) => void;
 }
 
 export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
   products = [],
   sales = [],
+  currencySymbol = '₱',
   onNavigateToStore,
+  onOpenPdfReport,
+  onTimeframeChange,
 }) => {
   const [timeframe, setTimeframe] = useState<RevenueTimeframe>('day');
+  const [expenses, setExpenses] = useState<ExpenseEntry[]>(loadExpenses);
+  const [isExpensesModalOpen, setIsExpensesModalOpen] = useState(false);
+  const [expenseLabel, setExpenseLabel] = useState('');
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseDate, setExpenseDate] = useState(() => getPHTParts(new Date()).dateKey);
 
-  // Filter sales based on selected timeframe in Philippine Time (Asia/Manila)
+  useEffect(() => {
+    if (!isExpensesModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsExpensesModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isExpensesModalOpen]);
+
+  const handleTimeframeChange = (tf: RevenueTimeframe) => {
+    setTimeframe(tf);
+    onTimeframeChange?.(tf);
+  };
+
+  const completedSales = useMemo(() => sales.filter(isCompletedSale), [sales]);
+
   const filteredSales = useMemo(() => {
-    if (sales.length === 0) return [];
-    return sales.filter((s) => isTransactionInPHTPeriod(s, timeframe));
-  }, [sales, timeframe]);
+    if (completedSales.length === 0) return [];
+    return completedSales.filter((s) => isTransactionInPHTPeriod(s, timeframe));
+  }, [completedSales, timeframe]);
 
-  // Aggregate Metrics
-  const totalRevenue = useMemo(() => {
-    return filteredSales.reduce((acc, s) => acc + (s.total || 0), 0);
-  }, [filteredSales]);
+  const totalRevenue = useMemo(
+    () => filteredSales.reduce((acc, s) => acc + (s.total || 0), 0),
+    [filteredSales]
+  );
 
   const totalTransactionsCount = filteredSales.length;
 
-  const totalItemsSold = useMemo(() => {
-    return filteredSales.reduce((acc, s) => {
-      if (s.items && s.items.length > 0) {
-        return acc + s.items.reduce((sum, item) => sum + (item.quantity || 1), 0);
-      }
-      return acc + (s.itemCount || 1);
-    }, 0);
-  }, [filteredSales]);
+  const totalItemsSold = useMemo(
+    () =>
+      filteredSales.reduce((acc, s) => {
+        if (s.items && s.items.length > 0) {
+          return acc + s.items.reduce((sum, item) => sum + (item.quantity || 1), 0);
+        }
+        return acc + (s.itemCount || 1);
+      }, 0),
+    [filteredSales]
+  );
 
-  const averageOrderValue = useMemo(() => {
-    if (totalTransactionsCount === 0) return 0;
-    return totalRevenue / totalTransactionsCount;
-  }, [totalRevenue, totalTransactionsCount]);
+  const averageOrderValue =
+    totalTransactionsCount > 0 ? totalRevenue / totalTransactionsCount : 0;
 
-  // Total Inventory Valuation (Potential retail revenue from current shelf stock)
-  const totalInventoryValuation = useMemo(() => {
-    return products.reduce((acc, p) => acc + p.price * p.stock, 0);
-  }, [products]);
-
-  // Active days count in the selected period for the subtext
-  const activeDaysInPeriod = useMemo(() => {
-    if (timeframe === 'day') return 1;
-    if (filteredSales.length === 0) return timeframe === 'week' ? 4 : 7;
-    const daysSet = new Set(
-      filteredSales.map((s) => {
-        const ts = getTransactionTimestamp(s);
-        return getPHTParts(ts).dateKey;
-      })
-    );
-    return Math.max(1, daysSet.size);
-  }, [filteredSales, timeframe]);
-
-  // Top Selling Products Leaderboard
+  // Top Selling Products Leaderboard (single clean product breakdown; duplicate donut removed)
   const topProducts = useMemo(() => {
     const productStats: Record<
       string,
-      { id: string; name: string; category: string; quantity: number; revenue: number }
+      { id: string; name: string; quantity: number; revenue: number }
     > = {};
 
     filteredSales.forEach((sale) => {
       if (sale.items && sale.items.length > 0) {
         sale.items.forEach((item) => {
-          const key = item.productId || item.name;
+          const key = item.productId || item.name || 'Item';
+          const displayName = item.name || 'Item';
+          const qty = item.quantity || 1;
           if (!productStats[key]) {
             productStats[key] = {
               id: key,
-              name: item.name,
-              category: item.category || 'General',
+              name: displayName,
               quantity: 0,
               revenue: 0,
             };
+          } else if (displayName && productStats[key].name === 'Item') {
+            productStats[key].name = displayName;
           }
-          productStats[key].quantity += item.quantity;
-          productStats[key].revenue += item.unitPrice * item.quantity;
+          productStats[key].quantity += qty;
+          productStats[key].revenue += (item.unitPrice || 0) * qty;
         });
       } else {
-        const key = sale.primaryItemName;
+        const key = sale.primaryItemName || 'Product';
         if (!productStats[key]) {
           productStats[key] = {
             id: key,
-            name: sale.primaryItemName,
-            category: 'General',
+            name: key,
             quantity: 0,
             revenue: 0,
           };
         }
-        productStats[key].quantity += sale.itemCount;
+        productStats[key].quantity += sale.itemCount || 1;
         productStats[key].revenue += sale.total;
       }
     });
@@ -128,57 +126,110 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
       .slice(0, 5);
   }, [filteredSales]);
 
-  // Sales by Category Breakdown
-  const categoryStats = useMemo(() => {
-    const categories: Record<string, { count: number; revenue: number }> = {};
-
-    filteredSales.forEach((sale) => {
-      if (sale.items && sale.items.length > 0) {
-        sale.items.forEach((item) => {
-          const cat = item.category || 'General';
-          if (!categories[cat]) {
-            categories[cat] = { count: 0, revenue: 0 };
-          }
-          categories[cat].count += item.quantity;
-          categories[cat].revenue += item.unitPrice * item.quantity;
-        });
-      } else {
-        const cat = 'General';
-        if (!categories[cat]) {
-          categories[cat] = { count: 0, revenue: 0 };
-        }
-        categories[cat].count += sale.itemCount;
-        categories[cat].revenue += sale.total;
-      }
-    });
-
-    return Object.entries(categories)
-      .map(([name, data]) => ({
-        name,
-        count: data.count,
-        revenue: data.revenue,
-        percentage: totalRevenue > 0 ? (data.revenue / totalRevenue) * 100 : 0,
-      }))
-      .sort((a, b) => b.revenue - a.revenue);
-  }, [filteredSales, totalRevenue]);
-
   // Stock Health
   const stockHealth = useMemo(() => {
     const total = products.length;
-    const inStock = products.filter((p) => p.stock > p.lowStockThreshold).length;
-    const lowStock = products.filter((p) => p.stock > 0 && p.stock <= p.lowStockThreshold).length;
-    const outOfStock = products.filter((p) => p.stock === 0).length;
+    const inStock = products.filter((p) => p.stock > (p.lowStockThreshold ?? 5)).length;
+    const lowStock = products.filter(
+      (p) => p.stock > 0 && p.stock <= (p.lowStockThreshold ?? 5)
+    ).length;
+    const outOfStock = products.filter((p) => p.stock <= 0).length;
 
-    const inStockPct = total > 0 ? Math.round((inStock / total) * 100) : 0;
-    const lowStockPct = total > 0 ? Math.round((lowStock / total) * 100) : 0;
-    const outOfStockPct = total > 0 ? Math.round((outOfStock / total) * 100) : 0;
-
-    return { total, inStock, lowStock, outOfStock, inStockPct, lowStockPct, outOfStockPct };
+    return {
+      total,
+      inStock,
+      lowStock,
+      outOfStock,
+      inStockPct: total > 0 ? Math.round((inStock / total) * 100) : 0,
+      lowStockPct: total > 0 ? Math.round((lowStock / total) * 100) : 0,
+      outOfStockPct: total > 0 ? Math.round((outOfStock / total) * 100) : 0,
+    };
   }, [products]);
+
+  const filteredExpenses = useMemo(
+    () =>
+      expenses
+        .filter((entry) => isEpochInPHTPeriod(entry.createdAt, timeframe))
+        .sort((a, b) => b.createdAt - a.createdAt),
+    [expenses, timeframe]
+  );
+
+  const totalExpenses = useMemo(
+    () => roundMoney(filteredExpenses.reduce((sum, entry) => sum + entry.amount, 0)),
+    [filteredExpenses]
+  );
+
+  const grossIncomeData = useMemo(
+    () => calculateGrossIncome(filteredSales, products),
+    [filteredSales, products]
+  );
+
+  const hasIncomeBasis = grossIncomeData.hasTrackedItems || totalExpenses > 0;
+  const netIncome = roundMoney(grossIncomeData.grossIncome - totalExpenses);
+  const grossMarginPct =
+    grossIncomeData.trackedRevenue > 0
+      ? Math.round((grossIncomeData.grossIncome / grossIncomeData.trackedRevenue) * 100)
+      : 0;
+
+  const handleAddExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = expenseLabel.trim();
+    const numAmount = roundMoney(Number(expenseAmount));
+    if (!trimmed) {
+      toast.error('Enter an expense name');
+      return;
+    }
+    if (isNaN(numAmount) || numAmount <= 0) {
+      toast.error('Enter a valid amount');
+      return;
+    }
+
+    const todayKey = getPHTParts(new Date()).dateKey;
+    const chosenKey = /^\d{4}-\d{2}-\d{2}$/.test(expenseDate) ? expenseDate : todayKey;
+    let createdAt = Date.now();
+    if (chosenKey !== todayKey) {
+      const [y, m, d] = chosenKey.split('-').map(Number);
+      // Midday in PHT (UTC+8) guarantees the stored timestamp stays on the chosen calendar day
+      createdAt = Date.UTC(y, m - 1, d, 12, 0, 0) - 8 * 60 * 60 * 1000;
+    }
+
+    const entryDateParts = getPHTParts(createdAt);
+    const todayParts = getPHTParts(new Date());
+    const dateLabel = new Intl.DateTimeFormat('en-PH', {
+      timeZone: PHILIPPINES_TIMEZONE,
+      month: 'short',
+      day: 'numeric',
+      year: entryDateParts.year !== todayParts.year ? 'numeric' : undefined,
+    }).format(new Date(createdAt));
+
+    const entry: ExpenseEntry = {
+      id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      label: trimmed,
+      amount: numAmount,
+      createdAt,
+      dateLabel,
+    };
+
+    const next = [entry, ...expenses];
+    setExpenses(next);
+    saveExpenses(next);
+    setExpenseLabel('');
+    setExpenseAmount('');
+    setExpenseDate(todayKey);
+    toast.success('Expense recorded');
+  };
+
+  const handleDeleteExpense = (id: string) => {
+    const next = expenses.filter((entry) => entry.id !== id);
+    setExpenses(next);
+    saveExpenses(next);
+    toast.success('Expense removed');
+  };
 
   const formatCurrency = (val?: number | null) => {
     const num = typeof val === 'number' && !isNaN(val) ? val : 0;
-    return `₱${num.toLocaleString('en-PH', {
+    const sign = num < 0 ? '-' : '';
+    return `${sign}${currencySymbol}${Math.abs(num).toLocaleString('en-PH', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
@@ -191,239 +242,435 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
-      className="w-full max-w-[430px] mx-auto px-5 pt-3.5"
+      className="w-full max-w-[430px] mx-auto px-5 pt-3 flex flex-col gap-4"
       style={{ paddingBottom: 'calc(7rem + env(safe-area-inset-bottom, 0px))' }}
     >
-      {/* Revenue & Sales Chart matching specified visual format */}
+      {/* 1. Timeframe Switcher + Bar Chart Card (single Total Revenue source) */}
       <RevenueStatisticsChart
-        sales={sales}
+        sales={completedSales}
         timeframe={timeframe}
-        onTimeframeChange={setTimeframe}
+        currencySymbol={currencySymbol}
+        onTimeframeChange={handleTimeframeChange}
       />
 
-      {/* Synchronized Smooth Transition for KPI Metrics & Analytics */}
+      {/* Synchronized Smooth Transition for Period Metrics */}
       <motion.div
         key={`stats-metrics-${timeframe}`}
-        initial={{ opacity: 0.7, y: 6 }}
+        initial={{ opacity: 0.75, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, ease: 'easeOut' }}
+        transition={{ duration: 0.2, ease: 'easeOut' }}
+        className="flex flex-col gap-4"
       >
-        {/* 2-Column KPI Metrics Container (Total Revenue & Items Sold) */}
-        <section
-          aria-label="Key Performance Indicators"
-          className="mb-7 select-none"
-        >
+        {/* 2. Unified Income & Activity Summary Card */}
+        <section aria-label="Income and Activity Summary" className="select-none">
           <div
-            id="kpi-metrics-container"
-            className="bg-white border border-[#E1E6E2] rounded-[22px] sm:rounded-[24px] p-4.5 shadow-[0_2px_8px_rgba(32,37,34,0.02)] grid grid-cols-2 divide-x divide-[#E1E6E2]"
+            id="income-metrics-container"
+            className="bg-white border border-[#E1E6E2] rounded-[22px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
           >
-            {/* 1. Total Revenue */}
-            <div className="flex flex-col items-center text-center px-2.5">
-              <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center mb-2 flex-shrink-0">
-                <TrendingUp size={19} strokeWidth={2.2} />
-              </div>
-              <span className="text-[12.5px] font-medium text-[#68716C] leading-tight block truncate">
-                Total Revenue
-              </span>
-              <span className="text-[18px] sm:text-[20px] font-bold text-[#202522] tabular-nums mt-1 block tracking-tight leading-none">
-                {formatCurrency(totalRevenue)}
-              </span>
-              <span className="text-[11.5px] text-[#929A95] mt-1.5 block leading-tight">
-                {activeDaysInPeriod} {activeDaysInPeriod === 1 ? 'day' : 'days'} in period
-              </span>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-[16px] font-bold text-[#202522]">Income</h2>
+              <button
+                id="btn-open-expenses-modal"
+                type="button"
+                onClick={() => setIsExpensesModalOpen(true)}
+                className="text-[13px] font-medium text-[#2F7D32] hover:text-[#256B29] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Expenses →
+              </button>
             </div>
 
-            {/* 2. Items Sold */}
-            <div className="flex flex-col items-center text-center px-2.5">
-              <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center mb-2 flex-shrink-0">
-                <Package size={19} strokeWidth={2.2} />
+            {/* Primary 2-column row: Gross income | Net income */}
+            <div className="grid grid-cols-2 divide-x divide-[#E1E6E2]">
+              <div className="pr-3.5 min-w-0">
+                <span className="text-[12px] font-medium text-[#68716C] block">
+                  Gross income
+                </span>
+                <span
+                  className={`text-[20px] sm:text-[22px] font-bold tabular-nums mt-1 block tracking-[-0.02em] leading-tight truncate ${
+                    !grossIncomeData.hasTrackedItems
+                      ? 'text-[#8E9791]'
+                      : grossIncomeData.grossIncome >= 0
+                      ? 'text-[#202522]'
+                      : 'text-[#D94841]'
+                  }`}
+                >
+                  {grossIncomeData.hasTrackedItems
+                    ? formatCurrency(grossIncomeData.grossIncome)
+                    : '—'}
+                </span>
+                <span className="text-[11.5px] text-[#8E9791] mt-1 block leading-tight truncate">
+                  {!grossIncomeData.hasTrackedItems
+                    ? 'Add original price'
+                    : grossIncomeData.trackedUnits < grossIncomeData.totalUnits
+                    ? `${grossIncomeData.trackedUnits} of ${grossIncomeData.totalUnits} items`
+                    : `${grossMarginPct}% margin`}
+                </span>
               </div>
-              <span className="text-[12.5px] font-medium text-[#68716C] leading-tight block truncate">
-                Items Sold
-              </span>
-              <span className="text-[18px] sm:text-[20px] font-bold text-[#202522] tabular-nums mt-1 block tracking-tight leading-none">
-                {totalItemsSold}
-              </span>
-              <span className="text-[11.5px] text-[#929A95] mt-1.5 block leading-tight">
-                {products.length} catalog products
-              </span>
+
+              <div className="pl-4 min-w-0">
+                <span className="text-[12px] font-medium text-[#68716C] block">
+                  Net income
+                </span>
+                <span
+                  className={`text-[20px] sm:text-[22px] font-bold tabular-nums mt-1 block tracking-[-0.02em] leading-tight truncate ${
+                    !hasIncomeBasis
+                      ? 'text-[#8E9791]'
+                      : netIncome >= 0
+                      ? 'text-[#2F7D32]'
+                      : 'text-[#D94841]'
+                  }`}
+                >
+                  {hasIncomeBasis ? formatCurrency(netIncome) : '—'}
+                </span>
+                <span className="text-[11.5px] text-[#8E9791] mt-1 block leading-tight truncate tabular-nums">
+                  {totalExpenses > 0
+                    ? `${formatCurrency(totalExpenses)} expenses`
+                    : 'No expenses yet'}
+                </span>
+              </div>
+            </div>
+
+            {/* Quiet 3-column activity strip (non-redundant metrics only) */}
+            <div className="grid grid-cols-3 gap-2 border-t border-[#EEF2EF] mt-4 pt-3.5">
+              <div className="min-w-0">
+                <span className="block text-[11px] font-medium text-[#8E9791]">
+                  Items sold
+                </span>
+                <span className="block text-[14.5px] font-semibold text-[#202522] tabular-nums mt-0.5 truncate">
+                  {totalItemsSold}
+                </span>
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[11px] font-medium text-[#8E9791]">
+                  Orders
+                </span>
+                <span className="block text-[14.5px] font-semibold text-[#202522] tabular-nums mt-0.5 truncate">
+                  {totalTransactionsCount}
+                </span>
+              </div>
+              <div className="min-w-0 text-right">
+                <span className="block text-[11px] font-medium text-[#8E9791]">
+                  Avg. order
+                </span>
+                <span className="block text-[14.5px] font-semibold text-[#202522] tabular-nums mt-0.5 truncate">
+                  {formatCurrency(averageOrderValue)}
+                </span>
+              </div>
             </div>
           </div>
         </section>
 
-      {/* Top Selling Products Leaderboard */}
-      <section aria-label="Top Products" className="mb-8">
-        <div className="flex items-center justify-between mb-4 px-0.5">
-          <h2 className="text-[17px] font-bold text-[#202522]">
-            Top selling products
-          </h2>
-          {onNavigateToStore && (
-            <button
-              type="button"
-              onClick={() => onNavigateToStore('inventory')}
-              className="text-[13px] font-medium text-[#202522] hover:text-black hover:underline transition-colors cursor-pointer"
-            >
-              View catalog →
-            </button>
-          )}
-        </div>
+        {/* 3. Top Selling Products (single unified breakdown, green theme) */}
+        <section aria-label="Top Products" className="select-none">
+          <div
+            id="top-selling-products-container"
+            className="bg-white border border-[#E1E6E2] rounded-[22px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-[16px] font-bold text-[#202522]">Top products</h2>
+              {onNavigateToStore && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToStore('inventory')}
+                  className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
+                >
+                  Catalog →
+                </button>
+              )}
+            </div>
 
-        {topProducts.length === 0 ? (
-          <div className="py-8 text-center text-[14px] text-[#68716C] flex flex-col items-center">
-            <BarChart2 size={32} strokeWidth={1.5} className="text-[#68716C]/60 mb-2" />
-            <span>No sales recorded for this timeframe yet.</span>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {topProducts.map((prod) => {
-              const maxRevenue = topProducts[0]?.revenue || 1;
-              const fillPct = Math.max(8, (prod.revenue / maxRevenue) * 100);
-              const prodColor = getProductColor(prod.id || prod.name, products);
+            {topProducts.length === 0 ? (
+              <div className="py-7 text-center text-[13.5px] text-[#68716C] flex flex-col items-center">
+                <BarChart2 size={28} strokeWidth={1.5} className="text-[#9AA49E] mb-2" />
+                <span>No sales yet.</span>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {topProducts.map((prod, idx) => {
+                  const maxRevenue = topProducts[0]?.revenue || 1;
+                  const fillPct = Math.max(8, (prod.revenue / maxRevenue) * 100);
+                  const isLeader = idx === 0;
 
-              return (
-                <div key={prod.name}>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3 min-w-0 pr-2">
-                      <div
-                        className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 text-white shadow-xs"
-                        style={{ backgroundColor: prodColor }}
-                      >
-                        <Gem size={17} strokeWidth={2.2} />
+                  return (
+                    <div key={prod.id}>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={`w-6 text-[12.5px] font-semibold tabular-nums shrink-0 ${
+                              isLeader ? 'text-[#2F7D32]' : 'text-[#8E9791]'
+                            }`}
+                          >
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <span className="font-semibold text-[#202522] truncate text-[14px] block leading-snug">
+                              {prod.name}
+                            </span>
+                            <span className="text-[11.5px] text-[#8E9791] tabular-nums block leading-tight mt-0.5">
+                              {prod.quantity} sold
+                            </span>
+                          </div>
+                        </div>
+                        <span className="font-semibold text-[#202522] text-[14px] tabular-nums shrink-0">
+                          {formatCurrency(prod.revenue)}
+                        </span>
                       </div>
-                      <span className="font-semibold text-[#202522] truncate text-[14.5px] sm:text-[15px]">
-                        {prod.name}
-                      </span>
+                      <div className="ml-9 bg-[#F0F3F1] h-1.5 rounded-full overflow-hidden mt-2">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            isLeader ? 'bg-[#2F7D32]' : 'bg-[#8FC092]'
+                          }`}
+                          style={{ width: `${fillPct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="text-right flex-shrink-0 tabular-nums">
-                      <span className="font-semibold text-[#202522] text-[14.5px] sm:text-[15px] block leading-snug">
-                        {formatCurrency(prod.revenue)}
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 4. Inventory Health (calm flat bars) */}
+        <section aria-label="Inventory Health" className="select-none">
+          <div
+            id="inventory-health-container"
+            className="bg-white border border-[#E1E6E2] rounded-[22px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-[16px] font-bold text-[#202522]">Inventory health</h2>
+              {onNavigateToStore && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateToStore('inventory')}
+                  className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
+                >
+                  Stock →
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {[
+                {
+                  id: 'in-stock',
+                  label: 'In stock',
+                  count: stockHealth.inStock,
+                  percentage: stockHealth.inStockPct,
+                  color: 'bg-[#2F7D32]',
+                },
+                {
+                  id: 'low-stock',
+                  label: 'Low stock',
+                  count: stockHealth.lowStock,
+                  percentage: stockHealth.lowStockPct,
+                  color: 'bg-[#E5A020]',
+                },
+                {
+                  id: 'out-of-stock',
+                  label: 'Out of stock',
+                  count: stockHealth.outOfStock,
+                  percentage: stockHealth.outOfStockPct,
+                  color: 'bg-[#D94841]',
+                },
+              ].map((metric) => (
+                <div key={metric.id} className="w-full">
+                  <div className="flex items-baseline justify-between mb-1.5">
+                    <span className="text-[13px] font-medium text-[#68716C]">
+                      {metric.label}
+                    </span>
+                    <span className="text-[13px] font-semibold text-[#202522] tabular-nums">
+                      {metric.count}{' '}
+                      <span className="text-[11.5px] font-medium text-[#8E9791]">
+                        · {metric.percentage}%
                       </span>
-                      <span className="text-[11.5px] text-[#929A95] block mt-0.5 leading-tight">
-                        {prod.quantity} sold
-                      </span>
-                    </div>
+                    </span>
                   </div>
-                  {/* Visual Progress Bar matching product color */}
-                  <div className="w-full bg-[#F1F3F0] h-1.5 rounded-full overflow-hidden mt-2.5">
+                  <div className="w-full h-2 bg-[#F0F3F1] rounded-full overflow-hidden">
                     <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{ width: `${fillPct}%`, backgroundColor: prodColor }}
+                      className={`h-full rounded-full transition-all duration-500 ease-out ${metric.color}`}
+                      style={{ width: `${metric.percentage}%` }}
                     />
                   </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
           </div>
-        )}
-      </section>
+        </section>
 
-      {/* Sales by Product Donut Chart (Top 5 product sales) */}
-      <div className="mb-8">
-        <CategoryDonutChart
-          products={products}
-          filteredSales={filteredSales}
-          categories={categoryStats}
-          totalRevenue={totalRevenue}
-          formatCurrency={formatCurrency}
-        />
-      </div>
+        {/* 5. Sales Report PDF Export Card */}
+        {onOpenPdfReport && (
+          <section aria-label="Sales Report PDF" className="select-none">
+            <div className="bg-white border border-[#E1E6E2] rounded-[22px] p-4 shadow-[0_2px_8px_rgba(32,37,34,0.02)] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                  <FileText size={18} strokeWidth={2.1} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-[15px] font-bold text-[#202522] leading-snug truncate">
+                    Sales report (PDF)
+                  </h2>
+                </div>
+              </div>
 
-      {/* Inventory Health Section */}
-      <section aria-label="Inventory Health" className="mb-7 select-none">
-        <div
-          id="inventory-health-container"
-          className="bg-white border border-[#E1E6E2] rounded-[22px] sm:rounded-[24px] p-4.5 sm:p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
-        >
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-[17px] font-bold text-[#202522]">
-              Inventory health
-            </h2>
-            {onNavigateToStore && (
               <button
                 type="button"
-                onClick={() => onNavigateToStore('inventory')}
-                className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
+                id="btn-open-pdf-report-card"
+                onClick={() => onOpenPdfReport(timeframe)}
+                className="shrink-0 h-10 px-4 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:scale-[0.98] text-white text-[13px] font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
               >
-                Manage stock →
+                <Download size={14.5} strokeWidth={2.2} />
+                <span>Export</span>
               </button>
-            )}
-          </div>
-
-          <div className="space-y-3.5">
-            {[
-              {
-                id: 'in-stock',
-                label: 'In Stock',
-                count: stockHealth.inStock,
-                percentage: stockHealth.inStockPct,
-                gradient:
-                  'linear-gradient(90deg, rgba(47, 125, 50, 0.08) 0%, rgba(47, 125, 50, 0.42) 55%, #2F7D32 100%)',
-              },
-              {
-                id: 'low-stock',
-                label: 'Low Stock',
-                count: stockHealth.lowStock,
-                percentage: stockHealth.lowStockPct,
-                gradient:
-                  'linear-gradient(90deg, rgba(229, 160, 32, 0.08) 0%, rgba(229, 160, 32, 0.45) 55%, #E5A020 100%)',
-              },
-              {
-                id: 'out-of-stock',
-                label: 'Out of Stock',
-                count: stockHealth.outOfStock,
-                percentage: stockHealth.outOfStockPct,
-                gradient:
-                  'linear-gradient(90deg, rgba(217, 72, 65, 0.08) 0%, rgba(217, 72, 65, 0.42) 55%, #D94841 100%)',
-              },
-            ].map((metric) => {
-              const hasValue = metric.percentage > 0;
-              const fitsInside = metric.percentage >= 24;
-
-              return (
-                <div key={metric.id} className="w-full">
-                  <div className="flex items-baseline justify-between mb-1.5 px-0.5">
-                    <span className="text-[13.5px] font-medium text-[#68716C]">
-                      {metric.label}
-                    </span>
-                    <span className="text-[13.5px] font-semibold text-[#202522] tabular-nums">
-                      {metric.count}
-                    </span>
-                  </div>
-
-                  <div className="relative w-full h-8 bg-[#F3F4F3] rounded-full overflow-hidden flex items-center">
-                    {hasValue && (
-                      <div
-                        className="h-full rounded-full transition-all duration-500 ease-out flex items-center justify-center shrink-0"
-                        style={{
-                          width: `${Math.max(10, metric.percentage)}%`,
-                          background: metric.gradient,
-                        }}
-                      >
-                        {fitsInside && (
-                          <span className="text-[12.5px] font-semibold text-[#202522] tabular-nums px-2">
-                            {metric.percentage}%
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-                    {!fitsInside && (
-                      <span
-                        className={`text-[12.5px] font-semibold tabular-nums ${
-                          hasValue ? 'ml-2.5 text-[#202522]' : 'pl-3.5 text-[#68716C]'
-                        }`}
-                      >
-                        {metric.percentage}%
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+            </div>
+          </section>
+        )}
       </motion.div>
+
+      {/* Expenses Slide-Up Sheet */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isExpensesModalOpen && (
+              <div
+                id="expenses-modal-backdrop"
+                className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#252825]/40 backdrop-blur-xs p-0 sm:p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="expenses-modal-title"
+              >
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="absolute inset-0"
+                  onClick={() => setIsExpensesModalOpen(false)}
+                  aria-hidden="true"
+                />
+
+                <motion.div
+                  id="expenses-modal-sheet"
+                  initial={{ opacity: 0, y: 40 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 40 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  className="relative w-full max-w-[430px] max-h-[85vh] flex flex-col bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl px-5 pt-3"
+                  style={{
+                    paddingBottom:
+                      'calc(1.5rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
+                  }}
+                >
+                  <div className="w-10 h-1 rounded-full bg-[#DCE2DE] mx-auto mb-3 sm:hidden shrink-0" />
+
+                  <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
+                    <h2
+                      id="expenses-modal-title"
+                      className="text-[17px] font-bold text-[#202522]"
+                    >
+                      Expenses
+                    </h2>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[14px] font-semibold text-[#68716C] tabular-nums">
+                        {formatCurrency(totalExpenses)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsExpensesModalOpen(false)}
+                        className="w-9 h-9 -mr-1.5 rounded-full hover:bg-[#F1F4F2] text-[#68716C] hover:text-[#202522] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                        aria-label="Close"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-y-auto space-y-5 px-1 -mx-1 pb-1">
+                    <form onSubmit={handleAddExpense} className="space-y-2.5">
+                      <input
+                        id="expense-label-input"
+                        type="text"
+                        placeholder="Expense name (e.g. Electricity, delivery)"
+                        value={expenseLabel}
+                        onChange={(e) => setExpenseLabel(e.target.value)}
+                        className="w-full h-11.5 px-4 rounded-xl bg-[#F4F6F5] text-[14px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          id="expense-amount-input"
+                          type="number"
+                          inputMode="decimal"
+                          min="0.01"
+                          step="any"
+                          placeholder={`Amount (${currencySymbol})`}
+                          value={expenseAmount}
+                          onChange={(e) => setExpenseAmount(e.target.value)}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          className="w-full min-w-0 h-11.5 px-4 rounded-xl bg-[#F4F6F5] text-[14px] text-[#202522] placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
+                        />
+                        <input
+                          id="expense-date-input"
+                          type="date"
+                          max={getPHTParts(new Date()).dateKey}
+                          value={expenseDate}
+                          onChange={(e) => setExpenseDate(e.target.value)}
+                          aria-label="Expense date"
+                          className="w-full min-w-0 h-11.5 px-3 rounded-xl bg-[#F4F6F5] text-[13.5px] text-[#202522] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="w-full h-11.5 rounded-xl bg-[#2F7D32] hover:bg-[#256B29] active:scale-[0.99] text-white text-[14px] font-semibold cursor-pointer transition-all"
+                      >
+                        Add expense
+                      </button>
+                    </form>
+
+                    <div>
+                      {filteredExpenses.length === 0 ? (
+                        <p className="text-[13px] text-[#8E9791] py-4 border-t border-[#EEF2EF] text-center">
+                          No expenses yet.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-[#EEF2EF] border-t border-b border-[#EEF2EF]">
+                          {filteredExpenses.map((entry) => (
+                            <div
+                              key={entry.id}
+                              className="flex items-center justify-between py-2.5 gap-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-[13.5px] font-medium text-[#202522] truncate">
+                                  {entry.label}
+                                </p>
+                                <p className="text-[11.5px] text-[#68716C]">
+                                  {entry.dateLabel}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="text-[13.5px] font-semibold text-[#D94841] tabular-nums">
+                                  -{formatCurrency(entry.amount)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteExpense(entry.id)}
+                                  className="w-8 h-8 -mr-1.5 rounded-lg hover:bg-red-50 text-[#9AA49E] hover:text-[#D94841] flex items-center justify-center cursor-pointer transition-colors"
+                                  aria-label={`Remove expense ${entry.label}`}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </motion.div>
   );
 };

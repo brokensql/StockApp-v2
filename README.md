@@ -25,7 +25,7 @@ An offline-first point-of-sale and inventory app for small stores — installabl
 - **🧾 Receipts** — every transaction gets a sequential, collision-free receipt number (`SA-01`, `SA-02`, …). Receipts render as on-screen tickets and can be downloaded/saved as images (on Android they go straight to the gallery).
 - **📊 Insights** — revenue and sales-trend charts, a category breakdown donut, and a "most sold products" carousel with gold/silver/bronze medal animations.
 - **🏪 Onboarding & store profile** — a guided first-run setup (with Lottie animations) collects the store/owner details that appear on receipts.
-- **📶 Works fully offline** — all data lives in IndexedDB (with localStorage mirroring for migration safety). No backend, no account, no API keys — see [`.env.example`](.env.example).
+- **📶 Works fully offline** — all data lives in IndexedDB (with localStorage mirroring for migration safety). No backend, no account, no API keys.
 - **💾 Backup & restore** — export/import a full JSON backup, backup reminders, a storage-health check, and a persistent-storage request so the browser won't silently evict your records.
 - **📱 PWA + Android** — installable with an auto-updating service worker; the native Android build adds status-bar theming and native file/gallery saving via Capacitor.
 - **🇵🇭 PH-ready** — Philippine peso formatting, Asia/Manila date handling, and defaults tuned for local sari-sari store workflows.
@@ -45,7 +45,7 @@ An offline-first point-of-sale and inventory app for small stores — installabl
 
 ## 🚀 Getting started
 
-Requirements: **Node.js 22 LTS** (matches CI) and npm.
+Requirements: **Node.js 24 LTS** (matches CI) and npm.
 
 ```bash
 # Install dependencies (npm ci also works and is reproducible)

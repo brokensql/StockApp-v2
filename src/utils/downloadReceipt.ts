@@ -7,9 +7,9 @@ import { getPHTParts } from './philippineDate';
 import { getStoredStoreName, getStoredTIN } from './storeProfile';
 
 // Format currency for canvas fallback
-function formatPHP(amount?: number | null): string {
+function formatMoney(amount?: number | null, currencySymbol = '₱'): string {
   const num = typeof amount === 'number' && !isNaN(amount) ? amount : 0;
-  return `₱${num.toLocaleString('en-PH', {
+  return `${currencySymbol}${num.toLocaleString('en-PH', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -40,7 +40,8 @@ function generateCanvasReceipt(
   cashTendered?: number | string,
   changeAmount?: number,
   storeName?: string,
-  tinNumber?: string
+  tinNumber?: string,
+  currencySymbol = '₱'
 ): string {
   const width = 420;
   const itemsCount = transaction.items?.length || 0;
@@ -196,7 +197,7 @@ function generateCanvasReceipt(
 
   ctx.textAlign = 'right';
   ctx.font = 'bold 16px system-ui, -apple-system, sans-serif';
-  ctx.fillText(formatPHP(transaction.total), rightX, currentY);
+  ctx.fillText(formatMoney(transaction.total, currencySymbol), rightX, currentY);
 
   if (resolvedTIN) {
     currentY += 15;
@@ -245,13 +246,13 @@ function generateCanvasReceipt(
 
     ctx.textAlign = 'right';
     ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
-    ctx.fillText(formatPHP(item.quantity * item.unitPrice), rightX, currentY);
+    ctx.fillText(formatMoney(item.quantity * item.unitPrice, currencySymbol), rightX, currentY);
 
     currentY += 15;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#68716C';
     ctx.font = '11.5px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`${item.quantity} × ${formatPHP(item.unitPrice)}`, leftX, currentY);
+    ctx.fillText(`${item.quantity} × ${formatMoney(item.unitPrice, currencySymbol)}`, leftX, currentY);
 
     currentY += 6;
   }
@@ -274,7 +275,7 @@ function generateCanvasReceipt(
   ctx.textAlign = 'right';
   ctx.fillStyle = '#202522';
   ctx.font = 'bold 12.5px system-ui, -apple-system, sans-serif';
-  ctx.fillText(formatPHP(transaction.subtotal), rightX, currentY);
+  ctx.fillText(formatMoney(transaction.subtotal, currencySymbol), rightX, currentY);
 
   currentY += 18;
   ctx.textAlign = 'left';
@@ -306,7 +307,7 @@ function generateCanvasReceipt(
     ctx.textAlign = 'right';
     ctx.fillStyle = '#202522';
     ctx.font = 'bold 12.5px system-ui, -apple-system, sans-serif';
-    ctx.fillText(formatPHP(parsedCash), rightX, currentY);
+    ctx.fillText(formatMoney(parsedCash, currencySymbol), rightX, currentY);
 
     currentY += 18;
     ctx.textAlign = 'left';
@@ -316,7 +317,7 @@ function generateCanvasReceipt(
 
     ctx.textAlign = 'right';
     ctx.font = 'bold 13.5px system-ui, -apple-system, sans-serif';
-    ctx.fillText(formatPHP(actualChange), rightX, currentY);
+    ctx.fillText(formatMoney(actualChange, currencySymbol), rightX, currentY);
   }
 
   // Bottom dashed line
@@ -367,7 +368,8 @@ export async function downloadReceiptTicket(
   cashTendered?: number | string,
   changeAmount?: number,
   storeName?: string,
-  tinNumber?: string
+  tinNumber?: string,
+  currencySymbol = '₱'
 ): Promise<{ success: boolean; message?: string; error?: string }> {
   try {
     let dataUrl = '';
@@ -399,7 +401,14 @@ export async function downloadReceiptTicket(
 
     // Attempt 2: Fallback to canvas renderer if DOM capture failed or returned empty
     if (!dataUrl || dataUrl.length < 100) {
-      dataUrl = generateCanvasReceipt(transaction, cashTendered, changeAmount, storeName, tinNumber);
+      dataUrl = generateCanvasReceipt(
+        transaction,
+        cashTendered,
+        changeAmount,
+        storeName,
+        tinNumber,
+        currencySymbol
+      );
     }
 
     const txNum = transaction.transactionNumber || 'sale';

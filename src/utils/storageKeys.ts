@@ -10,3 +10,6 @@ export const ONBOARDED_STORAGE_KEY = 'sage_onboarding_completed';
 export const CLEAN_SLATE_KEY = 'sage_clean_slate_initialized_v2';
 export const SALES_PAGE_CLEARED_IDS_KEY = 'sage_sales_page_cleared_tx_ids';
 export const RECEIPT_SEQUENCE_KEY = 'sage_last_receipt_seq';
+export const LOANS_STORAGE_KEY = 'sage_store_loans_v1';
+export const GOALS_STORAGE_KEY = 'sage_store_goals_v1';
+export const CUSTOM_GOALS_STORAGE_KEY = 'sage_custom_goals_v1';

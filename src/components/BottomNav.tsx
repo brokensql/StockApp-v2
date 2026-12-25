@@ -6,20 +6,26 @@ import {
   User,
   ScanLine,
 } from 'lucide-react';
-import { NavTab, Product, SaleItem, SaleTransaction } from '../types';
-import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { DraftSaleTransaction, NavTab, Product, SaleItem, SaleTransaction, Shelf } from '../types';
+import type { SaleExecutionResult } from '../services/storageService';
+import { BarcodeScannerModal, ScannerOriginContext } from './BarcodeScannerModal';
 import { toast } from 'sonner';
 
 interface BottomNavProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   products?: Product[];
+  shelves?: Shelf[];
   sales?: SaleTransaction[];
-  onAddProduct?: (product: Product) => void;
-  onCompleteSale?: (newTransaction: SaleTransaction, updatedProducts: Product[]) => boolean | Promise<boolean> | void;
+  onAddProduct?: (product: Product) => boolean | Promise<boolean> | void;
+  onCompleteSale?: (transaction: DraftSaleTransaction) => Promise<SaleExecutionResult>;
   onQuickNewSale?: () => void;
   onQuickAddProduct?: () => void;
-  onOpenActiveSale?: (params: { items?: SaleItem[] }) => void;
+  onOpenActiveSale?: (params: {
+    items?: SaleItem[];
+    originContext?: ScannerOriginContext;
+  }) => void;
+  currencySymbol?: string;
 }
 
 interface NavItemConfig {
@@ -42,7 +48,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   onSelectTab,
   products = [],
+  shelves = [],
   onOpenActiveSale,
+  currencySymbol = '₱',
 }) => {
   // Barcode Scanner states
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -82,10 +90,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 productId: matched.id,
                 name: matched.name,
                 unitPrice: matched.price,
+                originalPrice:
+                  typeof matched.originalPrice === 'number' &&
+                  !isNaN(matched.originalPrice) &&
+                  matched.originalPrice >= 0
+                    ? matched.originalPrice
+                    : undefined,
                 quantity: 1,
                 category: matched.category,
               },
             ],
+            originContext: {
+              inputMethod: 'barcode',
+              productViewMode: 'all',
+              activeShelfName: null,
+            },
           });
         } else {
           toast.error(`Barcode "${cleanCode}" not found in inventory`);
@@ -96,14 +115,18 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   );
 
   const handleProceedToSale = useCallback(
-    (items: SaleItem[]) => {
+    (
+      items: SaleItem[],
+      _unrecognizedBarcode?: string | null,
+      originContext?: ScannerOriginContext
+    ) => {
       setIsScannerOpen(false);
       const validItems = items.filter((item) => {
         const prod = products.find((p) => p.id === item.productId);
         return prod && Number(prod.stock) > 0;
       });
       if (onOpenActiveSale && validItems.length > 0) {
-        onOpenActiveSale({ items: validItems });
+        onOpenActiveSale({ items: validItems, originContext });
       }
     },
     [onOpenActiveSale, products]
@@ -118,7 +141,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         onScanSuccess={handleScanSuccess}
         onProceedToActiveSale={handleProceedToSale}
         products={products}
+        shelves={shelves}
         title="Scan Barcode"
+        currencySymbol={currencySymbol}
       />
 
       {/* Persistent Bottom Navigation Bar */}

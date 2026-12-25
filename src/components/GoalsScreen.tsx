@@ -2,32 +2,29 @@ import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { Target, Check, Plus, Trash2, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
-import { SaleTransaction } from '../types';
-import { isTransactionInPHTPeriod } from '../utils/philippineDate';
-
-const GOALS_STORAGE_KEY = 'sage_store_goals_v1';
-const CUSTOM_GOALS_STORAGE_KEY = 'sage_custom_goals_v1';
-
-interface StoreGoals {
-  dailyTarget: number;
-  monthlyTarget: number;
-}
-
-interface CustomGoal {
-  id: string;
-  title: string;
-  completed: boolean;
-  createdAt: string;
-}
+import { CustomGoal, SaleTransaction, StoreGoals } from '../types';
+import { isCompletedSale, isTransactionInPHTPeriod } from '../utils/philippineDate';
+import { GOALS_STORAGE_KEY, CUSTOM_GOALS_STORAGE_KEY } from '../utils/storageKeys';
 
 function loadGoals(): StoreGoals {
   try {
     const raw = localStorage.getItem(GOALS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      const parseTarget = (val: unknown, fallback: number): number | null => {
+        if (val === null || val === '') return null;
+        const num = Number(val);
+        return Number.isFinite(num) && num > 0 ? num : fallback;
+      };
       return {
-        dailyTarget: Number(parsed.dailyTarget) > 0 ? Number(parsed.dailyTarget) : 1500,
-        monthlyTarget: Number(parsed.monthlyTarget) > 0 ? Number(parsed.monthlyTarget) : 35000,
+        dailyTarget:
+          parsed && 'dailyTarget' in parsed
+            ? parseTarget(parsed.dailyTarget, 1500)
+            : 1500,
+        monthlyTarget:
+          parsed && 'monthlyTarget' in parsed
+            ? parseTarget(parsed.monthlyTarget, 35000)
+            : 35000,
       };
     }
   } catch {
@@ -59,15 +56,19 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   currencySymbol,
 }) => {
   const [goals, setGoals] = useState<StoreGoals>(loadGoals);
-  const [dailyInput, setDailyInput] = useState<string>(() => String(loadGoals().dailyTarget));
-  const [monthlyInput, setMonthlyInput] = useState<string>(() => String(loadGoals().monthlyTarget));
+  const [dailyInput, setDailyInput] = useState<string>(() =>
+    goals.dailyTarget !== null ? String(goals.dailyTarget) : ''
+  );
+  const [monthlyInput, setMonthlyInput] = useState<string>(() =>
+    goals.monthlyTarget !== null ? String(goals.monthlyTarget) : ''
+  );
   const [customGoals, setCustomGoals] = useState<CustomGoal[]>(loadCustomGoals);
   const [newGoalTitle, setNewGoalTitle] = useState('');
 
   const todayTotal = useMemo(
     () =>
       sales
-        .filter((s) => isTransactionInPHTPeriod(s, 'day'))
+        .filter((s) => isCompletedSale(s) && isTransactionInPHTPeriod(s, 'day'))
         .reduce((sum, s) => sum + (s.total || 0), 0),
     [sales]
   );
@@ -75,20 +76,24 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   const monthTotal = useMemo(
     () =>
       sales
-        .filter((s) => isTransactionInPHTPeriod(s, 'month'))
+        .filter((s) => isCompletedSale(s) && isTransactionInPHTPeriod(s, 'month'))
         .reduce((sum, s) => sum + (s.total || 0), 0),
     [sales]
   );
 
   const dailyPct =
-    goals.dailyTarget > 0 ? Math.min(100, Math.round((todayTotal / goals.dailyTarget) * 100)) : 0;
+    goals.dailyTarget && goals.dailyTarget > 0
+      ? Math.min(100, Math.round((todayTotal / goals.dailyTarget) * 100))
+      : 0;
   const monthlyPct =
-    goals.monthlyTarget > 0
+    goals.monthlyTarget && goals.monthlyTarget > 0
       ? Math.min(100, Math.round((monthTotal / goals.monthlyTarget) * 100))
       : 0;
 
-  const dailyRemaining = Math.max(0, goals.dailyTarget - todayTotal);
-  const monthlyRemaining = Math.max(0, goals.monthlyTarget - monthTotal);
+  const dailyRemaining =
+    goals.dailyTarget !== null ? Math.max(0, goals.dailyTarget - todayTotal) : 0;
+  const monthlyRemaining =
+    goals.monthlyTarget !== null ? Math.max(0, goals.monthlyTarget - monthTotal) : 0;
 
   const formatMoney = (val: number) =>
     `${currencySymbol}${val.toLocaleString('en-PH', {
@@ -96,19 +101,70 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
       maximumFractionDigits: 2,
     })}`;
 
-  const handleSaveTargets = (e: React.FormEvent) => {
-    e.preventDefault();
-    const nextDaily = Math.max(1, Number(dailyInput) || goals.dailyTarget);
-    const nextMonthly = Math.max(1, Number(monthlyInput) || goals.monthlyTarget);
-    const updated = { dailyTarget: nextDaily, monthlyTarget: nextMonthly };
+  const persistGoals = (updated: StoreGoals) => {
     setGoals(updated);
-    setDailyInput(String(nextDaily));
-    setMonthlyInput(String(nextMonthly));
     try {
       localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(updated));
     } catch {
       // ignore storage errors
     }
+  };
+
+  const handleDeleteTarget = (targetType: 'daily' | 'monthly') => {
+    const updated: StoreGoals =
+      targetType === 'daily'
+        ? { ...goals, dailyTarget: null }
+        : { ...goals, monthlyTarget: null };
+    persistGoals(updated);
+    if (targetType === 'daily') {
+      setDailyInput('');
+      toast.success('Daily sales goal deleted');
+    } else {
+      setMonthlyInput('');
+      toast.success('Monthly sales goal deleted');
+    }
+  };
+
+  const handleSaveTargets = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const trimmedDaily = dailyInput.trim();
+    const trimmedMonthly = monthlyInput.trim();
+
+    let nextDaily: number | null = null;
+    if (trimmedDaily !== '') {
+      const parsedDaily = Number(trimmedDaily);
+      if (!Number.isFinite(parsedDaily) || parsedDaily <= 0) {
+        toast.error('Enter a valid daily target');
+        return;
+      }
+      nextDaily = parsedDaily;
+    }
+
+    let nextMonthly: number | null = null;
+    if (trimmedMonthly !== '') {
+      const parsedMonthly = Number(trimmedMonthly);
+      if (!Number.isFinite(parsedMonthly) || parsedMonthly <= 0) {
+        toast.error('Enter a valid monthly target');
+        return;
+      }
+      nextMonthly = parsedMonthly;
+    }
+
+    if (
+      nextDaily === null &&
+      nextMonthly === null &&
+      goals.dailyTarget === null &&
+      goals.monthlyTarget === null
+    ) {
+      toast.error('Enter at least one sales target');
+      return;
+    }
+
+    const updated: StoreGoals = { dailyTarget: nextDaily, monthlyTarget: nextMonthly };
+    persistGoals(updated);
+    setDailyInput(nextDaily !== null ? String(nextDaily) : '');
+    setMonthlyInput(nextMonthly !== null ? String(nextMonthly) : '');
     toast.success('Sales targets updated');
   };
 
@@ -143,6 +199,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
 
   const deleteCustomGoal = (id: string) => {
     persistCustomGoals(customGoals.filter((g) => g.id !== id));
+    toast.success('Goal deleted');
   };
 
   return (
@@ -159,65 +216,114 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     >
       {/* Revenue Progress Cards */}
       <div className="space-y-3">
-        <div className="bg-white rounded-[18px] border border-[#E5E8E5] p-4 shadow-[0_1px_2px_rgba(32,37,34,0.03)]">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center">
-                <Target size={16} strokeWidth={2.2} />
+        {goals.dailyTarget === null && goals.monthlyTarget === null ? (
+          <div className="bg-white rounded-[18px] border border-[#E5E8E5] py-6 px-4 text-center shadow-[0_1px_2px_rgba(32,37,34,0.03)]">
+            <p className="text-[13.5px] font-medium text-[#202522]">No active sales targets</p>
+            <p className="text-[12px] text-[#68716C] mt-0.5">
+              Set a daily or monthly target below to track your progress.
+            </p>
+          </div>
+        ) : (
+          <>
+            {goals.dailyTarget !== null && (
+              <div className="bg-white rounded-[18px] border border-[#E5E8E5] p-4 shadow-[0_1px_2px_rgba(32,37,34,0.03)]">
+                <div className="flex items-center justify-between mb-2 gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                      <Target size={16} strokeWidth={2.2} />
+                    </div>
+                    <span className="text-[14px] font-semibold text-[#202522] truncate">
+                      Daily sales goal
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[14px] font-bold text-[#2F7D32] tabular-nums">
+                      {dailyPct}%
+                    </span>
+                    <button
+                      type="button"
+                      id="btn-delete-daily-goal"
+                      onClick={() => handleDeleteTarget('daily')}
+                      className="w-8 h-8 rounded-lg hover:bg-red-50 text-[#68716C] hover:text-[#D94841] flex items-center justify-center transition-colors cursor-pointer"
+                      aria-label="Delete daily sales goal"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="h-2.5 w-full rounded-full bg-[#ECEEEF] overflow-hidden mb-2.5">
+                  <div
+                    className="h-full rounded-full bg-[#2F7D32] transition-all duration-300"
+                    style={{ width: `${dailyPct}%` }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="text-[#202522] font-semibold tabular-nums">
+                    {formatMoney(todayTotal)}{' '}
+                    <span className="font-normal text-[#68716C]">
+                      / {formatMoney(goals.dailyTarget)}
+                    </span>
+                  </span>
+                  <span className="text-[#68716C] tabular-nums">
+                    {dailyRemaining === 0 ? 'Goal reached' : `${formatMoney(dailyRemaining)} to go`}
+                  </span>
+                </div>
               </div>
-              <span className="text-[14px] font-semibold text-[#202522]">Daily sales goal</span>
-            </div>
-            <span className="text-[14px] font-bold text-[#2F7D32] tabular-nums">{dailyPct}%</span>
-          </div>
+            )}
 
-          <div className="h-2.5 w-full rounded-full bg-[#ECEEEF] overflow-hidden mb-2.5">
-            <div
-              className="h-full rounded-full bg-[#2F7D32] transition-all duration-300"
-              style={{ width: `${dailyPct}%` }}
-            />
-          </div>
+            {goals.monthlyTarget !== null && (
+              <div className="bg-white rounded-[18px] border border-[#E5E8E5] p-4 shadow-[0_1px_2px_rgba(32,37,34,0.03)]">
+                <div className="flex items-center justify-between mb-2 gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                      <Sparkles size={16} strokeWidth={2.2} />
+                    </div>
+                    <span className="text-[14px] font-semibold text-[#202522] truncate">
+                      Monthly sales goal
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[14px] font-bold text-[#2F7D32] tabular-nums">
+                      {monthlyPct}%
+                    </span>
+                    <button
+                      type="button"
+                      id="btn-delete-monthly-goal"
+                      onClick={() => handleDeleteTarget('monthly')}
+                      className="w-8 h-8 rounded-lg hover:bg-red-50 text-[#68716C] hover:text-[#D94841] flex items-center justify-center transition-colors cursor-pointer"
+                      aria-label="Delete monthly sales goal"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
 
-          <div className="flex items-center justify-between text-[12.5px]">
-            <span className="text-[#202522] font-semibold tabular-nums">
-              {formatMoney(todayTotal)}{' '}
-              <span className="font-normal text-[#68716C]">/ {formatMoney(goals.dailyTarget)}</span>
-            </span>
-            <span className="text-[#68716C] tabular-nums">
-              {dailyRemaining === 0 ? 'Goal reached' : `${formatMoney(dailyRemaining)} to go`}
-            </span>
-          </div>
-        </div>
+                <div className="h-2.5 w-full rounded-full bg-[#ECEEEF] overflow-hidden mb-2.5">
+                  <div
+                    className="h-full rounded-full bg-[#2F7D32] transition-all duration-300"
+                    style={{ width: `${monthlyPct}%` }}
+                  />
+                </div>
 
-        <div className="bg-white rounded-[18px] border border-[#E5E8E5] p-4 shadow-[0_1px_2px_rgba(32,37,34,0.03)]">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center">
-                <Sparkles size={16} strokeWidth={2.2} />
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="text-[#202522] font-semibold tabular-nums">
+                    {formatMoney(monthTotal)}{' '}
+                    <span className="font-normal text-[#68716C]">
+                      / {formatMoney(goals.monthlyTarget)}
+                    </span>
+                  </span>
+                  <span className="text-[#68716C] tabular-nums">
+                    {monthlyRemaining === 0
+                      ? 'Goal reached'
+                      : `${formatMoney(monthlyRemaining)} to go`}
+                  </span>
+                </div>
               </div>
-              <span className="text-[14px] font-semibold text-[#202522]">Monthly sales goal</span>
-            </div>
-            <span className="text-[14px] font-bold text-[#2F7D32] tabular-nums">{monthlyPct}%</span>
-          </div>
-
-          <div className="h-2.5 w-full rounded-full bg-[#ECEEEF] overflow-hidden mb-2.5">
-            <div
-              className="h-full rounded-full bg-[#2F7D32] transition-all duration-300"
-              style={{ width: `${monthlyPct}%` }}
-            />
-          </div>
-
-          <div className="flex items-center justify-between text-[12.5px]">
-            <span className="text-[#202522] font-semibold tabular-nums">
-              {formatMoney(monthTotal)}{' '}
-              <span className="font-normal text-[#68716C]">
-                / {formatMoney(goals.monthlyTarget)}
-              </span>
-            </span>
-            <span className="text-[#68716C] tabular-nums">
-              {monthlyRemaining === 0 ? 'Goal reached' : `${formatMoney(monthlyRemaining)} to go`}
-            </span>
-          </div>
-        </div>
+            )}
+          </>
+        )}
       </div>
 
       {/* Edit Targets Form */}
@@ -239,9 +345,11 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
               type="number"
               min="1"
               step="any"
+              placeholder="Not set"
               value={dailyInput}
               onChange={(e) => setDailyInput(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-[#F7F9FB] border border-[#DCE2DE] text-[14px] font-semibold text-[#202522] focus:outline-none focus:border-[#2F7D32]"
+              onWheel={(e) => e.currentTarget.blur()}
+              className="w-full h-11 px-3 rounded-xl bg-[#F7F9FB] border border-[#DCE2DE] text-[14px] font-semibold text-[#202522] placeholder:font-normal placeholder:text-[#929A95] focus:outline-none focus:border-[#2F7D32]"
             />
           </div>
           <div>
@@ -256,9 +364,11 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
               type="number"
               min="1"
               step="any"
+              placeholder="Not set"
               value={monthlyInput}
               onChange={(e) => setMonthlyInput(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-[#F7F9FB] border border-[#DCE2DE] text-[14px] font-semibold text-[#202522] focus:outline-none focus:border-[#2F7D32]"
+              onWheel={(e) => e.currentTarget.blur()}
+              className="w-full h-11 px-3 rounded-xl bg-[#F7F9FB] border border-[#DCE2DE] text-[14px] font-semibold text-[#202522] placeholder:font-normal placeholder:text-[#929A95] focus:outline-none focus:border-[#2F7D32]"
             />
           </div>
         </div>

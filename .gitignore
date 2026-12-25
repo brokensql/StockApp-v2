@@ -18,3 +18,5 @@ android/app/debug/
 .vscode/
 .idea/
 *.iml
+bun.lock
+.aistudio/

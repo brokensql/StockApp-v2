@@ -35,6 +35,7 @@ export function getPHTParts(dateInput: Date | number | string = new Date()): PHT
     hour: 'numeric',
     minute: 'numeric',
     hour12: false,
+    hourCycle: 'h23',
   });
 
   const parts = formatter.formatToParts(validDate);
@@ -46,7 +47,8 @@ export function getPHTParts(dateInput: Date | number | string = new Date()): PHT
   const year = parseInt(map.year || '2026', 10);
   const month = parseInt(map.month || '1', 10);
   const day = parseInt(map.day || '1', 10);
-  const hour = parseInt(map.hour || '0', 10);
+  const rawHour = parseInt(map.hour || '0', 10);
+  const hour = rawHour === 24 ? 0 : rawHour;
   const minute = parseInt(map.minute || '0', 10);
 
   const mm = String(month).padStart(2, '0');
@@ -115,6 +117,14 @@ export function getPHTYesterdayParts(referenceDate: Date | number | string = new
  */
 export function getPHTYesterdayDateKey(referenceDate: Date | number | string = new Date()): string {
   return getPHTYesterdayParts(referenceDate).dateKey;
+}
+
+/**
+ * Returns true if a transaction is completed (i.e., not voided).
+ * Legacy transactions missing a `status` field are treated as completed.
+ */
+export function isCompletedSale(tx?: SaleTransaction | null): boolean {
+  return Boolean(tx && tx.status !== 'voided');
 }
 
 /**
@@ -236,6 +246,27 @@ export function formatPHTTimestamp(dateInput: Date | number | string): string {
   }
 }
 
+/**
+ * Formats a timestamp as a date-only string in Philippine Time (e.g., "Dec 20, 2026" or "Dec 20").
+ */
+export function formatPHTDateOnly(dateInput: Date | number | string): string {
+  const d = typeof dateInput === 'number' || typeof dateInput === 'string'
+    ? new Date(dateInput)
+    : dateInput;
+  const validDate = isNaN(d.getTime()) ? new Date() : d;
+
+  const todayParts = getPHTParts(new Date());
+  const txParts = getPHTParts(validDate);
+
+  const dateFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: PHILIPPINES_TIMEZONE,
+    month: 'short',
+    day: 'numeric',
+    year: txParts.year !== todayParts.year ? 'numeric' : undefined,
+  });
+  return dateFormatter.format(validDate);
+}
+
 export interface SalesGrowthMetrics {
   todayTotal: number;
   yesterdayTotal: number;
@@ -274,8 +305,9 @@ export function calculatePHTSalesGrowth(sales: SaleTransaction[]): SalesGrowthMe
   const prevMonthYear = todayParts.month === 1 ? todayParts.year - 1 : todayParts.year;
   const lastYearMonth = `${prevMonthYear}-${String(prevMonth).padStart(2, '0')}`;
 
-  // 7 days window (today back 6 days)
+  // 7 days window (today back 6 days, capped at end of today in PHT)
   const sevenDaysAgoMidnight = midnightToday - 6 * 24 * 3600 * 1000;
+  const endOfToday = midnightToday + 24 * 3600 * 1000;
   // 14 to 7 days window
   const fourteenDaysAgoMidnight = midnightToday - 13 * 24 * 3600 * 1000;
 
@@ -291,6 +323,7 @@ export function calculatePHTSalesGrowth(sales: SaleTransaction[]): SalesGrowthMe
   let lastMonthCount = 0;
 
   for (const s of sales || []) {
+    if (!isCompletedSale(s)) continue;
     const epoch = getTransactionTimestamp(s);
     const p = getPHTParts(epoch);
     const total = typeof s.total === 'number' && !isNaN(s.total) ? s.total : 0;
@@ -303,7 +336,7 @@ export function calculatePHTSalesGrowth(sales: SaleTransaction[]): SalesGrowthMe
       yesterdayCount += 1;
     }
 
-    if (epoch >= sevenDaysAgoMidnight) {
+    if (epoch >= sevenDaysAgoMidnight && epoch < endOfToday) {
       thisWeekTotal += total;
     } else if (epoch >= fourteenDaysAgoMidnight && epoch < sevenDaysAgoMidnight) {
       lastWeekTotal += total;
@@ -379,9 +412,10 @@ export function generatePHTChartDataset(
   sales: SaleTransaction[],
   timeframe: '7d' | '30d' | '90d'
 ): { points: ChartDataPoint[]; total: number } {
-  // Aggregate sales by Philippine dateKey (YYYY-MM-DD)
+  // Aggregate sales by Philippine dateKey (YYYY-MM-DD), excluding voided sales
   const salesByDate: Record<string, number> = {};
-  for (const s of sales) {
+  for (const s of sales || []) {
+    if (!isCompletedSale(s)) continue;
     const epoch = getTransactionTimestamp(s);
     const dateKey = getPHTParts(epoch).dateKey;
     salesByDate[dateKey] = (salesByDate[dateKey] || 0) + s.total;

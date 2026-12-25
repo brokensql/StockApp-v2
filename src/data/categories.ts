@@ -15,9 +15,20 @@ export const STANDARD_CATEGORIES = [
   'Frozen Goods',
   'Medicine',
   'Condiments',
-  'Cigrattes',
+  'Cigarettes',
   'Ice Cream & Desserts',
   'Biscuits',
+] as const;
+
+export const STARTER_SHELF_SUGGESTIONS = [
+  'Beverages',
+  'Snacks',
+  'Canned Goods',
+  'Instant Food',
+  'Household',
+  'Toiletries',
+  'Dairy',
+  'Frozen Goods',
 ] as const;
 
 export type StandardCategory = (typeof STANDARD_CATEGORIES)[number];

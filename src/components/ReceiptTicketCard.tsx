@@ -4,6 +4,7 @@ import { SaleTransaction } from '../types';
 import { getPHTParts } from '../utils/philippineDate';
 import { ConfettiExplosion } from './ui/ticket-confirmation-card';
 import { getStoredStoreName, getStoredTIN } from '../utils/storeProfile';
+import { parseStrictCashAmount } from '../utils/currency';
 
 interface ReceiptTicketCardProps {
   transaction: SaleTransaction;
@@ -17,6 +18,7 @@ interface ReceiptTicketCardProps {
   storeName?: string;
   tinNumber?: string;
   showAllProducts?: boolean;
+  currencySymbol?: string;
 }
 
 export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
@@ -31,6 +33,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
   storeName,
   tinNumber,
   showAllProducts = false,
+  currencySymbol = '₱',
 }) => {
   const [showConfetti, setShowConfetti] = React.useState(false);
 
@@ -60,10 +63,10 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
     }
   }, [hideThankYou, enableConfetti]);
 
-  // Format currency strictly in Philippine Peso
+  // Format currency using selected store currency symbol
   const formatCurrency = (val?: number | null) => {
     const num = typeof val === 'number' && !isNaN(val) ? val : 0;
-    return `₱${num.toLocaleString('en-PH', {
+    return `${currencySymbol}${num.toLocaleString('en-PH', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
@@ -92,7 +95,12 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
     return `400600${numPart.slice(0, 6)}${epochPart}`;
   }, [transaction]);
 
-  const parsedCash = typeof cashTendered === 'string' ? parseFloat(cashTendered) || 0 : (cashTendered || 0);
+  const parsedCash =
+    typeof cashTendered === 'string'
+      ? (parseStrictCashAmount(cashTendered) ?? 0)
+      : typeof cashTendered === 'number' && Number.isFinite(cashTendered) && cashTendered >= 0
+      ? cashTendered
+      : 0;
   const actualChange = changeAmount !== undefined ? changeAmount : Math.max(0, parsedCash - transaction.total);
 
   return (
@@ -179,8 +187,22 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
                 </p>
               )}
               <p className="text-[13px] text-[#68716C] mt-1 max-w-[260px] mx-auto leading-relaxed">
-                Your payment has been processed successfully.
+                {transaction.status === 'voided'
+                  ? 'This transaction has been voided and excluded from totals.'
+                  : 'Your payment has been processed successfully.'}
               </p>
+              {transaction.status === 'voided' && (
+                <div className="mt-2 inline-flex flex-col items-center">
+                  <span className="px-2.5 py-0.5 rounded-md bg-[#FDF0EF] border border-[#F5C6C3] text-[#D94841] text-[11px] font-bold tracking-wider uppercase">
+                    VOIDED
+                  </span>
+                  {transaction.voidReason && (
+                    <span className="text-[11px] text-[#D94841] mt-1 max-w-[240px] leading-tight">
+                      Reason: {transaction.voidReason}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
           {/* Perforated Divider with TRUE TRANSPARENT HOLES */}
@@ -268,9 +290,22 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
             <span className="block text-[11px] font-medium text-[#68716C]">
               Amount
             </span>
-            <span className="text-[15.5px] font-bold text-[#202522] tabular-nums">
-              {formatCurrency(transaction.total)}
-            </span>
+            <div className="flex items-center justify-end gap-1.5">
+              {transaction.status === 'voided' && (
+                <span className="px-1.5 py-0.5 rounded bg-[#FDF0EF] border border-[#F5C6C3] text-[#D94841] text-[9.5px] font-bold tracking-wide uppercase">
+                  VOIDED
+                </span>
+              )}
+              <span
+                className={`text-[15.5px] font-bold tabular-nums ${
+                  transaction.status === 'voided'
+                    ? 'text-[#929A95] line-through'
+                    : 'text-[#202522]'
+                }`}
+              >
+                {formatCurrency(transaction.total)}
+              </span>
+            </div>
           </div>
         </div>
 

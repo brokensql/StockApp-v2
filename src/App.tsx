@@ -15,27 +15,35 @@ import { ProfileScreen } from './components/ProfileScreen';
 import { ActiveSaleScreen } from './components/ActiveSaleScreen';
 import { GoalsScreen } from './components/GoalsScreen';
 import { LoansScreen } from './components/LoansScreen';
+import { SalesReportModal } from './components/SalesReportModal';
 import { BottomNav } from './components/BottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { User, ArrowLeft, Plus } from 'lucide-react';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Capacitor } from '@capacitor/core';
-import { NavTab, Product, SaleItem, SaleTransaction, UserProfile } from './types';
-import { validateCartStock } from './utils/stockValidation';
+import { NavTab, Product, SaleItem, SaleTransaction, Shelf, UserProfile } from './types';
+import { ReportPeriod } from './utils/generateSalesReportPdf';
+import { createCompleteSaleHandler } from './utils/saleHandler';
 import {
   loadProducts,
-  saveProducts,
   loadSales,
-  saveSales,
+  loadShelves,
   loadProfile,
   saveProfile,
+  putProduct,
+  deleteProduct,
+  putShelf,
+  renameShelfInIDB,
+  deleteShelfInIDB,
+  clearAllBusinessDataInIDB,
   completeSaleTransaction,
-  deleteSaleTransaction,
+  voidSaleTransaction,
   migrateFromLocalStorage,
-  getAllProducts,
-  getAllSales,
   getProfileFromIDB,
 } from './services/storageService';
+import { LOCALSTORAGE_MIGRATED_FLAG } from './db/indexedDbRepository';
+import { clearExpenses } from './utils/expenses';
+import { getCurrencySymbol } from './utils/currency';
 import {
   deleteProductImage,
   clearAllProductImages,
@@ -51,10 +59,11 @@ import {
   HAS_ENTERED_NAME_KEY,
   PRODUCTS_STORAGE_KEY,
   SALES_STORAGE_KEY,
-  SALES_STORAGE_MIRROR_KEY,
   ONBOARDED_STORAGE_KEY,
-  CLEAN_SLATE_KEY,
   SALES_PAGE_CLEARED_IDS_KEY,
+  LOANS_STORAGE_KEY,
+  GOALS_STORAGE_KEY,
+  CUSTOM_GOALS_STORAGE_KEY,
 } from './utils/storageKeys';
 
 function getInitialOnboarded(): boolean {
@@ -92,30 +101,32 @@ function getInitialOnboarded(): boolean {
       }
     }
 
-    // 5. Existing active store with saved products or sales
-    const savedProductsStr = localStorage.getItem(PRODUCTS_STORAGE_KEY);
-    if (savedProductsStr) {
-      try {
-        const prods = JSON.parse(savedProductsStr);
-        if (Array.isArray(prods) && prods.length > 0) {
-          localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
-          return true;
+    // 5. Existing active store with saved products or sales (only before IDB migration)
+    if (localStorage.getItem(LOCALSTORAGE_MIGRATED_FLAG) !== 'true') {
+      const savedProductsStr = localStorage.getItem(PRODUCTS_STORAGE_KEY);
+      if (savedProductsStr) {
+        try {
+          const prods = JSON.parse(savedProductsStr);
+          if (Array.isArray(prods) && prods.length > 0) {
+            localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+            return true;
+          }
+        } catch {
+          // Corrupted storage handled cleanly on boot
         }
-      } catch {
-        // Corrupted storage handled cleanly by safeParseStorage on boot
       }
-    }
 
-    const savedSalesStr = localStorage.getItem(SALES_STORAGE_KEY);
-    if (savedSalesStr) {
-      try {
-        const salesList = JSON.parse(savedSalesStr);
-        if (Array.isArray(salesList) && salesList.length > 0) {
-          localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
-          return true;
+      const savedSalesStr = localStorage.getItem(SALES_STORAGE_KEY);
+      if (savedSalesStr) {
+        try {
+          const salesList = JSON.parse(savedSalesStr);
+          if (Array.isArray(salesList) && salesList.length > 0) {
+            localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+            return true;
+          }
+        } catch {
+          // Corrupted storage handled cleanly on boot
         }
-      } catch {
-        // Corrupted storage handled cleanly by safeParseStorage on boot
       }
     }
   } catch (e) {
@@ -128,94 +139,84 @@ function getInitialProfile(): UserProfile {
   return loadProfile();
 }
 
-function getInitialProducts(): Product[] {
-  return loadProducts();
-}
-
-function getInitialSales(): SaleTransaction[] {
-  return loadSales();
-}
-
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [hasOnboarded, setHasOnboarded] = useState<boolean>(getInitialOnboarded);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [products, setProducts] = useState<Product[]>(getInitialProducts);
-  const [sales, setSales] = useState<SaleTransaction[]>(getInitialSales);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [sales, setSales] = useState<SaleTransaction[]>([]);
+  const [shelves, setShelves] = useState<Shelf[]>([]);
   const [userProfile, setUserProfile] = useState<UserProfile>(getInitialProfile);
   const [homeClickTrigger, setHomeClickTrigger] = useState<number>(0);
+  const [isPdfReportOpen, setIsPdfReportOpen] = useState<boolean>(false);
+  const [pdfReportPeriod, setPdfReportPeriod] = useState<ReportPeriod>('month');
 
   useEffect(() => {
+    let isMounted = true;
+
     // Request persistent storage from browser engine to prevent storage eviction
     if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) {
       navigator.storage.persist().catch(() => {});
     }
-    // Prune any orphan images in IDB that don't match any active products
-    pruneOrphanProductImages(products.map((p) => p.id)).catch(() => {});
 
-    // Migrate existing localStorage data once, safely and idempotently into IndexedDB
+    // Migrate existing localStorage data once (idempotently), then load from IndexedDB first
     migrateFromLocalStorage()
       .then(async ({ migrated, productCount, saleCount }) => {
         if (migrated) {
           console.info(`Migrated ${productCount} products and ${saleCount} sales to IndexedDB repository.`);
         }
-        // Hydrate from IndexedDB repository if populated
-        try {
-          const [dbProducts, dbSales, dbProfile] = await Promise.all([
-            getAllProducts(),
-            getAllSales(),
-            getProfileFromIDB(),
-          ]);
-          if (dbProducts && dbProducts.length > 0) {
-            setProducts(dbProducts);
-          }
-          if (dbSales && dbSales.length > 0) {
-            setSales(dbSales);
-          }
-          if (dbProfile && dbProfile.storeName) {
-            setUserProfile((prev) => ({ ...prev, ...dbProfile }));
-          }
-        } catch (fetchErr) {
-          console.warn('Failed to hydrate from IndexedDB:', fetchErr);
+        const [dbProducts, dbSales, dbShelves, dbProfile] = await Promise.all([
+          loadProducts(),
+          loadSales(),
+          loadShelves(),
+          getProfileFromIDB(),
+        ]);
+
+        if (!isMounted) return;
+
+        setProducts(dbProducts);
+        setSales(dbSales);
+        setShelves(dbShelves);
+        if (dbProfile && dbProfile.storeName) {
+          setUserProfile((prev) => ({ ...prev, ...dbProfile }));
         }
+
+        if (
+          dbProducts.length > 0 ||
+          dbSales.length > 0 ||
+          (dbProfile &&
+            ((dbProfile.ownerName && dbProfile.ownerName.trim() !== '' && dbProfile.ownerName !== 'Store Owner') ||
+              (dbProfile.storeName && dbProfile.storeName.trim() !== '' && dbProfile.storeName !== 'My Store')))
+        ) {
+          setHasOnboarded(true);
+        }
+
+        // Prune orphan images only AFTER hydrated products are loaded from IDB
+        pruneOrphanProductImages(dbProducts.map((p) => p.id)).catch(() => {});
       })
       .catch((err) => {
-        console.warn('IndexedDB migration notice:', err);
+        console.warn('IndexedDB initialization error:', err);
+        toast.error('Failed to load store data from offline database.');
       });
 
     // Load offline profile avatar stored on device/phone
     getProfileImage().then((avatar) => {
+      if (!isMounted) return;
       if (avatar) {
         setUserProfile((prev) => (prev.avatarUrl === avatar ? prev : { ...prev, avatarUrl: avatar }));
       } else {
         setUserProfile((prev) => (prev.avatarUrl ? { ...prev, avatarUrl: undefined } : prev));
       }
     }).catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
     saveProfile(userProfile);
   }, [userProfile]);
-
-  useEffect(() => {
-    const saved = saveProducts(products);
-    if (!saved) {
-      toast.error(
-        'Storage full — your last change was NOT saved. Clear some product images or export a backup now.',
-        { duration: 8000 }
-      );
-    }
-  }, [products]);
-
-  useEffect(() => {
-    const saved = saveSales(sales);
-    if (!saved) {
-      toast.error(
-        'Storage full — your last change was NOT saved. Clear some product images or export a backup now.',
-        { duration: 8000 }
-      );
-    }
-  }, [sales]);
 
   useEffect(() => {
     const handleOffline = () => {
@@ -270,7 +271,13 @@ export default function App() {
     setHasOnboarded(false);
   };
 
-  const handleResetAllData = () => {
+  const handleResetAllData = async () => {
+    const resetResult = await clearAllBusinessDataInIDB();
+    if (!resetResult.success) {
+      toast.error(resetResult.error || 'Failed to reset store data in database.');
+      return;
+    }
+
     clearAllProductImages().catch((err) =>
       console.error('Failed to clear product images from IDB on reset:', err)
     );
@@ -279,6 +286,7 @@ export default function App() {
     );
     setProducts([]);
     setSales([]);
+    setShelves([]);
     const defaultProfile: UserProfile = {
       ownerName: '',
       storeName: '',
@@ -292,18 +300,20 @@ export default function App() {
     setUserProfile(defaultProfile);
     setHasOnboarded(false);
     try {
+      localStorage.setItem(LOCALSTORAGE_MIGRATED_FLAG, 'true');
       localStorage.removeItem(ONBOARDED_STORAGE_KEY);
       localStorage.removeItem(HAS_ENTERED_NAME_KEY);
       localStorage.removeItem(OWNER_NAME_BACKUP_KEY);
       localStorage.removeItem(STORE_NAME_BACKUP_KEY);
       localStorage.removeItem(SALES_PAGE_CLEARED_IDS_KEY);
-      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify([]));
-      localStorage.removeItem(SALES_STORAGE_KEY);
-      localStorage.removeItem(SALES_STORAGE_MIRROR_KEY);
+      localStorage.removeItem(LOANS_STORAGE_KEY);
+      localStorage.removeItem(GOALS_STORAGE_KEY);
+      localStorage.removeItem(CUSTOM_GOALS_STORAGE_KEY);
+      clearExpenses();
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(defaultProfile));
       localStorage.setItem(PROFILE_BACKUP_KEY, JSON.stringify(defaultProfile));
     } catch (e) {
-      console.error('Failed to clear products and sales in localStorage', e);
+      console.error('Failed to reset onboarding flags in localStorage', e);
     }
   };
 
@@ -314,6 +324,11 @@ export default function App() {
   const [activeSaleSession, setActiveSaleSession] = useState<{
     isOpen: boolean;
     initialItems?: SaleItem[];
+    originContext?: {
+      inputMethod: 'barcode' | 'key';
+      productViewMode: 'shelves' | 'all';
+      activeShelfName: string | null;
+    };
   }>({ isOpen: false });
 
   // Cooperative deferral: track active sale state and dispatch pos-sale-closed when sale finishes
@@ -383,7 +398,7 @@ export default function App() {
     setActiveTab('store');
   };
 
-  const handleAddProduct = (newProduct: Product) => {
+  const handleAddProduct = async (newProduct: Product): Promise<boolean> => {
     const cleanSku = newProduct.sku?.trim().toLowerCase();
     const cleanName = newProduct.name.trim().toLowerCase();
 
@@ -394,21 +409,34 @@ export default function App() {
     });
 
     if (existingIndex >= 0) {
+      const existing = products[existingIndex];
+      const mergedProduct: Product = {
+        ...existing,
+        ...newProduct,
+        id: existing.id, // Preserve original id
+      };
+
+      const result = await putProduct(mergedProduct);
+      if (!result.success) {
+        toast.error(
+          result.isQuotaError
+            ? 'Storage full — product changes were NOT saved.'
+            : result.error || 'Failed to save product.',
+          { duration: 8000 }
+        );
+        return false;
+      }
+
       setProducts((prev) => {
-        const targetId = products[existingIndex].id;
-        const idx = prev.findIndex((p) => p.id === targetId);
-        if (idx < 0) return [newProduct, ...prev];
-        const existing = prev[idx];
+        const idx = prev.findIndex((p) => p.id === mergedProduct.id);
+        if (idx < 0) return [mergedProduct, ...prev];
         const updatedList = [...prev];
-        updatedList[idx] = {
-          ...existing,
-          ...newProduct,
-          id: existing.id, // Preserve original id
-        };
+        updatedList[idx] = mergedProduct;
         return updatedList;
       });
+      loadShelves().then(setShelves).catch(() => {});
       toast.success('Completed');
-      return;
+      return true;
     }
 
     // Check if only the name matches an existing product
@@ -416,82 +444,190 @@ export default function App() {
       (p) => Boolean(cleanName && p.name.trim().toLowerCase() === cleanName)
     );
 
+    const result = await putProduct(newProduct);
+    if (!result.success) {
+      toast.error(
+        result.isQuotaError
+          ? 'Storage full — product was NOT saved.'
+          : result.error || 'Failed to save product.',
+        { duration: 8000 }
+      );
+      return false;
+    }
+
     setProducts((prev) => [newProduct, ...prev]);
+    loadShelves().then(setShelves).catch(() => {});
 
     if (isNameOnlyCollision) {
       toast.warning('A different product with this name already exists — added as a new item.');
     } else {
       toast.success('Completed');
     }
+    return true;
   };
 
-  const handleUpdateProduct = (updatedProduct: Product) => {
+  const handleUpdateProduct = async (updatedProduct: Product): Promise<boolean> => {
+    const result = await putProduct(updatedProduct);
+    if (!result.success) {
+      toast.error(
+        result.isQuotaError
+          ? 'Storage full — product changes were NOT saved.'
+          : result.error || 'Failed to update product.',
+        { duration: 8000 }
+      );
+      return false;
+    }
+
     setProducts((prev) =>
       prev.map((p) => (p.id === updatedProduct.id ? updatedProduct : p))
     );
+    loadShelves().then(setShelves).catch(() => {});
     toast.success('Updated');
+    return true;
   };
 
-  const handleDeleteProduct = (productId: string) => {
+  const handleAddShelf = async (name: string): Promise<boolean> => {
+    const result = await putShelf(name);
+    if (!result.success || !result.shelf) {
+      toast.error(result.error || 'Failed to create box.');
+      return false;
+    }
+    setShelves((prev) =>
+      [...prev, result.shelf!].sort((a, b) => a.name.localeCompare(b.name))
+    );
+    toast.success(`Box "${result.shelf.name}" created`);
+    return true;
+  };
+
+  const handleRenameShelf = async (shelfId: string, newName: string): Promise<boolean> => {
+    const result = await renameShelfInIDB(shelfId, newName);
+    if (!result.success || !result.shelf) {
+      toast.error(result.error || 'Failed to rename box.');
+      return false;
+    }
+
+    const renamed = result.shelf;
+    setShelves((prev) =>
+      prev
+        .map((s) => (s.id === renamed.id ? renamed : s))
+        .sort((a, b) => a.name.localeCompare(b.name))
+    );
+
+    if (result.updatedProducts && result.updatedProducts.length > 0) {
+      const updatedMap = new Map(result.updatedProducts.map((p) => [p.id, p]));
+      setProducts((prev) =>
+        prev.map((p) => {
+          const updated = updatedMap.get(p.id);
+          if (!updated) return p;
+          return p.imageUrl ? { ...updated, imageUrl: p.imageUrl } : updated;
+        })
+      );
+    }
+
+    toast.success(`Renamed to "${renamed.name}"`);
+    return true;
+  };
+
+  const handleDeleteShelf = async (
+    shelfId: string,
+    moveProductsTo = 'General'
+  ): Promise<boolean> => {
+    const result = await deleteShelfInIDB(shelfId, moveProductsTo);
+    if (!result.success) {
+      toast.error(result.error || 'Failed to delete box.');
+      return false;
+    }
+
+    if (result.shelves) {
+      setShelves(result.shelves);
+    } else {
+      setShelves((prev) => prev.filter((s) => s.id !== shelfId));
+    }
+
+    if (result.updatedProducts && result.updatedProducts.length > 0) {
+      const updatedMap = new Map(result.updatedProducts.map((p) => [p.id, p]));
+      setProducts((prev) =>
+        prev.map((p) => {
+          const updated = updatedMap.get(p.id);
+          if (!updated) return p;
+          return p.imageUrl ? { ...updated, imageUrl: p.imageUrl } : updated;
+        })
+      );
+      toast.success(
+        `Box deleted · moved ${result.updatedProducts.length} ${
+          result.updatedProducts.length === 1 ? 'product' : 'products'
+        } to ${moveProductsTo}`
+      );
+    } else {
+      toast.success('Box deleted');
+    }
+    return true;
+  };
+
+  const handleDeleteProduct = async (productId: string): Promise<boolean> => {
+    const result = await deleteProduct(productId);
+    if (!result.success) {
+      toast.error(
+        result.error || 'Failed to delete product.',
+        { duration: 8000 }
+      );
+      return false;
+    }
+
     deleteProductImage(productId).catch((err) =>
       console.error('Failed to delete product image from IDB:', err)
     );
     setProducts((prev) => prev.filter((p) => p.id !== productId));
     toast.success('Deleted');
-  };
-
-  const handleCompleteSale = async (
-    newTransaction: SaleTransaction,
-    updatedProducts: Product[]
-  ): Promise<boolean> => {
-    // Atomically validate and persist inventory change and sale record in IndexedDB
-    const result = await completeSaleTransaction(
-      newTransaction,
-      updatedProducts,
-      sales,
-      products
-    );
-
-    if (!result.success) {
-      if (result.isQuotaError) {
-        toast.error(
-          'Storage Quota Exceeded! Neither inventory nor sale was saved. Please export a backup from Settings to protect your records.',
-          { duration: 10000 }
-        );
-      } else {
-        toast.error(result.error || 'Failed to complete sale.');
-      }
-      return false;
-    }
-
-    setSales((prev) => [newTransaction, ...prev]);
-    setProducts(updatedProducts);
-    toast.success('Sale completed');
     return true;
   };
 
-  const handleDeleteSale = async (transactionId: string, restoreStock = false) => {
-    const result = await deleteSaleTransaction(
+  const handleCompleteSale = createCompleteSaleHandler({
+    completeSale: completeSaleTransaction,
+    setSales,
+    setProducts,
+    onSuccess: (message) => toast.success(message),
+    onError: (message, duration) =>
+      toast.error(message, duration ? { duration } : undefined),
+  });
+
+  const handleVoidSale = async (
+    transactionId: string,
+    reason: string,
+    restoreStock = false
+  ): Promise<boolean> => {
+    const result = await voidSaleTransaction(
       transactionId,
+      reason,
       sales,
       products,
       restoreStock
     );
 
     if (!result.success) {
-      toast.error(result.error || 'Failed to delete sale.');
-      return;
+      toast.error(result.error || 'Failed to void sale.');
+      return false;
     }
 
-    setSales(result.updatedSales);
-    setProducts(result.updatedProducts);
+    if (result.updatedSales) {
+      setSales(result.updatedSales);
+    }
+    if (result.updatedProducts) {
+      setProducts((prev) =>
+        result.updatedProducts!.map((prod) => {
+          const existing = prev.find((p) => p.id === prod.id);
+          return existing?.imageUrl ? { ...prod, imageUrl: existing.imageUrl } : prod;
+        })
+      );
+    }
 
-    const txNum = result.deletedSale?.transactionNumber || 'Sale';
+    const txNum = result.voidedSale?.transactionNumber || 'Sale';
     toast.success(
       restoreStock
-        ? `Sale ${txNum} deleted & stock restored`
-        : `Sale ${txNum} deleted from history`
+        ? `Sale ${txNum} voided & stock restored`
+        : `Sale ${txNum} marked as voided`
     );
+    return true;
   };
 
   const getHeaderTitle = (tab: NavTab): string => {
@@ -515,6 +651,8 @@ export default function App() {
         return 'Inventory';
     }
   };
+
+  const currencySymbol = getCurrencySymbol(userProfile.currency);
 
   return (
     <div id="app-root" className="w-full min-h-[100dvh] bg-[#F7F9FB] font-sans antialiased text-[#202522] flex flex-col items-center">
@@ -561,17 +699,20 @@ export default function App() {
         <div className="w-full max-w-[430px] min-h-[100dvh] flex flex-col relative bg-[#F7F9FB]">
           <ActiveSaleScreen
             products={products}
-            existingSales={sales}
+            shelves={shelves}
             storeName={userProfile.storeName}
             tinNumber={userProfile.tinNumber}
+            currencySymbol={currencySymbol}
             onCompleteSale={handleCompleteSale}
             onCancelSale={() =>
               setActiveSaleSession({
                 isOpen: false,
                 initialItems: [],
+                originContext: undefined,
               })
             }
             initialItems={activeSaleSession.initialItems}
+            initialScannerContext={activeSaleSession.originContext}
           />
         </div>
       ) : (
@@ -588,27 +729,29 @@ export default function App() {
               }}
             >
               {activeTab === 'sales' || activeTab === 'goals' || activeTab === 'loans' ? (
-                <div className="h-16 sm:h-[68px] px-5 flex items-center gap-2 relative">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectTab('home')}
-                    className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 transition-all cursor-pointer flex items-center justify-center rounded-full hover:bg-black/5"
-                    aria-label="Back to home"
-                  >
-                    <ArrowLeft size={24} strokeWidth={2.2} />
-                  </button>
-                  <h1
-                    id="page-header-title"
-                    className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] text-left leading-tight"
-                  >
-                    {getHeaderTitle(activeTab)}
-                  </h1>
+                <div className="h-16 sm:h-[68px] px-5 flex items-center justify-between gap-2 relative">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('home')}
+                      className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 transition-all cursor-pointer flex items-center justify-center rounded-full hover:bg-black/5"
+                      aria-label="Back to home"
+                    >
+                      <ArrowLeft size={24} strokeWidth={2.2} />
+                    </button>
+                    <h1
+                      id="page-header-title"
+                      className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] text-left leading-tight truncate"
+                    >
+                      {getHeaderTitle(activeTab)}
+                    </h1>
+                  </div>
                 </div>
               ) : (
-                <div className="h-16 sm:h-[68px] px-5 flex items-center justify-start relative">
+                <div className="h-16 sm:h-[68px] px-5 flex items-center justify-between gap-2 relative">
                   <h1
                     id="page-header-title"
-                    className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] text-left"
+                    className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] text-left truncate"
                   >
                     {getHeaderTitle(activeTab)}
                   </h1>
@@ -644,26 +787,33 @@ export default function App() {
             {(activeTab === 'store' || activeTab === 'inventory') && (
               <StoreScreen
                 products={products}
+                shelves={shelves}
                 sales={sales}
                 onAddProduct={handleAddProduct}
                 onUpdateProduct={handleUpdateProduct}
                 onDeleteProduct={handleDeleteProduct}
+                onAddShelf={handleAddShelf}
+                onRenameShelf={handleRenameShelf}
+                onDeleteShelf={handleDeleteShelf}
                 onCompleteSale={handleCompleteSale}
                 initialSubTab={storeSubTab}
                 initialAddModalOpen={isAddProductImmediately}
                 initialSku={newProductInitialSku || undefined}
                 isStartingSaleImmediately={isStartingSaleImmediately}
+                currencySymbol={currencySymbol}
               />
             )}
 
             {activeTab === 'sales' && (
               <SalesScreen
                 products={products}
+                shelves={shelves}
                 sales={sales}
                 storeName={userProfile.storeName}
                 tinNumber={userProfile.tinNumber}
+                currencySymbol={currencySymbol}
                 onCompleteSale={handleCompleteSale}
-                onDeleteSale={handleDeleteSale}
+                onVoidSale={handleVoidSale}
                 onBack={() => setActiveTab('home')}
                 onStartNewSale={handleQuickNewSale}
               />
@@ -672,13 +822,13 @@ export default function App() {
             {activeTab === 'goals' && (
               <GoalsScreen
                 sales={sales}
-                currencySymbol={userProfile.currency?.includes('$') ? '$' : '₱'}
+                currencySymbol={currencySymbol}
               />
             )}
 
             {activeTab === 'loans' && (
               <LoansScreen
-                currencySymbol={userProfile.currency?.includes('$') ? '$' : '₱'}
+                currencySymbol={currencySymbol}
               />
             )}
 
@@ -686,9 +836,14 @@ export default function App() {
               <StatisticsScreen
                 products={products}
                 sales={sales}
+                currencySymbol={currencySymbol}
                 onNavigateToStore={(subTab) => {
                   if (subTab) setStoreSubTab(subTab);
                   setActiveTab('store');
+                }}
+                onOpenPdfReport={(period) => {
+                  setPdfReportPeriod(period);
+                  setIsPdfReportOpen(true);
                 }}
               />
             )}
@@ -712,17 +867,29 @@ export default function App() {
             activeTab={activeTab}
             onSelectTab={handleSelectTab}
             products={products}
+            shelves={shelves}
             sales={sales}
+            currencySymbol={currencySymbol}
             onAddProduct={handleAddProduct}
             onCompleteSale={handleCompleteSale}
             onQuickNewSale={handleQuickNewSale}
             onQuickAddProduct={handleQuickAddProduct}
-            onOpenActiveSale={({ items }) => {
+            onOpenActiveSale={({ items, originContext }) => {
               setActiveSaleSession({
                 isOpen: true,
                 initialItems: items || [],
+                originContext,
               });
             }}
+          />
+
+          <SalesReportModal
+            isOpen={isPdfReportOpen}
+            onClose={() => setIsPdfReportOpen(false)}
+            products={products}
+            sales={sales}
+            userProfile={userProfile}
+            initialPeriod={pdfReportPeriod}
           />
         </div>
       )}

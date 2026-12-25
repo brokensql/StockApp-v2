@@ -18,10 +18,10 @@ import {
   ShoppingCart,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Product, SaleItem, SaleTransaction, PaymentMethod } from '../types';
+import { DraftSaleTransaction, Product, SaleItem, SaleTransaction, PaymentMethod, Shelf } from '../types';
+import type { SaleExecutionResult } from '../services/storageService';
 import { formatPHTTimestamp } from '../utils/philippineDate';
-import { getNextReceiptId } from '../utils/receiptNumber';
-import { roundMoney } from '../utils/currency';
+import { roundMoney, parseStrictCashAmount } from '../utils/currency';
 import {
   validateCartStock,
   sanitizeCartStock,
@@ -30,7 +30,7 @@ import {
 import { downloadReceiptTicket } from '../utils/downloadReceipt';
 import { generateEntityId } from '../utils/idGenerator';
 import { getStoredTIN } from '../utils/storeProfile';
-import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { BarcodeScannerModal, ScannerOriginContext } from './BarcodeScannerModal';
 import { ReceiptTicketCard } from './ReceiptTicketCard';
 import { useProductImages } from '../hooks/useProductImages';
 
@@ -60,22 +60,32 @@ const CheckoutCardImage: React.FC<{ src?: string | null; alt: string }> = ({ src
 
 interface ActiveSaleScreenProps {
   products: Product[];
-  onCompleteSale: (transaction: SaleTransaction, updatedProducts: Product[]) => boolean | Promise<boolean> | void;
+  shelves?: Shelf[];
+  onCompleteSale: (transaction: DraftSaleTransaction) => Promise<SaleExecutionResult>;
   onCancelSale: () => void;
   initialItems?: SaleItem[];
-  existingSales?: SaleTransaction[];
+  initialScannerContext?: ScannerOriginContext;
   storeName?: string;
   tinNumber?: string;
+  currencySymbol?: string;
 }
+
+const DEFAULT_SCANNER_CONTEXT: ScannerOriginContext = {
+  inputMethod: 'key',
+  productViewMode: 'shelves',
+  activeShelfName: null,
+};
 
 export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   products,
+  shelves = [],
   onCompleteSale,
   onCancelSale,
   initialItems = [],
-  existingSales = [],
+  initialScannerContext,
   storeName,
   tinNumber,
+  currencySymbol = '₱',
 }) => {
   const [cart, setCart] = useState<SaleItem[]>(() =>
     sanitizeCartStock(initialItems || [], products)
@@ -85,6 +95,15 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   const [completedTx, setCompletedTx] = useState<SaleTransaction | null>(null);
   const [stockWarning, setStockWarning] = useState<string | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [scannerReturnContext, setScannerReturnContext] = useState<ScannerOriginContext>(
+    () => initialScannerContext || DEFAULT_SCANNER_CONTEXT
+  );
+  const [scannerSeedCart, setScannerSeedCart] = useState<SaleItem[]>([]);
+  const [scannerSeedContext, setScannerSeedContext] = useState<ScannerOriginContext>(
+    () => initialScannerContext || DEFAULT_SCANNER_CONTEXT
+  );
+  const [scannerOpenedFromBack, setScannerOpenedFromBack] = useState(false);
+  const proceededFromScannerRef = useRef(false);
   const [itemToDelete, setItemToDelete] = useState<{ id: string; name: string } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const receiptContainerRef = useRef<HTMLDivElement>(null);
@@ -101,10 +120,11 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
       const result = await downloadReceiptTicket(
         cardEl,
         completedTx,
-        cashTendered,
+        parsedTendered !== null ? String(parsedTendered) : '',
         changeAmount,
         storeName || completedTx.storeName,
-        effectiveTin
+        effectiveTin,
+        currencySymbol
       );
       if (result.success) {
         toast.success(result.message || 'Receipt saved to StockApp album in gallery!');
@@ -130,6 +150,33 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
       }
     }
   }, [initialItems, products]);
+
+  // Keep return context synced if parent supplies a new origin context
+  useEffect(() => {
+    if (initialScannerContext) {
+      setScannerReturnContext(initialScannerContext);
+    }
+  }, [initialScannerContext]);
+
+  const handleBackToProducts = () => {
+    proceededFromScannerRef.current = false;
+    setScannerOpenedFromBack(true);
+    setScannerSeedCart(cart);
+    setScannerSeedContext(scannerReturnContext);
+    setIsScannerOpen(true);
+  };
+
+  const handleOpenScannerToAdd = () => {
+    proceededFromScannerRef.current = false;
+    setScannerOpenedFromBack(false);
+    setScannerSeedCart(cart);
+    setScannerSeedContext({
+      inputMethod: 'barcode',
+      productViewMode: scannerReturnContext.productViewMode,
+      activeShelfName: scannerReturnContext.activeShelfName,
+    });
+    setIsScannerOpen(true);
+  };
 
   // Quick lookup of available stock considering items currently in cart
   const getProductRemainingStock = (productId: string) => {
@@ -174,6 +221,10 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
           productId: prod.id,
           name: prod.name,
           unitPrice: prod.price,
+          originalPrice:
+            typeof prod.originalPrice === 'number' && !isNaN(prod.originalPrice) && prod.originalPrice >= 0
+              ? prod.originalPrice
+              : undefined,
           quantity: 1,
           category: prod.category,
         },
@@ -246,15 +297,19 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
     return cart.reduce((sum, item) => sum + item.quantity, 0);
   }, [cart]);
 
-  // Cash calculation
-  const parsedTendered = parseFloat(cashTendered) || 0;
-  const changeAmount = roundMoney(Math.max(0, parsedTendered - total));
-  const isShortCash = paymentMethod === 'cash' && cashTendered !== '' && parsedTendered < total;
+  // Cash calculation & strict validation
+  const isCashEmpty = cashTendered.trim() === '';
+  const parsedTendered = isCashEmpty ? null : parseStrictCashAmount(cashTendered);
+  const isInvalidCash = paymentMethod === 'cash' && !isCashEmpty && parsedTendered === null;
+  const changeAmount =
+    parsedTendered !== null ? roundMoney(Math.max(0, parsedTendered - total)) : 0;
+  const isShortCash =
+    paymentMethod === 'cash' && parsedTendered !== null && parsedTendered < total;
 
-  // Format currency in Philippine Peso
+  // Format currency using selected store currency symbol
   const formatCurrency = (val?: number | null) => {
     const num = typeof val === 'number' && !isNaN(val) ? val : 0;
-    return `₱${num.toLocaleString('en-PH', {
+    return `${currencySymbol}${num.toLocaleString('en-PH', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
@@ -276,23 +331,27 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
       return;
     }
 
-    if (paymentMethod === 'cash' && cashTendered !== '' && parsedTendered < total) {
+    if (isInvalidCash) {
+      setStockWarning('Please enter a valid cash amount (non-negative, up to 2 decimal places).');
+      setTimeout(() => setStockWarning(null), 3000);
+      return;
+    }
+
+    if (isShortCash) {
       setStockWarning('Cash received is less than total amount due.');
       setTimeout(() => setStockWarning(null), 3000);
       return;
     }
 
-    // Generate transaction in Philippine Time (Asia/Manila, UTC+8)
+    // Generate draft transaction in Philippine Time (Asia/Manila, UTC+8);
+    // receipt number & live stock deduction happen atomically inside the IndexedDB transaction
     const now = new Date();
     const nowEpoch = now.getTime();
     const timeStr = formatPHTTimestamp(now);
-
-    const txNumber = getNextReceiptId(existingSales);
     const effectiveTin = (tinNumber?.trim() || getStoredTIN())?.trim();
 
-    const newTransaction: SaleTransaction = {
+    const draftTransaction: DraftSaleTransaction = {
       id: generateEntityId('tx'),
-      transactionNumber: txNumber,
       timestamp: timeStr,
       createdAt: nowEpoch,
       items: cart,
@@ -303,29 +362,22 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
       primaryItemName: cart[0].name,
       storeName: storeName || 'My Store',
       tinNumber: effectiveTin || undefined,
-      cashTendered: paymentMethod === 'cash' && cashTendered !== '' ? roundMoney(parsedTendered) : undefined,
-      changeAmount: paymentMethod === 'cash' && changeAmount > 0 ? roundMoney(changeAmount) : undefined,
+      cashTendered:
+        paymentMethod === 'cash' && parsedTendered !== null ? roundMoney(parsedTendered) : undefined,
+      changeAmount:
+        paymentMethod === 'cash' && parsedTendered !== null && changeAmount > 0
+          ? roundMoney(changeAmount)
+          : undefined,
     };
 
-    // Calculate updated products stock
-    const updatedProducts = products.map((prod) => {
-      const cartItem = cart.find((item) => item.productId === prod.id);
-      if (cartItem) {
-        return {
-          ...prod,
-          stock: Math.max(0, prod.stock - cartItem.quantity),
-        };
-      }
-      return prod;
-    });
-
-    const success = await onCompleteSale(newTransaction, updatedProducts);
-    if (success !== false) {
-      setCompletedTx(newTransaction);
+    const result = await onCompleteSale(draftTransaction);
+    if (result.success && result.transaction) {
+      setCompletedTx(result.transaction);
     }
   };
 
   const handleScanSuccess = (barcode: string) => {
+    proceededFromScannerRef.current = true;
     setIsScannerOpen(false);
     const cleanCode = barcode.trim();
     const matched = products.find(
@@ -396,10 +448,11 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
           <div ref={receiptContainerRef} className="w-full flex-1 flex flex-col justify-start pb-2">
             <ReceiptTicketCard
               transaction={completedTx}
-              cashTendered={cashTendered}
+              cashTendered={parsedTendered !== null ? parsedTendered : undefined}
               changeAmount={changeAmount}
               storeName={storeName || completedTx.storeName}
               tinNumber={tinNumber || completedTx.tinNumber}
+              currencySymbol={currencySymbol}
               showAllProducts={true}
             />
           </div>
@@ -459,9 +512,9 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
             <button
               id="btn-back-to-home"
               type="button"
-              onClick={onCancelSale}
+              onClick={handleBackToProducts}
               className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] flex items-center justify-center transition-colors cursor-pointer"
-              aria-label="Back"
+              aria-label="Back to products"
             >
               <ArrowLeft size={22} />
             </button>
@@ -480,7 +533,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
             <button
               id="btn-scan-more-header"
               type="button"
-              onClick={() => setIsScannerOpen(true)}
+              onClick={handleOpenScannerToAdd}
               className="h-9 px-3 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
               title="Add products"
             >
@@ -782,29 +835,45 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                                 onClick={() => setCashTendered(preset.toString())}
                                 className="px-2 py-0.5 rounded-md bg-[#F4F6F4] hover:bg-[#EAEAEA] active:scale-95 text-[11px] font-bold text-[#202522] transition-all cursor-pointer border border-[#E1E6E2]"
                               >
-                                ₱{preset}
+                                {currencySymbol}{preset}
                               </button>
                             ))}
                           </div>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 pb-2 border-b border-[#E1E6E2] focus-within:border-[#202522] transition-colors">
-                        <span className="text-[15px] font-bold text-[#202522]">₱</span>
+                      <div
+                        className={`flex items-center gap-1.5 pb-2 border-b transition-colors ${
+                          isInvalidCash
+                            ? 'border-[#D94841] focus-within:border-[#D94841]'
+                            : 'border-[#E1E6E2] focus-within:border-[#202522]'
+                        }`}
+                      >
+                        <span className="text-[15px] font-bold text-[#202522]">{currencySymbol}</span>
                         <input
                           id="cash-tendered-input"
-                          type="number"
-                          min="0"
-                          step="any"
+                          type="text"
+                          inputMode="decimal"
+                          autoComplete="off"
+                          aria-invalid={isInvalidCash}
+                          aria-describedby={isInvalidCash ? 'cash-tendered-error' : undefined}
                           placeholder={total.toFixed(2)}
                           value={cashTendered}
                           onChange={(e) => setCashTendered(e.target.value)}
-                          className="w-full text-[15px] font-bold bg-transparent focus:outline-none text-[#202522] placeholder:text-[#68716C]/40"
+                          className={`w-full text-[15px] font-bold bg-transparent focus:outline-none placeholder:text-[#68716C]/40 ${
+                            isInvalidCash ? 'text-[#D94841]' : 'text-[#202522]'
+                          }`}
                         />
                       </div>
 
+                      {isInvalidCash && (
+                        <p id="cash-tendered-error" className="text-[12px] font-medium text-[#D94841]">
+                          Enter a valid amount (non-negative, up to 2 decimal places).
+                        </p>
+                      )}
+
                       {/* Real-time Change Due / Short Info */}
-                      {parsedTendered > 0 && (
+                      {parsedTendered !== null && (parsedTendered > 0 || isShortCash) && (
                         <div className="pt-1 flex items-center justify-between text-[13.5px]">
                           <span
                             className={
@@ -838,7 +907,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                 id="btn-complete-sale"
                 type="button"
                 onClick={handleFinalizeSale}
-                disabled={isShortCash || hasInvalidStock || cart.length === 0}
+                disabled={isInvalidCash || isShortCash || hasInvalidStock || cart.length === 0}
                 className="w-full h-12 bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-bold rounded-full flex items-center justify-center cursor-pointer shadow-sm transition-all"
               >
                 <span>Complete Sale</span>
@@ -848,39 +917,39 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
         )}
       </div>
 
-      {/* Barcode Scanner Modal for Adding More Items */}
+      {/* Barcode Scanner / Product Selection Modal */}
       <BarcodeScannerModal
         isOpen={isScannerOpen}
-        onClose={() => setIsScannerOpen(false)}
-        onScanSuccess={handleScanSuccess}
-        onProceedToActiveSale={(items) => {
+        onClose={() => {
           setIsScannerOpen(false);
-          if (items && items.length > 0) {
-            setCart((prev) => {
-              const map = new Map<string, SaleItem>();
-              prev.forEach((item) => map.set(item.productId, { ...item }));
-              items.forEach((item) => {
-                const prod = products.find((p) => p.id === item.productId);
-                const maxStock = prod ? prod.stock : 0;
-                if (maxStock <= 0) return;
-                if (map.has(item.productId)) {
-                  const existing = map.get(item.productId)!;
-                  map.set(item.productId, {
-                    ...existing,
-                    quantity: Math.min(existing.quantity + item.quantity, maxStock),
-                  });
-                } else {
-                  map.set(item.productId, {
-                    ...item,
-                    quantity: Math.min(item.quantity, maxStock),
-                  });
-                }
-              });
-              return Array.from(map.values());
-            });
+          const didProceed = proceededFromScannerRef.current;
+          proceededFromScannerRef.current = false;
+          const wasFromBack = scannerOpenedFromBack;
+          setScannerOpenedFromBack(false);
+          if (!didProceed && wasFromBack) {
+            onCancelSale();
           }
         }}
+        onScanSuccess={handleScanSuccess}
         products={products}
+        shelves={shelves}
+        currencySymbol={currencySymbol}
+        initialCart={scannerSeedCart}
+        initialInputMethod={scannerSeedContext.inputMethod}
+        initialProductViewMode={scannerSeedContext.productViewMode}
+        initialActiveShelfName={scannerSeedContext.activeShelfName}
+        onProceedToActiveSale={(items, _unrecognizedBarcode, context) => {
+          proceededFromScannerRef.current = true;
+          if (context) {
+            setScannerReturnContext(context);
+          }
+          const sanitized = sanitizeCartStock(items || [], products);
+          setCart(sanitized);
+          if (items && items.length > 0 && sanitized.length < items.length) {
+            setStockWarning('Some items were excluded because they are out of stock.');
+            setTimeout(() => setStockWarning(null), 3500);
+          }
+        }}
         title="Scan Barcode"
       />
 

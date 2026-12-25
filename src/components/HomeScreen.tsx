@@ -22,6 +22,7 @@ import {
   getPHTParts,
   getPHTTodayMidnightEpoch,
   getTransactionTimestamp,
+  isCompletedSale,
   isTransactionInPHTPeriod,
   PHILIPPINES_TIMEZONE,
 } from '../utils/philippineDate';
@@ -116,12 +117,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState<boolean>(false);
   const [isLowStockModalOpen, setIsLowStockModalOpen] = useState<boolean>(false);
 
-  // Sales metrics
-  const totalSalesRevenue = useMemo(() => {
-    return sales.reduce((acc, s) => acc + (s.total || 0), 0);
-  }, [sales]);
+  const completedSales = useMemo(() => sales.filter((s) => isCompletedSale(s)), [sales]);
 
-  // All-time most sold products
+  // Sales metrics (strictly exclude voided transactions)
+  const totalSalesRevenue = useMemo(() => {
+    return completedSales.reduce((acc, s) => acc + (s.total || 0), 0);
+  }, [completedSales]);
+
+  // All-time most sold products (strictly exclude voided transactions)
   const topSoldProducts = useMemo(() => {
     const soldMap = new Map<
       string,
@@ -138,7 +141,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
     let totalAllUnitsSold = 0;
 
-    for (const sale of sales) {
+    for (const sale of completedSales) {
       if (!sale.items || !Array.isArray(sale.items)) continue;
       const txTime = getTransactionTimestamp(sale);
       const dateKey = getPHTParts(txTime).dateKey;
@@ -216,20 +219,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         const yesterdayUnits = item.dateSales.get(yesterdayKey) || 0;
 
         let trendLabel = `${calculatedPercent}% store share`;
-        const trendDirection: 'up' | 'down' | 'neutral' = 'up';
+        let trendDirection: 'up' | 'down' | 'neutral' = 'neutral';
 
         if (yesterdayUnits > 0) {
           const diff = todayUnits - yesterdayUnits;
           const trendPct = Math.round((diff / yesterdayUnits) * 100);
           if (trendPct > 0) {
             trendLabel = `+${trendPct}% vs yesterday`;
+            trendDirection = 'up';
           } else if (trendPct < 0) {
             trendLabel = `${trendPct}% vs yesterday`;
+            trendDirection = 'down';
           } else {
             trendLabel = 'Same as yesterday';
+            trendDirection = 'neutral';
           }
         } else if (todayUnits > 0) {
           trendLabel = `+${todayUnits} sold today`;
+          trendDirection = 'up';
         }
 
         return {
@@ -245,17 +252,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           historyLabels,
         };
       });
-  }, [sales, products]);
+  }, [completedSales, products]);
 
   // Sales in current month (PHT)
   const currentMonthSales = useMemo(() => {
-    return sales
+    return completedSales
       .filter((s) => isTransactionInPHTPeriod(s, 'month'))
       .reduce((acc, s) => acc + (s.total || 0), 0);
-  }, [sales]);
+  }, [completedSales]);
 
   // Growth calculation in PHT
-  const growthMetrics = useMemo(() => calculatePHTSalesGrowth(sales), [sales]);
+  const growthMetrics = useMemo(() => calculatePHTSalesGrowth(completedSales), [completedSales]);
   const todaySalesTotal = growthMetrics?.todayTotal ?? 0;
 
   // Selected period displayed values
@@ -269,17 +276,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         return totalSalesRevenue;
       case 'month':
       default:
-        return currentMonthSales > 0 ? currentMonthSales : totalSalesRevenue;
+        return currentMonthSales;
     }
   }, [activeTimeframe, todaySalesTotal, growthMetrics, totalSalesRevenue, currentMonthSales]);
 
   // Current Balance reflects sales revenue generated within the app
   const currentBalance = displayedSalesTotal;
 
+  const currencySymbol = userProfile?.currency?.includes('$') ? '$' : '₱';
   const formatCurrency = (val?: number | null) => {
     const num = typeof val === 'number' && !isNaN(val) ? val : 0;
-    const symbol = userProfile?.currency?.includes('$') ? '$' : '₱';
-    return `${symbol}${num.toLocaleString('en-PH', {
+    return `${currencySymbol}${num.toLocaleString('en-PH', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
@@ -336,6 +343,59 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [activeTimeframe, growthMetrics]);
 
+  // Real 7-day sales revenue totals (PHT) mapped to a smooth non-overshooting SVG sparkline
+  const last7DaysSparkline = useMemo(() => {
+    const phtTodayMidnight = getPHTTodayMidnightEpoch();
+    const dailyTotals = new Map<string, number>();
+
+    for (const sale of completedSales) {
+      const key = getPHTParts(getTransactionTimestamp(sale)).dateKey;
+      dailyTotals.set(key, (dailyTotals.get(key) || 0) + (sale.total || 0));
+    }
+
+    const days: { dateKey: string; total: number; isToday: boolean }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const noonEpoch = phtTodayMidnight - (i * 24 - 12) * 60 * 60 * 1000;
+      const dateKey = getPHTParts(noonEpoch).dateKey;
+      days.push({
+        dateKey,
+        total: dailyTotals.get(dateKey) || 0,
+        isToday: i === 0,
+      });
+    }
+
+    const width = 108;
+    const height = 44;
+    const padX = 5;
+    const padTop = 7;
+    const padBottom = 6;
+    const innerW = width - padX * 2;
+    const innerH = height - padTop - padBottom;
+    const baseY = height - padBottom;
+    const max = Math.max(...days.map((d) => d.total), 0);
+
+    const points = days.map((d, idx) => {
+      const x = padX + (days.length > 1 ? (idx / (days.length - 1)) * innerW : innerW / 2);
+      const y = max > 0 ? padTop + (1 - d.total / max) * innerH : baseY;
+      return { x, y, total: d.total, isToday: d.isToday };
+    });
+
+    // Horizontal-tangent cubic Bezier stays strictly within adjacent y bounds (no overshoot)
+    let linePath = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+    for (let i = 1; i < points.length; i++) {
+      const prev = points[i - 1];
+      const curr = points[i];
+      const midX = ((prev.x + curr.x) / 2).toFixed(1);
+      linePath += ` C ${midX} ${prev.y.toFixed(1)}, ${midX} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+    }
+
+    const first = points[0];
+    const last = points[points.length - 1];
+    const areaPath = `${linePath} L ${last.x.toFixed(1)} ${baseY.toFixed(1)} L ${first.x.toFixed(1)} ${baseY.toFixed(1)} Z`;
+
+    return { width, height, linePath, areaPath, lastPoint: last, hasSales: max > 0 };
+  }, [completedSales]);
+
   return (
     <motion.div
       id="home-screen-view"
@@ -349,176 +409,226 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       }}
     >
       {/* ============================================================ */}
-      {/* TOP HERO CONTAINER (PRIMARY GREEN THEME GRADIENT)             */}
+      {/* TOP HERO HEADER (LEFT-ALIGNED EDITORIAL, NO GRADIENT/CARD)    */}
       {/* ============================================================ */}
       <div
         id="home-hero-header"
-        className="w-full relative text-white select-none overflow-hidden pb-10 sm:pb-12"
+        className="w-full relative z-30 select-none bg-[#F7F9FB] px-5"
         style={{
-          background:
-            'radial-gradient(circle at 50% -10%, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 70%), linear-gradient(180deg, #2F7D32 0%, #256B29 52%, #1E5A22 100%)',
           paddingTop: 'calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 14px)',
         }}
       >
-        {/* Soft atmospheric background glow discs */}
-        <div className="absolute -top-16 -left-16 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" />
-        <div className="absolute top-1/3 -right-20 w-64 h-64 rounded-full bg-[#81B783]/10 blur-3xl pointer-events-none" />
-
-        {/* Top App Bar: Profile Avatar (Left), Period Pill (Center), Privacy Toggle (Right) */}
-        <div className="px-5 pt-3 pb-2 flex items-center justify-between relative z-20">
-          {/* Profile Avatar with Mini Shop Badge */}
+        {/* Row 1: Store Identity (Left) + Privacy Toggle (Right) */}
+        <div className="pt-2 pb-5 flex items-center justify-between gap-3 relative z-20">
           <button
             type="button"
             id="home-avatar-profile-button"
             onClick={() => onNavigate && onNavigate('profile')}
-            className="relative flex items-center justify-center cursor-pointer group focus:outline-none"
+            className="flex items-center gap-3 cursor-pointer group focus-visible:outline-none min-w-0 min-h-[44px] text-left"
             aria-label="View Profile"
           >
-            <div className="w-11 h-11 rounded-full bg-white/20 border-2 border-white/50 backdrop-blur-md flex items-center justify-center text-white shadow-sm overflow-hidden group-hover:scale-105 transition-transform">
-              {userProfile?.avatarUrl ? (
-                <img
-                  src={userProfile.avatarUrl}
-                  alt={userProfile.ownerName || 'Profile'}
-                  className="w-full h-full object-cover select-none"
-                />
-              ) : (
-                <div className="w-full h-full bg-[#E8F3E8] flex items-center justify-center text-[#1E5A22] font-bold text-[15px]">
-                  {userProfile?.ownerName ? userProfile.ownerName.charAt(0).toUpperCase() : 'S'}
-                </div>
-              )}
+            <div className="relative shrink-0">
+              <div className="w-10 h-10 rounded-full bg-[#E8F3E8] ring-2 ring-white shadow-[0_2px_8px_rgba(32,37,34,0.06)] flex items-center justify-center overflow-hidden group-hover:scale-105 transition-transform">
+                {userProfile?.avatarUrl ? (
+                  <img
+                    src={userProfile.avatarUrl}
+                    alt={userProfile.ownerName || 'Profile'}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover select-none"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-[#E8F3E8] flex items-center justify-center text-[#2F7D32] font-bold text-[14px]">
+                    {userProfile?.ownerName ? userProfile.ownerName.charAt(0).toUpperCase() : 'S'}
+                  </div>
+                )}
+              </div>
+              <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#2F7D32] ring-2 ring-[#F7F9FB] flex items-center justify-center text-white">
+                <Store size={8.5} strokeWidth={2.5} />
+              </div>
             </div>
-            {/* Small corner badge icon */}
-            <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#2F7D32] border-2 border-white flex items-center justify-center text-white shadow-xs">
-              <Store size={10} strokeWidth={2.4} />
+            <div className="min-w-0">
+              <p className="text-[14.5px] font-bold text-[#202522] truncate leading-tight">
+                {userProfile?.storeName || 'My Store'}
+              </p>
+              <p className="text-[12px] text-[#68716C] truncate mt-0.5 leading-tight">
+                {userProfile?.ownerName || 'Store Owner'}
+              </p>
             </div>
           </button>
 
-          {/* Timeframe / Period Pill Selector */}
-          <div className="relative">
-            <button
-              type="button"
-              id="home-period-dropdown-button"
-              onClick={() => setIsPeriodDropdownOpen((prev) => !prev)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/20 hover:bg-white/25 active:bg-white/30 text-white text-[13px] font-medium backdrop-blur-md transition-all cursor-pointer shadow-xs border border-white/15"
-            >
-              <span>{getPeriodLabel()}</span>
-              <ChevronDown
-                size={14}
-                strokeWidth={2.2}
-                className={`transition-transform duration-200 ${
-                  isPeriodDropdownOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {/* Dropdown Menu */}
-            <AnimatePresence>
-              {isPeriodDropdownOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-30"
-                    onClick={() => setIsPeriodDropdownOpen(false)}
-                  />
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.95, y: -4 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                    transition={{ duration: 0.15 }}
-                    className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 z-40 w-36 bg-white rounded-2xl p-1.5 shadow-xl border border-[#E1E6E2] text-[#202522]"
-                  >
-                    {(
-                      [
-                        { id: 'month', label: 'This month' },
-                        { id: 'today', label: 'Today' },
-                        { id: 'week', label: 'This Week' },
-                        { id: 'all', label: 'All Time' },
-                      ] as const
-                    ).map((option) => (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveTimeframe(option.id);
-                          setIsPeriodDropdownOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2 text-[12.5px] rounded-xl font-medium transition-colors ${
-                          activeTimeframe === option.id
-                            ? 'bg-[#E8F3E8] text-[#1E5A22] font-semibold'
-                            : 'text-[#202522] hover:bg-gray-100'
-                        }`}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </motion.div>
-                </>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Privacy Visibility Toggle (Balanced right side without notification icon) */}
+          {/* Privacy Visibility Toggle */}
           <button
             type="button"
             id="home-balance-visibility-toggle"
             onClick={() => setIsPriceHidden((prev) => !prev)}
-            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/20 active:bg-white/25 backdrop-blur-md flex items-center justify-center text-white transition-all cursor-pointer border border-white/10"
+            className="w-10 h-10 rounded-full hover:bg-[#EBEEEB] active:bg-[#E1E6E2] flex items-center justify-center text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer shrink-0 focus-visible:outline-none"
             aria-label={isPriceHidden ? 'Show balance' : 'Hide balance'}
           >
             {isPriceHidden ? (
-              <EyeOff size={18} strokeWidth={2} />
+              <EyeOff size={19} strokeWidth={2} />
             ) : (
-              <Eye size={18} strokeWidth={2} />
+              <Eye size={19} strokeWidth={2} />
             )}
           </button>
         </div>
 
-        {/* Hero Balance Section */}
-        <div className="px-5 pt-5 pb-3 flex flex-col items-center text-center relative z-10">
-          <span className="text-[13.5px] font-medium text-white/85 tracking-wide">
-            Current sales
-          </span>
+        {/* Subtle Sales Overview Container (no overflow-hidden so dropdown renders freely) */}
+        <div className="relative z-20 bg-white rounded-[24px] p-5 border border-[#E6ECE7] shadow-[0_2px_10px_rgba(32,37,34,0.03)]">
+          {/* Row 2: Kicker + Period Selector aligned on the same baseline */}
+          <div className="flex items-center justify-between gap-2 relative z-30">
+            <span className="text-[13px] font-medium text-[#68716C]">
+              Current sales
+            </span>
 
-          {/* Large Main Balance Figure */}
-          <div className="mt-1 flex items-baseline justify-center">
-            {isPriceHidden ? (
-              <span className="text-[34px] sm:text-[38px] font-bold tracking-widest text-white/90">
-                ••••••••
-              </span>
-            ) : (
-              <h1 className="text-[34px] sm:text-[40px] font-bold text-white tracking-[-0.03em] tabular-nums leading-tight">
-                {formatCurrency(currentBalance)}
-              </h1>
-            )}
+            {/* Timeframe / Period Selector */}
+            <div className="relative">
+              <button
+                type="button"
+                id="home-period-dropdown-button"
+                onClick={() => setIsPeriodDropdownOpen((prev) => !prev)}
+                className="flex items-center gap-1 h-8 px-2.5 -mr-2 rounded-lg hover:bg-[#F1F4F2] active:bg-[#E6ECE7] text-[#68716C] hover:text-[#202522] text-[13px] font-medium transition-colors cursor-pointer"
+              >
+                <span className="whitespace-nowrap">{getPeriodLabel()}</span>
+                <ChevronDown
+                  size={14}
+                  strokeWidth={2.2}
+                  className={`text-[#68716C] transition-transform duration-200 ${
+                    isPeriodDropdownOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {/* Dropdown Menu */}
+              <AnimatePresence>
+                {isPeriodDropdownOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setIsPeriodDropdownOpen(false)}
+                    />
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                      transition={{ duration: 0.15 }}
+                      className="absolute top-full mt-1.5 right-0 z-50 w-36 bg-white rounded-2xl p-1.5 shadow-xl border border-[#E1E6E2] text-[#202522]"
+                    >
+                      {(
+                        [
+                          { id: 'month', label: 'This month' },
+                          { id: 'today', label: 'Today' },
+                          { id: 'week', label: 'This Week' },
+                          { id: 'all', label: 'All Time' },
+                        ] as const
+                      ).map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveTimeframe(option.id);
+                            setIsPeriodDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 text-[12.5px] rounded-xl font-medium transition-colors cursor-pointer ${
+                            activeTimeframe === option.id
+                              ? 'bg-[#E8F3E8] text-[#2F7D32] font-semibold'
+                              : 'text-[#202522] hover:bg-[#F4F6F4]'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+            </div>
           </div>
 
-          {/* Comparison / Growth Pill */}
-          {comparisonData.isAllTime ? (
-            <div className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/15 border border-white/15 backdrop-blur-md text-[12px] font-medium text-white/95">
-              <Receipt size={13} strokeWidth={2.2} className="text-[#E8F3E8]" />
-              <span>
-                {sales.length} total {sales.length === 1 ? 'sale' : 'sales'} recorded
-              </span>
-            </div>
-          ) : (
-            <div className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/15 border border-white/15 backdrop-blur-md text-[12px] font-medium text-white/95">
-              {comparisonData.diff >= 0 ? (
-                <TrendingUp size={13} strokeWidth={2.4} className="text-[#E8F3E8]" />
+          {/* Row 3: Left-aligned Large Figure + Right-aligned 7-Day Real Line Graph */}
+          <div className="pt-2 flex items-end justify-between gap-3 relative z-10">
+            <div className="min-w-0">
+              {isPriceHidden ? (
+                <span className="text-[34px] sm:text-[38px] font-bold tracking-widest text-[#202522] leading-none block">
+                  •••••••
+                </span>
               ) : (
-                <TrendingDown size={13} strokeWidth={2.4} className="text-[#FFA4A4]" />
+                <h1 className="text-[34px] sm:text-[38px] font-bold text-[#202522] tracking-[-0.035em] tabular-nums leading-[1.08]">
+                  {formatCurrency(currentBalance)}
+                </h1>
               )}
-              <span>
-                {comparisonData.diff >= 0 ? '+' : '-'}
-                {formatCurrency(Math.abs(comparisonData.diff))} {comparisonData.suffix}
-              </span>
+
+              {/* Clean Unboxed Comparison Text */}
+              {comparisonData.isAllTime ? (
+                <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#68716C] tabular-nums">
+                  <Receipt size={13} strokeWidth={2} className="text-[#929A95] shrink-0" />
+                  <span>
+                    {completedSales.length} total {completedSales.length === 1 ? 'sale' : 'sales'}
+                  </span>
+                </p>
+              ) : (
+                <p
+                  className={`mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium tabular-nums ${
+                    comparisonData.diff >= 0 ? 'text-[#2F7D32]' : 'text-[#D94841]'
+                  }`}
+                >
+                  {comparisonData.diff >= 0 ? (
+                    <TrendingUp size={13.5} strokeWidth={2.2} className="shrink-0" />
+                  ) : (
+                    <TrendingDown size={13.5} strokeWidth={2.2} className="shrink-0" />
+                  )}
+                  <span>
+                    {comparisonData.diff >= 0 ? '+' : '-'}
+                    {formatCurrency(Math.abs(comparisonData.diff))} {comparisonData.suffix}
+                  </span>
+                </p>
+              )}
             </div>
-          )}
+
+            {/* 7-day real sales smooth line graph */}
+            <svg
+              width={last7DaysSparkline.width}
+              height={last7DaysSparkline.height}
+              viewBox={`0 0 ${last7DaysSparkline.width} ${last7DaysSparkline.height}`}
+              fill="none"
+              className="shrink-0 mb-0.5"
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="home-sales-sparkline-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#2F7D32" stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="#2F7D32" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {last7DaysSparkline.hasSales && (
+                <path
+                  d={last7DaysSparkline.areaPath}
+                  fill="url(#home-sales-sparkline-fill)"
+                />
+              )}
+              <path
+                d={last7DaysSparkline.linePath}
+                stroke={last7DaysSparkline.hasSales ? '#2F7D32' : '#CFD6D1'}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle
+                cx={last7DaysSparkline.lastPoint.x}
+                cy={last7DaysSparkline.lastPoint.y}
+                r="3.2"
+                fill={last7DaysSparkline.hasSales ? '#2F7D32' : '#9AA49E'}
+                stroke="#FFFFFF"
+                strokeWidth="1.8"
+              />
+            </svg>
+          </div>
         </div>
       </div>
 
       {/* ============================================================ */}
-      {/* CURVED WHITE CONTENT SHEET (CARDS & OVERVIEW)                 */}
+      {/* CONTENT SECTION (CARDS & OVERVIEW)                            */}
       {/* ============================================================ */}
-      <div className="flex-1 bg-[#F7F9FB] rounded-t-[22px] sm:rounded-t-[24px] -mt-6 relative z-20 pt-6 px-5 shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
+      <div className="flex-1 bg-[#F7F9FB] relative z-10 pt-6 px-5">
         {/* Section Header: Quick actions */}
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-[17px] font-bold text-[#202522]">
@@ -606,7 +716,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </button>
           </div>
 
-          {sales.length === 0 ? (
+          {completedSales.length === 0 ? (
             <div className="py-8 text-center flex flex-col items-center my-1">
               <Receipt size={32} strokeWidth={1.5} className="text-[#68716C]/60 mb-2.5" />
               <p className="text-[14px] font-semibold text-[#202522] mb-1">
@@ -625,8 +735,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           ) : (
             <div className="w-full pt-[50px] pb-1">
-              <SwipeDeck
-                items={sales}
+              <SwipeDeck<SaleTransaction>
+                items={completedSales}
                 itemKey={(sale) => sale.id || sale.transactionNumber}
                 itemLabel={(sale) => `Receipt ${sale.transactionNumber || sale.id}`}
                 label="Transaction receipts deck"
@@ -645,6 +755,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     <ReceiptTicketCard
                       transaction={sale}
                       storeName={userProfile?.storeName || sale.storeName}
+                      currencySymbol={currencySymbol}
                       hideThankYou
                       hideBrokenLine={!active}
                       isPeekingShadow={!active}

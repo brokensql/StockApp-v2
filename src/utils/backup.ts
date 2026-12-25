@@ -1,17 +1,31 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Media } from '@capacitor-community/media';
-import { Product, SaleTransaction, UserProfile, BackupSummary } from '../types';
+import {
+  Product,
+  SaleTransaction,
+  Shelf,
+  StockMovement,
+  StockMovementReason,
+  UserProfile,
+  BackupSummary,
+  ExpenseEntry,
+  LoanEntry,
+  LoanPayment,
+  StoreGoals,
+  CustomGoal,
+} from '../types';
 import {
   getAllProducts,
   getAllSales,
+  getAllStockMovements,
+  getAllShelves,
   getProfileFromIDB,
   getReceiptSequenceFromIDB,
-  saveAllProducts,
-  saveAllSales,
-  saveProfileToIDB,
-  saveReceiptSequenceToIDB,
+  restoreAllDataInIDB,
+  hasCompletedMigration,
   isIndexedDBAvailable,
+  LOCALSTORAGE_MIGRATED_FLAG,
 } from '../db/indexedDbRepository';
 import {
   getAllProductImages,
@@ -35,7 +49,12 @@ import {
   ONBOARDED_STORAGE_KEY,
   CLEAN_SLATE_KEY,
   SALES_PAGE_CLEARED_IDS_KEY,
+  RECEIPT_SEQUENCE_KEY,
+  LOANS_STORAGE_KEY,
+  GOALS_STORAGE_KEY,
+  CUSTOM_GOALS_STORAGE_KEY,
 } from './storageKeys';
+import { EXPENSES_STORAGE_KEY } from './expenses';
 
 export interface BackupPayload {
   schemaVersion: 1 | 2;
@@ -43,10 +62,108 @@ export interface BackupPayload {
   storeName: string;
   products: Product[];
   sales: SaleTransaction[];
+  stockMovements?: StockMovement[];
+  shelves?: Shelf[];
+  loans?: LoanEntry[];
+  expenses?: ExpenseEntry[];
+  goals?: StoreGoals;
+  customGoals?: CustomGoal[];
   profile: UserProfile;
   images: Record<string, string>;
   profileImage?: string | null;
   lastReceiptSeq?: number | string;
+}
+
+function readLocalJson<T>(key: string): T | undefined {
+  if (typeof localStorage === 'undefined') return undefined;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return undefined;
+    return JSON.parse(raw) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeLoanRecords(raw: unknown): LoanEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: LoanEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    if (typeof obj.id !== 'string' || !obj.id.trim()) continue;
+    if (typeof obj.customerName !== 'string' || !obj.customerName.trim()) continue;
+    const amount = Number(obj.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const payments: LoanPayment[] = Array.isArray(obj.payments)
+      ? obj.payments
+          .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object'))
+          .map((p, idx) => ({
+            id: typeof p.id === 'string' && p.id.trim() ? p.id.trim() : `pay_restore_${idx}`,
+            amount: Number(p.amount),
+            paidAt: typeof p.paidAt === 'string' ? p.paidAt : '',
+          }))
+          .filter((p) => Number.isFinite(p.amount) && p.amount > 0)
+      : [];
+    valid.push({
+      id: obj.id.trim(),
+      customerName: obj.customerName.trim(),
+      amount,
+      note: typeof obj.note === 'string' && obj.note.trim() ? obj.note.trim() : undefined,
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : '',
+      isPaid: Boolean(obj.isPaid),
+      payments,
+    });
+  }
+  return valid;
+}
+
+function sanitizeExpenseRecords(raw: unknown): ExpenseEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .map((obj) => ({
+      id: typeof obj.id === 'string' ? obj.id.trim() : '',
+      label: typeof obj.label === 'string' ? obj.label.trim() : '',
+      amount: Number(obj.amount),
+      createdAt: Number(obj.createdAt),
+      dateLabel: typeof obj.dateLabel === 'string' ? obj.dateLabel : '',
+    }))
+    .filter(
+      (entry) =>
+        entry.id.length > 0 &&
+        entry.label.length > 0 &&
+        Number.isFinite(entry.amount) &&
+        entry.amount > 0 &&
+        Number.isFinite(entry.createdAt)
+    );
+}
+
+function sanitizeStoreGoals(raw: unknown): StoreGoals | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const parseTarget = (val: unknown): number | null => {
+    if (val === null || val === undefined || val === '') return null;
+    const num = Number(val);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  };
+  return {
+    dailyTarget: parseTarget(obj.dailyTarget),
+    monthlyTarget: parseTarget(obj.monthlyTarget),
+  };
+}
+
+function sanitizeCustomGoals(raw: unknown): CustomGoal[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((obj) => ({
+      id: typeof obj.id === 'string' ? obj.id.trim() : '',
+      title: typeof obj.title === 'string' ? obj.title.trim() : '',
+      completed: Boolean(obj.completed),
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : '',
+    }))
+    .filter((g) => g.id.length > 0 && g.title.length > 0);
 }
 
 /**
@@ -55,48 +172,55 @@ export interface BackupPayload {
  * Uses schemaVersion 2: normalized structure where product metadata and image assets
  * are cleanly separated to prevent multi-megabyte image duplication.
  */
-export async function buildBackupPayload(): Promise<string> {
-  // Load products from IndexedDB as primary, localStorage as fallback
+export async function buildBackupPayload(overrideDb?: IDBDatabase): Promise<string> {
+  const idbAvailable = Boolean(overrideDb) || isIndexedDBAvailable();
+  const migrated = await hasCompletedMigration(overrideDb);
+
+  // Load products from IndexedDB as primary; only fall back to localStorage if un-migrated
   let products: Product[] = [];
-  if (isIndexedDBAvailable()) {
+  if (idbAvailable) {
     try {
-      products = await getAllProducts();
+      products = await getAllProducts(overrideDb);
     } catch (e) {
-      console.warn('IDB products read fallback to localStorage:', e);
+      console.warn('IDB products read error during backup:', e);
     }
   }
-  if (products.length === 0) {
+  if (!migrated && products.length === 0 && typeof localStorage !== 'undefined') {
     try {
       const rawProds = localStorage.getItem(PRODUCTS_STORAGE_KEY);
       if (rawProds) {
-        products = JSON.parse(rawProds);
+        const parsed = JSON.parse(rawProds);
+        if (Array.isArray(parsed)) products = parsed;
       }
     } catch (e) {
       console.error('Failed to read products for backup:', e);
     }
   }
 
-  // Load sales from IndexedDB as primary, localStorage as fallback
+  // Load sales from IndexedDB as primary; only fall back to localStorage if un-migrated
   let sales: SaleTransaction[] = [];
-  if (isIndexedDBAvailable()) {
+  if (idbAvailable) {
     try {
-      sales = await getAllSales();
+      sales = await getAllSales(overrideDb);
     } catch (e) {
-      console.warn('IDB sales read fallback to localStorage:', e);
+      console.warn('IDB sales read error during backup:', e);
     }
   }
-  if (sales.length === 0) {
+  if (!migrated && sales.length === 0 && typeof localStorage !== 'undefined') {
     try {
-      const rawSales = localStorage.getItem(SALES_STORAGE_KEY);
+      const rawSales =
+        localStorage.getItem(SALES_STORAGE_KEY) ||
+        localStorage.getItem(SALES_STORAGE_MIRROR_KEY);
       if (rawSales) {
-        sales = JSON.parse(rawSales);
+        const parsed = JSON.parse(rawSales);
+        if (Array.isArray(parsed)) sales = parsed;
       }
     } catch (e) {
       console.error('Failed to read sales for backup:', e);
     }
   }
 
-  // Load profile
+  // Load profile (IndexedDB primary, localStorage fallback if missing)
   let profile: UserProfile = {
     ownerName: 'Store Owner',
     storeName: 'My Store',
@@ -106,29 +230,49 @@ export async function buildBackupPayload(): Promise<string> {
     businessType: 'Retail & Grocery',
     currency: 'PHP (₱)',
   };
-  if (isIndexedDBAvailable()) {
+  let loadedProfileFromIdb = false;
+  if (idbAvailable) {
     try {
-      const idbProf = await getProfileFromIDB();
+      const idbProf = await getProfileFromIDB(overrideDb);
       if (idbProf) {
         profile = { ...profile, ...idbProf };
+        loadedProfileFromIdb = true;
       }
     } catch (e) {
       console.warn('IDB profile read fallback:', e);
     }
   }
-  try {
-    const rawProfile =
-      localStorage.getItem(PROFILE_STORAGE_KEY) ||
-      localStorage.getItem(PROFILE_BACKUP_KEY);
-    if (rawProfile) {
-      profile = { ...profile, ...JSON.parse(rawProfile) };
+  if (!loadedProfileFromIdb && typeof localStorage !== 'undefined') {
+    try {
+      const rawProfile =
+        localStorage.getItem(PROFILE_STORAGE_KEY) ||
+        localStorage.getItem(PROFILE_BACKUP_KEY);
+      if (rawProfile) {
+        profile = { ...profile, ...JSON.parse(rawProfile) };
+      }
+      const ownerBackup = localStorage.getItem(OWNER_NAME_BACKUP_KEY);
+      if (ownerBackup && ownerBackup.trim()) profile.ownerName = ownerBackup;
+      const storeBackup = localStorage.getItem(STORE_NAME_BACKUP_KEY);
+      if (storeBackup && storeBackup.trim()) profile.storeName = storeBackup;
+    } catch (e) {
+      console.error('Failed to read profile for backup:', e);
     }
-    const ownerBackup = localStorage.getItem(OWNER_NAME_BACKUP_KEY);
-    if (ownerBackup && ownerBackup.trim()) profile.ownerName = ownerBackup;
-    const storeBackup = localStorage.getItem(STORE_NAME_BACKUP_KEY);
-    if (storeBackup && storeBackup.trim()) profile.storeName = storeBackup;
-  } catch (e) {
-    console.error('Failed to read profile for backup:', e);
+  }
+
+  // Load stock movements and shelves from IndexedDB
+  let stockMovements: StockMovement[] = [];
+  let shelves: Shelf[] = [];
+  if (idbAvailable) {
+    try {
+      stockMovements = await getAllStockMovements(overrideDb);
+    } catch (e) {
+      console.warn('IDB stock movements read error during backup:', e);
+    }
+    try {
+      shelves = await getAllShelves(overrideDb);
+    } catch (e) {
+      console.warn('IDB shelves read error during backup:', e);
+    }
   }
 
   // Fetch images from IndexedDB
@@ -136,14 +280,24 @@ export async function buildBackupPayload(): Promise<string> {
   const profileImage = await getProfileImage();
 
   // Normalized schemaVersion 2: store metadata only in products, images in separate map
-  const cleanProducts: Product[] = products.map(({ imageUrl, ...rest }) => rest);
+  const cleanProducts: Product[] = products.map(({ imageUrl: _ignoredImageUrl, ...rest }) => rest);
 
-  // Derive last receipt sequence
+  // Derive last receipt sequence from IndexedDB first, then localStorage/sales
   let maxSeq = 0;
-  const storedSeq = localStorage.getItem('sage_last_receipt_seq');
-  if (storedSeq) {
-    const n = parseInt(storedSeq, 10);
-    if (!isNaN(n)) maxSeq = n;
+  if (idbAvailable) {
+    try {
+      const idbSeq = await getReceiptSequenceFromIDB(overrideDb);
+      if (idbSeq > maxSeq) maxSeq = idbSeq;
+    } catch {
+      // Non-fatal
+    }
+  }
+  if (!migrated && typeof localStorage !== 'undefined') {
+    const storedSeq = localStorage.getItem(RECEIPT_SEQUENCE_KEY);
+    if (storedSeq) {
+      const n = parseInt(storedSeq, 10);
+      if (!isNaN(n) && n > maxSeq) maxSeq = n;
+    }
   }
   for (const s of sales) {
     const match = (s.transactionNumber || s.id || '').match(/SA-(\d+)/i);
@@ -153,12 +307,23 @@ export async function buildBackupPayload(): Promise<string> {
     }
   }
 
+  const loans = sanitizeLoanRecords(readLocalJson(LOANS_STORAGE_KEY));
+  const expenses = sanitizeExpenseRecords(readLocalJson(EXPENSES_STORAGE_KEY));
+  const goals = sanitizeStoreGoals(readLocalJson(GOALS_STORAGE_KEY));
+  const customGoals = sanitizeCustomGoals(readLocalJson(CUSTOM_GOALS_STORAGE_KEY));
+
   const payload: BackupPayload = {
     schemaVersion: 2,
     exportedAt: new Date().toISOString(),
     storeName: profile.storeName || 'My Store',
     products: cleanProducts,
     sales,
+    stockMovements,
+    shelves,
+    loans,
+    expenses,
+    ...(goals ? { goals } : {}),
+    customGoals,
     profile,
     images,
     profileImage,
@@ -246,10 +411,17 @@ function validateProductRecord(p: unknown, index: number): Product {
   if (isNaN(stock)) {
     throw new Error(`Corrupted product "${String(obj.name)}": invalid stock.`);
   }
+  const rawOriginalPrice =
+    obj.originalPrice !== undefined && obj.originalPrice !== null && obj.originalPrice !== ''
+      ? Number(obj.originalPrice)
+      : NaN;
+  const originalPrice =
+    Number.isFinite(rawOriginalPrice) && rawOriginalPrice >= 0 ? rawOriginalPrice : undefined;
   return {
     id: String(obj.id).trim(),
     name: String(obj.name).trim(),
     price,
+    originalPrice,
     stock,
     category: typeof obj.category === 'string' ? obj.category : 'General',
     sku: typeof obj.sku === 'string' ? obj.sku : undefined,
@@ -273,12 +445,86 @@ function validateSaleRecord(s: unknown, index: number): SaleTransaction {
   if (isNaN(total) || total < 0) {
     throw new Error(`Corrupted sale at index ${index}: invalid total amount.`);
   }
-  return obj as unknown as SaleTransaction;
+
+  const base = obj as unknown as SaleTransaction;
+  if (obj.status === 'voided') {
+    return {
+      ...base,
+      status: 'voided',
+      voidedAt:
+        typeof obj.voidedAt === 'number' && !isNaN(obj.voidedAt)
+          ? obj.voidedAt
+          : undefined,
+      voidReason:
+        typeof obj.voidReason === 'string' && obj.voidReason.trim()
+          ? obj.voidReason.trim()
+          : undefined,
+    };
+  }
+
+  const { voidedAt: _ignoredVoidedAt, voidReason: _ignoredVoidReason, ...rest } = base;
+  return {
+    ...rest,
+    status: 'completed',
+  };
+}
+
+const VALID_MOVEMENT_REASONS: ReadonlySet<StockMovementReason> = new Set([
+  'sale',
+  'void',
+  'restock',
+  'adjustment',
+  'initial',
+  'product_deleted',
+]);
+
+/**
+ * Validates an individual stock movement record from backup payload.
+ */
+function validateStockMovementRecord(m: unknown, index: number): StockMovement {
+  if (!m || typeof m !== 'object') {
+    throw new Error(`Corrupted stock movement at index ${index}: expected an object.`);
+  }
+  const obj = m as Record<string, unknown>;
+  if (typeof obj.id !== 'string' || !obj.id.trim()) {
+    throw new Error(`Corrupted stock movement at index ${index}: missing or invalid ID.`);
+  }
+  if (typeof obj.productId !== 'string' || !obj.productId.trim()) {
+    throw new Error(`Corrupted stock movement at index ${index}: missing productId.`);
+  }
+  const delta = Number(obj.delta);
+  const stockAfter = Number(obj.stockAfter);
+  const createdAt = Number(obj.createdAt);
+  if (!Number.isFinite(delta) || !Number.isFinite(stockAfter) || stockAfter < 0) {
+    throw new Error(`Corrupted stock movement "${String(obj.id)}": invalid stock numbers.`);
+  }
+  if (!Number.isFinite(createdAt)) {
+    throw new Error(`Corrupted stock movement "${String(obj.id)}": invalid timestamp.`);
+  }
+  const reason = obj.reason as StockMovementReason;
+  if (typeof obj.reason !== 'string' || !VALID_MOVEMENT_REASONS.has(reason)) {
+    throw new Error(`Corrupted stock movement "${String(obj.id)}": invalid reason.`);
+  }
+
+  return {
+    id: String(obj.id).trim(),
+    productId: String(obj.productId).trim(),
+    productName:
+      typeof obj.productName === 'string' && obj.productName.trim()
+        ? obj.productName.trim()
+        : 'Unnamed Product',
+    delta,
+    stockAfter,
+    reason,
+    ...(typeof obj.refId === 'string' && obj.refId.trim() ? { refId: obj.refId.trim() } : {}),
+    ...(typeof obj.note === 'string' && obj.note.trim() ? { note: obj.note.trim() } : {}),
+    createdAt,
+  };
 }
 
 /**
  * Validates an uploaded backup file and returns a summary without applying destructive changes.
- * Supports both schemaVersion 1 and schemaVersion 2.
+ * Supports both schemaVersion 1 and schemaVersion 2 (including backups without stockMovements).
  */
 export async function restoreBackupFromFile(file: File): Promise<BackupSummary> {
   const text = await file.text();
@@ -310,13 +556,33 @@ export async function restoreBackupFromFile(file: File): Promise<BackupSummary> 
     throw new Error('Corrupted backup file: "sales" must be a valid array.');
   }
 
-  // Deep validation of products and sales
+  if (data.stockMovements !== undefined && !Array.isArray(data.stockMovements)) {
+    throw new Error('Corrupted backup file: "stockMovements" must be a valid array.');
+  }
+
+  if (data.shelves !== undefined && !Array.isArray(data.shelves)) {
+    throw new Error('Corrupted backup file: "shelves" must be a valid array.');
+  }
+
+  // Deep validation of products, sales, optional stockMovements, and optional shelves
   for (let i = 0; i < data.products.length; i++) {
     validateProductRecord(data.products[i], i);
   }
   for (let i = 0; i < data.sales.length; i++) {
     validateSaleRecord(data.sales[i], i);
   }
+  const movementCount = Array.isArray(data.stockMovements) ? data.stockMovements.length : 0;
+  if (Array.isArray(data.stockMovements)) {
+    for (let i = 0; i < data.stockMovements.length; i++) {
+      validateStockMovementRecord(data.stockMovements[i], i);
+    }
+  }
+  const shelfCount = Array.isArray(data.shelves) ? data.shelves.length : 0;
+  const loanCount = Array.isArray(data.loans) ? sanitizeLoanRecords(data.loans).length : 0;
+  const expenseCount = Array.isArray(data.expenses) ? sanitizeExpenseRecords(data.expenses).length : 0;
+  const customGoalCount = Array.isArray(data.customGoals)
+    ? sanitizeCustomGoals(data.customGoals).length
+    : 0;
 
   const images = (data.images && typeof data.images === 'object') ? (data.images as Record<string, string>) : {};
   let imageCount = Object.keys(images).length;
@@ -346,21 +612,40 @@ export async function restoreBackupFromFile(file: File): Promise<BackupSummary> 
     productCount: data.products.length,
     salesCount: data.sales.length,
     imageCount,
+    movementCount,
+    shelfCount,
+    loanCount,
+    expenseCount,
+    customGoalCount,
     backupData: data,
   };
+}
+
+export interface RestoreOptions {
+  db?: IDBDatabase;
+  skipReload?: boolean;
 }
 
 /**
  * Restores all records wholesale from a validated backup payload in a staged, transactional manner.
  * 1. Validates all records and image payloads.
- * 2. Takes complete snapshots of existing localStorage and IndexedDB states.
- * 3. Stages and writes images to IndexedDB. If write fails, rolls back IndexedDB to original snapshot.
- * 4. Commits verified state to localStorage. If commit fails, rolls back both localStorage and IndexedDB.
- * 5. Only after successful commit, prunes obsolete orphan images and reloads.
+ * 2. Takes complete snapshots of existing IndexedDB repository, image stores, and localStorage metadata.
+ * 3. Writes images to IndexedDB. If write fails, rolls back IndexedDB images to original snapshot.
+ * 4. Commits products, sales, profile, receipt sequence, and migration state atomically to IndexedDB
+ *    as the primary store. On failure, rolls back both repository IndexedDB and image stores.
+ * 5. Updates non-product/non-sale metadata flags in localStorage (without writing product/sales mirrors).
+ * 6. Prunes obsolete orphan images and reloads the application (unless skipReload is set).
  */
-export async function applyRestorePayload(backupData: unknown): Promise<void> {
+export async function applyRestorePayload(
+  backupData: unknown,
+  options?: RestoreOptions
+): Promise<void> {
   if (!backupData || typeof backupData !== 'object') {
     throw new Error('Invalid backup data payload.');
+  }
+
+  if (!options?.db && !isIndexedDBAvailable()) {
+    throw new Error('IndexedDB is unavailable: cannot restore backup.');
   }
 
   const payload = backupData as BackupPayload;
@@ -368,31 +653,64 @@ export async function applyRestorePayload(backupData: unknown): Promise<void> {
     throw new Error('Backup data contains invalid product or sales structures.');
   }
 
-  // 1. Validate all product and sale entities before touching any storage
+  // 1. Validate all product, sale, and optional stock movement entities before touching any storage
   const validatedProducts = payload.products.map((p, i) => validateProductRecord(p, i));
   const validatedSales = payload.sales.map((s, i) => validateSaleRecord(s, i));
+  const validatedMovements: StockMovement[] = Array.isArray(payload.stockMovements)
+    ? payload.stockMovements.map((m, i) => validateStockMovementRecord(m, i))
+    : [];
+  const validatedShelves: Shelf[] = Array.isArray(payload.shelves)
+    ? payload.shelves
+        .filter((s): s is Shelf => Boolean(s && typeof s === 'object' && typeof s.name === 'string' && s.name.trim()))
+        .map((s, i) => ({
+          id: typeof s.id === 'string' && s.id.trim() ? s.id.trim() : `shelf_restore_${Date.now()}_${i}`,
+          name: s.name.trim(),
+          createdAt: typeof s.createdAt === 'number' && Number.isFinite(s.createdAt) ? s.createdAt : Date.now() + i,
+        }))
+    : [];
 
-  // 2. Snapshot current localStorage state for rollback
-  const localStorageSnapshot: Record<string, string | null> = {
-    [PRODUCTS_STORAGE_KEY]: localStorage.getItem(PRODUCTS_STORAGE_KEY),
-    [SALES_STORAGE_KEY]: localStorage.getItem(SALES_STORAGE_KEY),
-    [SALES_STORAGE_MIRROR_KEY]: localStorage.getItem(SALES_STORAGE_MIRROR_KEY),
-    [PROFILE_STORAGE_KEY]: localStorage.getItem(PROFILE_STORAGE_KEY),
-    [PROFILE_BACKUP_KEY]: localStorage.getItem(PROFILE_BACKUP_KEY),
-    [OWNER_NAME_BACKUP_KEY]: localStorage.getItem(OWNER_NAME_BACKUP_KEY),
-    [STORE_NAME_BACKUP_KEY]: localStorage.getItem(STORE_NAME_BACKUP_KEY),
-    [ONBOARDED_STORAGE_KEY]: localStorage.getItem(ONBOARDED_STORAGE_KEY),
-    [HAS_ENTERED_NAME_KEY]: localStorage.getItem(HAS_ENTERED_NAME_KEY),
-    [CLEAN_SLATE_KEY]: localStorage.getItem(CLEAN_SLATE_KEY),
-    sage_last_receipt_seq: localStorage.getItem('sage_last_receipt_seq'),
-  };
+  // 2. Snapshot current localStorage metadata for rollback (no product/sale mirrors written)
+  const hasLocalStorage = typeof localStorage !== 'undefined';
+  const localStorageSnapshot: Record<string, string | null> = hasLocalStorage
+    ? {
+        [PROFILE_STORAGE_KEY]: localStorage.getItem(PROFILE_STORAGE_KEY),
+        [PROFILE_BACKUP_KEY]: localStorage.getItem(PROFILE_BACKUP_KEY),
+        [OWNER_NAME_BACKUP_KEY]: localStorage.getItem(OWNER_NAME_BACKUP_KEY),
+        [STORE_NAME_BACKUP_KEY]: localStorage.getItem(STORE_NAME_BACKUP_KEY),
+        [ONBOARDED_STORAGE_KEY]: localStorage.getItem(ONBOARDED_STORAGE_KEY),
+        [HAS_ENTERED_NAME_KEY]: localStorage.getItem(HAS_ENTERED_NAME_KEY),
+        [CLEAN_SLATE_KEY]: localStorage.getItem(CLEAN_SLATE_KEY),
+        [SALES_PAGE_CLEARED_IDS_KEY]: localStorage.getItem(SALES_PAGE_CLEARED_IDS_KEY),
+        [LOCALSTORAGE_MIGRATED_FLAG]: localStorage.getItem(LOCALSTORAGE_MIGRATED_FLAG),
+        [LOANS_STORAGE_KEY]: localStorage.getItem(LOANS_STORAGE_KEY),
+        [EXPENSES_STORAGE_KEY]: localStorage.getItem(EXPENSES_STORAGE_KEY),
+        [GOALS_STORAGE_KEY]: localStorage.getItem(GOALS_STORAGE_KEY),
+        [CUSTOM_GOALS_STORAGE_KEY]: localStorage.getItem(CUSTOM_GOALS_STORAGE_KEY),
+      }
+    : {};
 
-  // 3. Snapshot current IndexedDB image state for rollback
-  const originalImages = await getAllProductImages();
-  const originalAvatar = await getProfileImage();
+  // 3. Snapshot current IndexedDB repository & image states for rollback
+  const [
+    originalProducts,
+    originalSales,
+    originalMovements,
+    originalShelves,
+    originalProfile,
+    originalSeq,
+    originalImages,
+    originalAvatar,
+  ] = await Promise.all([
+    getAllProducts(options?.db),
+    getAllSales(options?.db),
+    getAllStockMovements(options?.db),
+    getAllShelves(options?.db),
+    getProfileFromIDB(options?.db),
+    getReceiptSequenceFromIDB(options?.db),
+    getAllProductImages(),
+    getProfileImage(),
+  ]);
 
-  // Rollback helper for IndexedDB
-  const rollbackIndexedDB = async () => {
+  const rollbackImages = async () => {
     try {
       await clearAllProductImages();
       for (const [id, dataUrl] of Object.entries(originalImages)) {
@@ -404,12 +722,30 @@ export async function applyRestorePayload(backupData: unknown): Promise<void> {
         await deleteProfileImage();
       }
     } catch (e) {
-      console.error('Critical rollback failure in IndexedDB:', e);
+      console.error('Critical rollback failure in IndexedDB images:', e);
     }
   };
 
-  // Rollback helper for localStorage
+  const rollbackRepository = async () => {
+    try {
+      await restoreAllDataInIDB(
+        {
+          products: originalProducts,
+          sales: originalSales,
+          stockMovements: originalMovements,
+          shelves: originalShelves,
+          profile: originalProfile,
+          receiptSequence: originalSeq,
+        },
+        options?.db
+      );
+    } catch (e) {
+      console.error('Critical rollback failure in IndexedDB repository:', e);
+    }
+  };
+
   const rollbackLocalStorage = () => {
+    if (!hasLocalStorage) return;
     for (const [key, val] of Object.entries(localStorageSnapshot)) {
       if (val !== null) {
         localStorage.setItem(key, val);
@@ -429,7 +765,6 @@ export async function applyRestorePayload(backupData: unknown): Promise<void> {
     }
   }
 
-  // Legacy v1 embedded image fallback
   for (const p of payload.products) {
     if (p.id && p.imageUrl && typeof p.imageUrl === 'string' && p.imageUrl.startsWith('data:')) {
       if (!stagedImages[p.id]) {
@@ -443,8 +778,9 @@ export async function applyRestorePayload(backupData: unknown): Promise<void> {
     (typeof payload.profile?.avatarUrl === 'string' && payload.profile.avatarUrl.startsWith('data:') && payload.profile.avatarUrl) ||
     null;
 
-  // 5. Transactional write to IndexedDB
+  // 5. Transactional write of images to IndexedDB
   try {
+    await clearAllProductImages();
     for (const [productId, dataUrl] of Object.entries(stagedImages)) {
       await saveProductImage(productId, dataUrl);
     }
@@ -456,16 +792,15 @@ export async function applyRestorePayload(backupData: unknown): Promise<void> {
     }
   } catch (err) {
     console.error('Failed to write images during restore, rolling back IndexedDB:', err);
-    await rollbackIndexedDB();
+    await rollbackImages();
     throw new Error(
       `Image restoration failed (${err instanceof Error ? err.message : 'storage quota exceeded'}). Original state was preserved.`
     );
   }
 
-  // 6. Clean products for localStorage
-  const safeProducts = validatedProducts.map(({ imageUrl, ...rest }) => rest);
+  // 6. Prepare clean products & profile for IndexedDB primary commit
+  const safeProducts = validatedProducts.map(({ imageUrl: _ignoredImageUrl, ...rest }) => rest);
 
-  // 7. Clean profile without embedded avatar dataUrl
   const userProfile = payload.profile || {
     ownerName: 'Store Owner',
     storeName: payload.storeName || 'My Store',
@@ -475,58 +810,96 @@ export async function applyRestorePayload(backupData: unknown): Promise<void> {
     businessType: 'Retail & Grocery',
     currency: 'PHP (₱)',
   };
-  const { avatarUrl, ...cleanProfile } = userProfile;
+  const { avatarUrl: _ignoredAvatar, ...cleanProfile } = userProfile;
 
-  // 8. Commit to localStorage with automatic rollback of both localStorage & IndexedDB on error
-  try {
-    localStorage.setItem(CLEAN_SLATE_KEY, 'true');
-    localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
-    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(safeProducts));
-    localStorage.setItem(SALES_STORAGE_KEY, JSON.stringify(validatedSales));
-    localStorage.setItem(SALES_STORAGE_MIRROR_KEY, JSON.stringify(validatedSales));
-    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleanProfile));
-    localStorage.setItem(PROFILE_BACKUP_KEY, JSON.stringify(cleanProfile));
-
-    if (cleanProfile.ownerName && cleanProfile.ownerName.trim()) {
-      localStorage.setItem(OWNER_NAME_BACKUP_KEY, cleanProfile.ownerName);
-      localStorage.setItem(HAS_ENTERED_NAME_KEY, 'true');
+  let restoredSeq = 0;
+  if (payload.lastReceiptSeq) {
+    const parsedSeq = parseInt(String(payload.lastReceiptSeq), 10);
+    if (!isNaN(parsedSeq) && parsedSeq > 0) {
+      restoredSeq = parsedSeq;
     }
-    if (cleanProfile.storeName && cleanProfile.storeName.trim()) {
-      localStorage.setItem(STORE_NAME_BACKUP_KEY, cleanProfile.storeName);
-      localStorage.setItem(HAS_ENTERED_NAME_KEY, 'true');
+  }
+  for (const s of validatedSales) {
+    const match = (s.transactionNumber || s.id || '').match(/SA-(\d+)/i);
+    if (match) {
+      const n = parseInt(match[1], 10);
+      if (!isNaN(n) && n > restoredSeq) restoredSeq = n;
     }
+  }
 
-    localStorage.removeItem(SALES_PAGE_CLEARED_IDS_KEY);
+  // 7. Commit primary store data atomically to IndexedDB
+  const idbResult = await restoreAllDataInIDB(
+    {
+      products: safeProducts,
+      sales: validatedSales,
+      stockMovements: validatedMovements,
+      shelves: validatedShelves,
+      profile: cleanProfile,
+      receiptSequence: restoredSeq,
+    },
+    options?.db
+  );
 
-    if (payload.lastReceiptSeq) {
-      const seq = parseInt(String(payload.lastReceiptSeq), 10);
-      if (!isNaN(seq) && seq > 0) {
-        localStorage.setItem('sage_last_receipt_seq', String(seq));
-      }
-    }
-  } catch (err) {
-    console.error('Failed to commit localStorage during restore, rolling back all stores:', err);
+  if (!idbResult.success) {
+    console.error('IndexedDB primary restore failed, rolling back:', idbResult.error);
+    await rollbackImages();
+    await rollbackRepository();
     rollbackLocalStorage();
-    await rollbackIndexedDB();
     throw new Error(
-      `Restore failed during commit (${err instanceof Error ? err.message : 'storage quota exceeded'}). Original state was restored.`
+      idbResult.error || 'Failed to commit restored data to IndexedDB. Original state was preserved.'
     );
   }
 
-  // 8b. Commit to IndexedDB stores for durable persistence
-  if (isIndexedDBAvailable()) {
+  // 8. Update non-product/non-sale metadata flags in localStorage (rollback everything on error)
+  if (hasLocalStorage) {
     try {
-      await saveAllProducts(validatedProducts);
-      await saveAllSales(validatedSales);
-      await saveProfileToIDB(cleanProfile);
-      if (payload.lastReceiptSeq) {
-        const seq = parseInt(String(payload.lastReceiptSeq), 10);
-        if (!isNaN(seq) && seq > 0) {
-          await saveReceiptSequenceToIDB(seq);
+      localStorage.setItem(LOCALSTORAGE_MIGRATED_FLAG, 'true');
+      localStorage.setItem(CLEAN_SLATE_KEY, 'true');
+      localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleanProfile));
+      localStorage.setItem(PROFILE_BACKUP_KEY, JSON.stringify(cleanProfile));
+
+      if (cleanProfile.ownerName && cleanProfile.ownerName.trim()) {
+        localStorage.setItem(OWNER_NAME_BACKUP_KEY, cleanProfile.ownerName);
+        localStorage.setItem(HAS_ENTERED_NAME_KEY, 'true');
+      }
+      if (cleanProfile.storeName && cleanProfile.storeName.trim()) {
+        localStorage.setItem(STORE_NAME_BACKUP_KEY, cleanProfile.storeName);
+        localStorage.setItem(HAS_ENTERED_NAME_KEY, 'true');
+      }
+
+      localStorage.removeItem(SALES_PAGE_CLEARED_IDS_KEY);
+
+      // Restore companion localStorage stores only when explicitly included in the backup
+      if (Array.isArray(payload.loans)) {
+        localStorage.setItem(LOANS_STORAGE_KEY, JSON.stringify(sanitizeLoanRecords(payload.loans)));
+      }
+      if (Array.isArray(payload.expenses)) {
+        localStorage.setItem(
+          EXPENSES_STORAGE_KEY,
+          JSON.stringify(sanitizeExpenseRecords(payload.expenses))
+        );
+      }
+      if (payload.goals !== undefined) {
+        const sanitizedGoals = sanitizeStoreGoals(payload.goals);
+        if (sanitizedGoals) {
+          localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(sanitizedGoals));
         }
       }
-    } catch (idbErr) {
-      console.warn('Non-fatal: IDB restore sync error:', idbErr);
+      if (Array.isArray(payload.customGoals)) {
+        localStorage.setItem(
+          CUSTOM_GOALS_STORAGE_KEY,
+          JSON.stringify(sanitizeCustomGoals(payload.customGoals))
+        );
+      }
+    } catch (err) {
+      console.error('Failed to commit metadata during restore, rolling back all stores:', err);
+      rollbackLocalStorage();
+      await rollbackImages();
+      await rollbackRepository();
+      throw new Error(
+        `Restore failed during metadata commit (${err instanceof Error ? err.message : 'storage error'}). Original state was restored.`
+      );
     }
   }
 
@@ -539,5 +912,7 @@ export async function applyRestorePayload(backupData: unknown): Promise<void> {
   }
 
   // 10. Reload application to cleanly mount all state from verified restored data
-  window.location.reload();
+  if (!options?.skipReload && typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
+    window.location.reload();
+  }
 }

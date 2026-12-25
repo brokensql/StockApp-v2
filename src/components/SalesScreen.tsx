@@ -2,12 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Receipt, ChevronRight, Search, X, SearchX, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Product, SaleTransaction } from '../types';
+import { DraftSaleTransaction, Product, SaleTransaction, Shelf } from '../types';
+import type { SaleExecutionResult } from '../services/storageService';
 import { ActiveSaleScreen } from './ActiveSaleScreen';
 import { TransactionDetailModal } from './TransactionDetailModal';
 import {
-  calculatePHTSalesGrowth,
-  formatPHTTimestamp,
+  formatPHTDateOnly,
   getTransactionTimestamp,
 } from '../utils/philippineDate';
 import { SALES_PAGE_CLEARED_IDS_KEY } from '../utils/storageKeys';
@@ -16,28 +16,36 @@ import { getStoredTIN } from '../utils/storeProfile';
 
 interface SalesScreenProps {
   products: Product[];
+  shelves?: Shelf[];
   sales: SaleTransaction[];
-  onCompleteSale: (transaction: SaleTransaction, updatedProducts: Product[]) => boolean | Promise<boolean> | void;
-  onDeleteSale?: (saleId: string, restoreStock?: boolean) => void;
+  onCompleteSale: (transaction: DraftSaleTransaction) => Promise<SaleExecutionResult>;
+  onVoidSale?: (
+    saleId: string,
+    reason: string,
+    restoreStock?: boolean
+  ) => boolean | Promise<boolean> | void;
   onClearSales?: (saleIds: string[]) => void;
   onBack?: () => void;
   onStartNewSale?: () => void;
   isStartingSaleImmediately?: boolean;
   storeName?: string;
   tinNumber?: string;
+  currencySymbol?: string;
 }
 
 export const SalesScreen: React.FC<SalesScreenProps> = ({
   products,
+  shelves = [],
   sales,
   onCompleteSale,
-  onDeleteSale,
+  onVoidSale,
   onClearSales,
   onBack,
   onStartNewSale,
   isStartingSaleImmediately = false,
   storeName,
   tinNumber,
+  currencySymbol = '₱',
 }) => {
   const [isActiveSaleOpen, setIsActiveSaleOpen] = useState(isStartingSaleImmediately);
   const [selectedTransaction, setSelectedTransaction] = useState<SaleTransaction | null>(null);
@@ -124,37 +132,45 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
     return visibleSales;
   }, [clearRange, salesOlderThan30, salesOlderThan90, visibleSales]);
 
+  const hiddenCount = useMemo(() => {
+    if (clearedSet.size === 0) return 0;
+    return sales.filter((s) => clearedSet.has(s.id)).length;
+  }, [sales, clearedSet]);
+
+  const handleRestoreHiddenSales = () => {
+    setClearedSalesIds([]);
+    toast.success('Hidden sales restored');
+  };
+
   const handleExecuteClearHistory = () => {
     if (targetSalesToClear.length === 0) return;
     const idsToClear = targetSalesToClear.map((s) => s.id);
     
-    // Clear only inside the Sales page — does not delete from master sales (stats and other pages remain intact)
+    // Hide only inside the Sales page — does not delete from master sales (stats and PDF reports remain intact)
     setClearedSalesIds((prev) => Array.from(new Set([...prev, ...idsToClear])));
     setIsClearHistoryModalOpen(false);
 
     toast.success(
-      `Cleared ${idsToClear.length} ${idsToClear.length === 1 ? 'sale' : 'sales'} from Sales page. Stats & other pages remain preserved.`
+      `Hidden ${idsToClear.length} ${idsToClear.length === 1 ? 'sale' : 'sales'} from this list. Stats & PDF reports stay intact.`
     );
   };
 
-  // Compute today's sales summary in Philippine Time (Asia/Manila, UTC+8) for the Sales page
-  const growthMetrics = calculatePHTSalesGrowth(visibleSales);
-  const todaySalesTotal = growthMetrics.todayTotal;
-  const todaySalesCount = growthMetrics.todayCount;
-
   const formatCurrency = (val?: number | null) => {
     const num = typeof val === 'number' && !isNaN(val) ? val : 0;
-    return `₱${num.toLocaleString('en-PH', {
+    return `${currencySymbol}${num.toLocaleString('en-PH', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
   };
 
-  const handleSaleCompleted = async (transaction: SaleTransaction, updatedProducts: Product[]) => {
-    const success = await onCompleteSale(transaction, updatedProducts);
-    if (success !== false) {
+  const handleSaleCompleted = async (
+    transaction: DraftSaleTransaction
+  ): Promise<SaleExecutionResult> => {
+    const result = await onCompleteSale(transaction);
+    if (result.success) {
       setIsActiveSaleOpen(false);
     }
+    return result;
   };
 
   const handleStartSale = () => {
@@ -182,7 +198,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
         const matchesPrimary = sale.primaryItemName.toLowerCase().includes(q);
         const matchesItems = sale.items.some((it) => it.name.toLowerCase().includes(q));
         const matchesTin = (sale.tinNumber || effectiveTIN || '').toLowerCase().includes(q);
-        if (!matchesTx && !matchesPrimary && !matchesItems && !matchesTin) {
+        const matchesVoid =
+          sale.status === 'voided' &&
+          ('voided'.includes(q) || (sale.voidReason || '').toLowerCase().includes(q));
+        if (!matchesTx && !matchesPrimary && !matchesItems && !matchesTin && !matchesVoid) {
           return false;
         }
       }
@@ -191,13 +210,19 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
     });
   }, [visibleSales, searchQuery, filterMethod, effectiveTIN]);
 
+  const activeSelectedTransaction = useMemo(() => {
+    if (!selectedTransaction) return null;
+    return sales.find((s) => s.id === selectedTransaction.id) || selectedTransaction;
+  }, [selectedTransaction, sales]);
+
   if (isActiveSaleOpen) {
     return (
       <ActiveSaleScreen
         products={products}
-        existingSales={visibleSales}
+        shelves={shelves}
         storeName={storeName}
         tinNumber={effectiveTIN}
+        currencySymbol={currencySymbol}
         onCompleteSale={handleSaleCompleted}
         onCancelSale={() => setIsActiveSaleOpen(false)}
       />
@@ -214,30 +239,6 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
       className="w-full max-w-[430px] mx-auto px-5 pt-0.5"
       style={{ paddingBottom: 'calc(7rem + env(safe-area-inset-bottom, 0px))' }}
     >
-      {/* Container under Today's revenue with green fill */}
-      <section aria-label="Today's revenue summary" className="mb-4">
-        <div
-          id="today-sales-card"
-          className="bg-[#2F7D32] rounded-2xl p-4.5 text-white shadow-[0_4px_14px_rgba(47,125,50,0.22)]"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-white/90">
-              Today&apos;s revenue
-            </span>
-            <span className="text-[11.5px] font-medium px-2.5 py-0.5 rounded-full bg-white/15 text-white tabular-nums">
-              {todaySalesCount} {todaySalesCount === 1 ? 'transaction' : 'transactions'}
-            </span>
-          </div>
-
-          <p
-            id="today-sales-amount"
-            className="text-[28px] sm:text-[30px] font-bold text-white mt-1 tabular-nums tracking-tight leading-tight"
-          >
-            {formatCurrency(todaySalesTotal)}
-          </p>
-        </div>
-      </section>
-
       {/* Search and Filters */}
       {visibleSales.length > 0 && (
         <section aria-label="Search and filter sales" className="mb-4">
@@ -321,16 +322,28 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
             >
               Sales history
             </h2>
-            <button
-              type="button"
-              id="btn-open-clear-sales-modal"
-              onClick={() => setIsClearHistoryModalOpen(true)}
-              className="text-[12px] font-medium text-[#929A95] hover:text-[#D94841] active:text-[#B83832] flex items-center gap-1.5 transition-colors cursor-pointer select-none"
-              aria-label="Clear sales history"
-            >
-              <Trash2 size={12.5} strokeWidth={1.8} />
-              <span>Clear history</span>
-            </button>
+            <div className="flex items-center gap-3">
+              {hiddenCount > 0 && (
+                <button
+                  type="button"
+                  id="btn-restore-hidden-sales"
+                  onClick={handleRestoreHiddenSales}
+                  className="text-[12px] font-medium text-[#2F7D32] hover:underline cursor-pointer select-none"
+                >
+                  Show {hiddenCount} hidden
+                </button>
+              )}
+              <button
+                type="button"
+                id="btn-open-clear-sales-modal"
+                onClick={() => setIsClearHistoryModalOpen(true)}
+                className="text-[12px] font-medium text-[#929A95] hover:text-[#D94841] active:text-[#B83832] flex items-center gap-1.5 transition-colors cursor-pointer select-none"
+                aria-label="Hide sales from list"
+              >
+                <Trash2 size={12.5} strokeWidth={1.8} />
+                <span>Hide history</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -344,19 +357,33 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               <Receipt size={24} strokeWidth={1.8} />
             </div>
             <h3 className="text-[15px] font-semibold text-[#202522] mb-1">
-              No sales recorded
+              {hiddenCount > 0 ? 'All sales are hidden' : 'No sales recorded'}
             </h3>
-            <p className="text-[13.5px] leading-relaxed text-[#68716C] mb-5 max-w-[240px] mx-auto">
-              Completed transactions will show here. Tap any sale to view or download receipts.
+            <p className="text-[13.5px] leading-relaxed text-[#68716C] mb-5 max-w-[260px] mx-auto">
+              {hiddenCount > 0
+                ? `${hiddenCount} ${hiddenCount === 1 ? 'sale is' : 'sales are'} hidden from this list. Stats and PDF reports are unaffected.`
+                : 'Completed transactions will show here. Tap any sale to view or download receipts.'}
             </p>
-            <button
-              type="button"
-              onClick={handleStartSale}
-              className="h-10 px-5 bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[13.5px] font-medium rounded-full inline-flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
-            >
-              <Plus size={16} strokeWidth={2.2} />
-              <span>Record a sale</span>
-            </button>
+            <div className="flex items-center gap-2.5">
+              {hiddenCount > 0 && (
+                <button
+                  type="button"
+                  id="btn-restore-hidden-sales-empty"
+                  onClick={handleRestoreHiddenSales}
+                  className="h-10 px-5 bg-white border border-[#E1E6E2] hover:bg-[#F4F6F4] text-[#202522] text-[13.5px] font-medium rounded-full cursor-pointer transition-colors"
+                >
+                  Show {hiddenCount} hidden
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleStartSale}
+                className="h-10 px-5 bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[13.5px] font-medium rounded-full inline-flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+              >
+                <Plus size={16} strokeWidth={2.2} />
+                <span>Record a sale</span>
+              </button>
+            </div>
           </div>
         ) : filteredSales.length === 0 ? (
           /* Filter No Match */
@@ -386,68 +413,96 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
             id="recent-sales-list-container"
             className="space-y-2.5 pb-2"
           >
-            {filteredSales.map((sale) => (
-              <div
-                key={sale.id}
-                id={`sale-row-${sale.id}`}
-                onClick={() => setSelectedTransaction(sale)}
-                className="w-full bg-white rounded-2xl border border-[#E1E6E2] p-4 sm:p-4.5 shadow-[0_2px_8px_rgba(32,37,34,0.04)] hover:shadow-[0_4px_14px_rgba(47,125,50,0.08)] flex items-center justify-between cursor-pointer hover:border-[#2F7D32]/60 active:scale-[0.99] transition-all group select-none"
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    setSelectedTransaction(sale);
-                  }
-                }}
-                aria-label={`View receipt for transaction ${sale.transactionNumber}`}
-              >
-                {/* Left: Product & Transaction Details */}
-                <div className="min-w-0 pr-3 flex-1">
-                  <p className="text-[14px] sm:text-[14.5px] font-medium text-[#202522] truncate group-hover:text-[#2F7D32] transition-colors leading-snug">
-                    {sale.primaryItemName}
-                    {sale.items.length > 1 && (
-                      <span className="text-[12px] font-normal text-[#929A95] ml-1.5">
-                        +{sale.items.length - 1} more
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-[11.5px] sm:text-[12px] text-[#68716C] mt-0.5 tabular-nums leading-tight">
-                    {formatPHTTimestamp(getTransactionTimestamp(sale))}
-                    <span className="mx-1 text-[#C3C9C4]">·</span>
-                    {sale.itemCount} {sale.itemCount === 1 ? 'unit' : 'units'}
-                    <span className="mx-1 text-[#C3C9C4]">·</span>
-                    <span className="capitalize">{sale.paymentMethod}</span>
-                  </p>
-                </div>
-
-                {/* Right: Amount & Receipt ID & TIN */}
-                <div className="text-right flex-shrink-0">
-                  <p className="text-[14.5px] sm:text-[15px] font-bold text-[#202522] tabular-nums leading-snug">
-                    {formatCurrency(sale.total)}
-                  </p>
-                  <p className="text-[11px] text-[#929A95] font-mono mt-0.5 leading-tight">
-                    {sale.transactionNumber}
-                  </p>
-                  {(sale.tinNumber || effectiveTIN) && (
-                    <p className="text-[10px] text-[#68716C] font-mono mt-0.5 leading-tight">
-                      TIN: {sale.tinNumber || effectiveTIN}
+            {filteredSales.map((sale) => {
+              const isVoided = sale.status === 'voided';
+              return (
+                <div
+                  key={sale.id}
+                  id={`sale-row-${sale.id}`}
+                  onClick={() => setSelectedTransaction(sale)}
+                  className={`w-full rounded-2xl border p-4 sm:p-4.5 shadow-[0_2px_8px_rgba(32,37,34,0.04)] hover:shadow-[0_4px_14px_rgba(47,125,50,0.08)] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group select-none ${
+                    isVoided
+                      ? 'bg-[#FAFBFB] border-[#F0D9D7] hover:border-[#D94841]/50'
+                      : 'bg-white border-[#E1E6E2] hover:border-[#2F7D32]/60'
+                  }`}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      setSelectedTransaction(sale);
+                    }
+                  }}
+                  aria-label={`View receipt for transaction ${sale.transactionNumber}${isVoided ? ' (Voided)' : ''}`}
+                >
+                  {/* Left: Product & Transaction Details */}
+                  <div className="min-w-0 pr-3 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p
+                        className={`text-[14px] sm:text-[14.5px] font-medium truncate transition-colors leading-snug ${
+                          isVoided
+                            ? 'text-[#68716C]'
+                            : 'text-[#202522] group-hover:text-[#2F7D32]'
+                        }`}
+                      >
+                        {sale.primaryItemName}
+                        {sale.items.length > 1 && (
+                          <span className="text-[12px] font-normal text-[#929A95] ml-1.5">
+                            +{sale.items.length - 1} more
+                          </span>
+                        )}
+                      </p>
+                      {isVoided && (
+                        <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-[#FDF0EF] border border-[#F5C6C3] text-[#D94841] text-[10px] font-bold tracking-wide uppercase leading-none">
+                          VOIDED
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11.5px] sm:text-[12px] text-[#68716C] mt-0.5 tabular-nums leading-tight">
+                      {sale.itemCount} {sale.itemCount === 1 ? 'unit' : 'units'}
+                      <span className="mx-1 text-[#C3C9C4]">·</span>
+                      <span className="capitalize">{sale.paymentMethod}</span>
                     </p>
-                  )}
+                    {isVoided && sale.voidReason && (
+                      <p className="text-[11px] text-[#D94841] mt-0.5 truncate leading-tight">
+                        Reason: {sale.voidReason}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Right: Amount & Date & TIN */}
+                  <div className="text-right flex-shrink-0">
+                    <p
+                      className={`text-[14.5px] sm:text-[15px] font-bold tabular-nums leading-snug ${
+                        isVoided ? 'text-[#929A95] line-through' : 'text-[#202522]'
+                      }`}
+                    >
+                      {formatCurrency(sale.total)}
+                    </p>
+                    <p className="text-[11px] text-[#929A95] tabular-nums mt-0.5 leading-tight">
+                      {formatPHTDateOnly(getTransactionTimestamp(sale))}
+                    </p>
+                    {(sale.tinNumber || effectiveTIN) && (
+                      <p className="text-[10px] text-[#68716C] font-mono mt-0.5 leading-tight">
+                        TIN: {sale.tinNumber || effectiveTIN}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
 
       {/* Transaction Detail Receipt Modal */}
       <TransactionDetailModal
-        isOpen={Boolean(selectedTransaction)}
-        transaction={selectedTransaction}
-        storeName={storeName || selectedTransaction?.storeName}
-        tinNumber={selectedTransaction?.tinNumber || effectiveTIN}
+        isOpen={Boolean(activeSelectedTransaction)}
+        transaction={activeSelectedTransaction}
+        storeName={storeName || activeSelectedTransaction?.storeName}
+        tinNumber={activeSelectedTransaction?.tinNumber || effectiveTIN}
+        currencySymbol={currencySymbol}
         onClose={() => setSelectedTransaction(null)}
-        onDeleteSale={onDeleteSale}
+        onVoidSale={onVoidSale}
       />
 
       {/* Clear Sales History Modal */}
@@ -474,10 +529,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               <div className="flex items-start justify-between mb-2">
                 <div>
                   <h3 className="text-[16px] font-bold text-[#202522]">
-                    Clear sales history
+                    Hide sales from list
                   </h3>
                   <p className="text-[12px] text-[#68716C] mt-0.5">
-                    Clears list inside Sales page only
+                    Does not delete from Stats or PDF reports
                   </p>
                 </div>
                 <button
@@ -491,7 +546,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               </div>
 
               <p className="text-[12.5px] leading-relaxed text-[#68716C] mb-4">
-                Clears past sales from this Sales page. Your stats, store reports, and other pages remain completely untouched and preserved.
+                Hidden sales can be shown again anytime from this page. Your totals, Stats, and PDF reports remain completely unchanged.
               </p>
 
               {/* Options */}
@@ -581,7 +636,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                 >
                   {targetSalesToClear.length === 0
                     ? 'No sales to clear'
-                    : `Clear ${targetSalesToClear.length} ${targetSalesToClear.length === 1 ? 'sale' : 'sales'}`}
+                    : `Hide ${targetSalesToClear.length} ${targetSalesToClear.length === 1 ? 'sale' : 'sales'}`}
                 </button>
               </div>
             </motion.div>
@@ -589,12 +644,12 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Backup Reminder before clearing sales */}
+      {/* Backup Reminder before hiding sales */}
       <BackupReminderModal
         isOpen={showClearBackupReminder}
-        title="Clear Sales Ledger Records"
-        description={`You are about to clear ${targetSalesToClear.length} sale transaction(s) from view. Download a backup copy of your sales records first?`}
-        destructiveActionLabel="Proceed with Clear"
+        title="Hide Sales From List"
+        description={`You are about to hide ${targetSalesToClear.length} sale transaction(s) from this list (Stats & PDF reports stay intact). Download a backup copy first?`}
+        destructiveActionLabel="Hide Sales"
         onProceed={() => {
           setShowClearBackupReminder(false);
           handleExecuteClearHistory();

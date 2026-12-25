@@ -1,5 +1,4 @@
-import { Product, SaleTransaction, UserProfile, SaleItem } from '../types';
-import { validateCartStock } from '../utils/stockValidation';
+import { DraftSaleTransaction, Product, SaleTransaction, Shelf, UserProfile } from '../types';
 import {
   PRODUCTS_STORAGE_KEY,
   SALES_STORAGE_KEY,
@@ -10,19 +9,29 @@ import {
   STORE_NAME_BACKUP_KEY,
   HAS_ENTERED_NAME_KEY,
   ONBOARDED_STORAGE_KEY,
-  CLEAN_SLATE_KEY,
-  RECEIPT_SEQUENCE_KEY,
 } from '../utils/storageKeys';
 import {
   openRepositoryDB,
   closeRepositoryDB,
   migrateFromLocalStorage,
+  hasCompletedMigration,
   getAllProducts,
   getAllSales,
   saveAllProducts,
   saveAllSales,
+  putProduct,
+  putProducts,
+  deleteProduct,
+  getAllStockMovements,
+  getStockMovementsByProduct,
+  getAllShelves,
+  putShelf,
+  renameShelfInIDB,
+  deleteShelfInIDB,
+  restoreAllDataInIDB,
+  clearAllBusinessDataInIDB,
   completeSaleTransactionInIDB,
-  deleteSaleTransactionInIDB,
+  voidSaleTransactionInIDB,
   clearSalesTransactionsInIDB,
   isIndexedDBAvailable,
   getProfileFromIDB,
@@ -36,9 +45,15 @@ import {
   deleteImageMetadataFromIDB,
   checkStorageHealth,
   recoverCorruptedDatabase,
+  LOCALSTORAGE_MIGRATED_FLAG,
+  STORE_STOCK_MOVEMENTS,
+  STORE_SHELVES,
   CompleteSaleOptions,
   SaleExecutionResult,
-  DeleteSaleResult,
+  VoidSaleResult,
+  ProductMutationResult,
+  ProductWriteOptions,
+  ShelfMutationResult,
   StorageHealthReport,
   CorruptionRecoveryResult,
 } from '../db/indexedDbRepository';
@@ -58,6 +73,9 @@ const DEFAULT_PROFILE: UserProfile = {
  * Safely parses JSON from localStorage with corrupt-data protection.
  */
 function safeParseStorage<T>(key: string): { data: T | null; isCorrupted: boolean } {
+  if (typeof localStorage === 'undefined') {
+    return { data: null, isCorrupted: false };
+  }
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return { data: null, isCorrupted: false };
@@ -92,133 +110,133 @@ function deduplicateProducts(prods: Product[]): Product[] {
 }
 
 /**
- * Loads products from offline storage.
- * 
- * CRITICAL RULE: Does NOT automatically wipe valid data merely because CLEAN_SLATE_KEY
- * or another marker key is missing! If products exist, they are preserved.
+ * Reads legacy products from localStorage strictly as a READ-ONLY fallback
+ * for un-migrated users.
  */
-export function loadProducts(): Product[] {
+function readLegacyProductsFromLocalStorage(): Product[] {
   try {
     const { data } = safeParseStorage<Product[]>(PRODUCTS_STORAGE_KEY);
-    if (data && Array.isArray(data) && data.length > 0) {
-      if (typeof localStorage !== 'undefined' && !localStorage.getItem(CLEAN_SLATE_KEY)) {
-        localStorage.setItem(CLEAN_SLATE_KEY, 'true');
-      }
-      return deduplicateProducts(data);
-    }
-
-    const hasCleanSlate = localStorage.getItem(CLEAN_SLATE_KEY);
-    if (!hasCleanSlate) {
-      // New installation: mark clean slate without wiping existing keys
-      localStorage.setItem(CLEAN_SLATE_KEY, 'true');
-      return [];
-    }
-
     if (data && Array.isArray(data)) {
       return deduplicateProducts(data);
     }
   } catch (e) {
-    console.error('Failed to load products from localStorage', e);
+    console.error('Failed to read legacy products from localStorage', e);
   }
   return [];
 }
 
 /**
- * Safely persists products to storage, writing to IndexedDB and mirroring to localStorage.
+ * Reads legacy sales from localStorage strictly as a READ-ONLY fallback
+ * for un-migrated users. Only consults SALES_STORAGE_MIRROR_KEY if the
+ * primary key is missing or corrupted — an explicit empty array in primary
+ * is respected so deleted sales never resurrect.
  */
-export function saveProducts(products: Product[]): boolean {
-  try {
-    const safeProducts = products.map(({ imageUrl, ...rest }) => rest);
-    localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(safeProducts));
-    if (isIndexedDBAvailable()) {
-      saveAllProducts(products).catch((err) =>
-        console.warn('Background IndexedDB products save error:', err)
-      );
-    }
-    return true;
-  } catch (e) {
-    console.error('Failed to save products to localStorage:', e);
-    if (isIndexedDBAvailable()) {
-      saveAllProducts(products).catch((err) =>
-        console.warn('Background IndexedDB products save error after localStorage fail:', err)
-      );
-      return true;
-    }
-    return false;
-  }
-}
-
-/**
- * Loads sales from primary storage, falling back to backup mirror if corrupted.
- * 
- * CRITICAL RULE: Preserves existing sales even if CLEAN_SLATE_KEY is missing!
- */
-export function loadSales(): SaleTransaction[] {
+function readLegacySalesFromLocalStorage(): SaleTransaction[] {
   try {
     const primary = safeParseStorage<SaleTransaction[]>(SALES_STORAGE_KEY);
-    if (primary.data && Array.isArray(primary.data) && primary.data.length > 0) {
-      return primary.data;
-    }
-
-    // Mirror fallback if primary key missing or corrupted
-    const mirror = safeParseStorage<SaleTransaction[]>(SALES_STORAGE_MIRROR_KEY);
-    if (mirror.data && Array.isArray(mirror.data) && mirror.data.length > 0) {
-      console.warn('Recovered sales from backup mirror after storage issue.');
-      return mirror.data;
-    }
-
-    const hasCleanSlate = localStorage.getItem(CLEAN_SLATE_KEY);
-    if (!hasCleanSlate) {
-      localStorage.setItem(CLEAN_SLATE_KEY, 'true');
-      return [];
-    }
-
     if (primary.data && Array.isArray(primary.data)) {
       return primary.data;
     }
-    if (mirror.data && Array.isArray(mirror.data)) {
-      return mirror.data;
+
+    if (primary.data === null || primary.isCorrupted) {
+      const mirror = safeParseStorage<SaleTransaction[]>(SALES_STORAGE_MIRROR_KEY);
+      if (mirror.data && Array.isArray(mirror.data) && mirror.data.length > 0) {
+        console.warn('Recovered legacy sales from backup mirror.');
+        return mirror.data;
+      }
     }
   } catch (e) {
-    console.error('Failed to load sales from localStorage', e);
+    console.error('Failed to read legacy sales from localStorage', e);
   }
   return [];
 }
 
 /**
- * Safely persists sales to both primary and mirror storage keys, and IndexedDB.
+ * Loads products from IndexedDB first.
+ * Only falls back to localStorage for un-migrated users (when IDB is empty and migration has not run).
  */
-export function saveSales(sales: SaleTransaction[]): boolean {
-  try {
-    const serialized = JSON.stringify(sales);
-    localStorage.setItem(SALES_STORAGE_KEY, serialized);
+export async function loadProducts(overrideDb?: IDBDatabase): Promise<Product[]> {
+  if (overrideDb || isIndexedDBAvailable()) {
     try {
-      localStorage.setItem(SALES_STORAGE_MIRROR_KEY, serialized);
-    } catch {
-      // Mirror failure shouldn't abort if primary succeeded
+      const dbProducts = await getAllProducts(overrideDb);
+      if (dbProducts.length > 0) {
+        return deduplicateProducts(dbProducts);
+      }
+
+      const migrated = await hasCompletedMigration(overrideDb);
+      if (migrated) {
+        return [];
+      }
+
+      return readLegacyProductsFromLocalStorage();
+    } catch (e) {
+      console.error('Failed to load products from IndexedDB:', e);
     }
-    if (isIndexedDBAvailable()) {
-      saveAllSales(sales).catch((err) =>
-        console.warn('Background IndexedDB sales save error:', err)
-      );
-    }
-    return true;
-  } catch (e) {
-    console.error('Failed to save sales to localStorage:', e);
-    if (isIndexedDBAvailable()) {
-      saveAllSales(sales).catch((err) =>
-        console.warn('Background IndexedDB sales save error after localStorage fail:', err)
-      );
-      return true;
-    }
-    return false;
   }
+
+  const migratedInStorage =
+    typeof localStorage !== 'undefined' &&
+    localStorage.getItem(LOCALSTORAGE_MIGRATED_FLAG) === 'true';
+  if (migratedInStorage) {
+    return [];
+  }
+  return readLegacyProductsFromLocalStorage();
+}
+
+/**
+ * Loads sales from IndexedDB first.
+ * Only falls back to localStorage for un-migrated users. Once migrated, an empty
+ * IndexedDB sales store stays empty and never resurrects old mirror data.
+ */
+export async function loadSales(overrideDb?: IDBDatabase): Promise<SaleTransaction[]> {
+  if (overrideDb || isIndexedDBAvailable()) {
+    try {
+      const dbSales = await getAllSales(overrideDb);
+      if (dbSales.length > 0) {
+        return dbSales;
+      }
+
+      const migrated = await hasCompletedMigration(overrideDb);
+      if (migrated) {
+        return [];
+      }
+
+      return readLegacySalesFromLocalStorage();
+    } catch (e) {
+      console.error('Failed to load sales from IndexedDB:', e);
+    }
+  }
+
+  const migratedInStorage =
+    typeof localStorage !== 'undefined' &&
+    localStorage.getItem(LOCALSTORAGE_MIGRATED_FLAG) === 'true';
+  if (migratedInStorage) {
+    return [];
+  }
+  return readLegacySalesFromLocalStorage();
+}
+
+/**
+ * Loads user-created shelves from IndexedDB.
+ */
+export async function loadShelves(overrideDb?: IDBDatabase): Promise<Shelf[]> {
+  if (overrideDb || isIndexedDBAvailable()) {
+    try {
+      return await getAllShelves(overrideDb);
+    } catch (e) {
+      console.error('Failed to load shelves from IndexedDB:', e);
+    }
+  }
+  return [];
 }
 
 /**
  * Loads profile settings from storage with fallback recovery.
  */
 export function loadProfile(): UserProfile {
+  if (typeof localStorage === 'undefined') {
+    return DEFAULT_PROFILE;
+  }
   try {
     const saved =
       localStorage.getItem(PROFILE_STORAGE_KEY) ||
@@ -245,24 +263,26 @@ export function loadProfile(): UserProfile {
 }
 
 /**
- * Persists profile settings to localStorage and IndexedDB.
+ * Persists profile settings to IndexedDB and non-product/non-sale metadata keys in localStorage.
  */
 export function saveProfile(userProfile: UserProfile): boolean {
   try {
-    const { avatarUrl, ...profileWithoutAvatar } = userProfile;
-    const serialized = JSON.stringify(profileWithoutAvatar);
-    localStorage.setItem(PROFILE_STORAGE_KEY, serialized);
-    localStorage.setItem(PROFILE_BACKUP_KEY, serialized);
+    const { avatarUrl: _ignoredAvatar, ...profileWithoutAvatar } = userProfile;
+    if (typeof localStorage !== 'undefined') {
+      const serialized = JSON.stringify(profileWithoutAvatar);
+      localStorage.setItem(PROFILE_STORAGE_KEY, serialized);
+      localStorage.setItem(PROFILE_BACKUP_KEY, serialized);
 
-    if (userProfile.ownerName && userProfile.ownerName.trim() && userProfile.ownerName !== 'Store Owner') {
-      localStorage.setItem(OWNER_NAME_BACKUP_KEY, userProfile.ownerName);
-      localStorage.setItem(HAS_ENTERED_NAME_KEY, 'true');
-      localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
-    }
-    if (userProfile.storeName && userProfile.storeName.trim() && userProfile.storeName !== 'My Store') {
-      localStorage.setItem(STORE_NAME_BACKUP_KEY, userProfile.storeName);
-      localStorage.setItem(HAS_ENTERED_NAME_KEY, 'true');
-      localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+      if (userProfile.ownerName && userProfile.ownerName.trim() && userProfile.ownerName !== 'Store Owner') {
+        localStorage.setItem(OWNER_NAME_BACKUP_KEY, userProfile.ownerName);
+        localStorage.setItem(HAS_ENTERED_NAME_KEY, 'true');
+        localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+      }
+      if (userProfile.storeName && userProfile.storeName.trim() && userProfile.storeName !== 'My Store') {
+        localStorage.setItem(STORE_NAME_BACKUP_KEY, userProfile.storeName);
+        localStorage.setItem(HAS_ENTERED_NAME_KEY, 'true');
+        localStorage.setItem(ONBOARDED_STORAGE_KEY, 'true');
+      }
     }
 
     if (isIndexedDBAvailable()) {
@@ -282,230 +302,117 @@ export function saveProfile(userProfile: UserProfile): boolean {
 }
 
 /**
- * Atomically completes a sale transaction:
- * 1. Validates cart items against current shelf stock.
- * 2. Uses durable IndexedDB read-write transaction (when available) ensuring
- *    inventory updates and sale ledger write both persist or neither persists.
- * 3. Keeps localStorage mirror synchronized for fast boot and backwards compatibility.
+ * Atomically completes a sale transaction in IndexedDB:
+ * Validates shelf stock against live database records, allocates the receipt number,
+ * and persists inventory, sale ledger, stock movements, and receipt sequence in one transaction.
  */
 export async function completeSaleTransaction(
-  newTransaction: SaleTransaction,
-  updatedProducts: Product[],
-  currentSales: SaleTransaction[],
-  currentProducts: Product[],
+  draftTransaction: DraftSaleTransaction,
   options?: CompleteSaleOptions
 ): Promise<SaleExecutionResult> {
-  // Step 1: Validate stock
-  const validation = validateCartStock(newTransaction.items, currentProducts);
-  if (!validation.isValid) {
-    const names = validation.invalidItems.map((i) => `"${i.name}"`).join(', ');
+  if (!Array.isArray(draftTransaction.items) || draftTransaction.items.length === 0) {
     return {
       success: false,
-      error: `Cannot complete sale: ${names} ${validation.invalidItems.length === 1 ? 'is' : 'are'} out of stock.`,
+      error: 'Cannot complete sale: cart has no items.',
     };
   }
 
-  // Step 2: Use IndexedDB atomic transaction if available
-  if (isIndexedDBAvailable()) {
-    const idbResult = await completeSaleTransactionInIDB(
-      newTransaction,
-      updatedProducts,
-      currentProducts,
-      options
-    );
-
-    if (!idbResult.success) {
-      return idbResult;
-    }
-
-    // Mirror to localStorage on commit
-    try {
-      const safeProducts = updatedProducts.map(({ imageUrl, ...rest }) => rest);
-      localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(safeProducts));
-      const nextSales = [newTransaction, ...currentSales];
-      localStorage.setItem(SALES_STORAGE_KEY, JSON.stringify(nextSales));
-      localStorage.setItem(SALES_STORAGE_MIRROR_KEY, JSON.stringify(nextSales));
-
-      const match = (newTransaction.transactionNumber || '').match(/^SA-(\d+)$/i);
-      if (match) {
-        localStorage.setItem(RECEIPT_SEQUENCE_KEY, match[1]);
-      }
-    } catch {
-      // Non-fatal if localStorage quota exceeded, since IDB is our durable primary repository
-    }
-
-    return idbResult;
-  }
-
-  // Fallback for non-IndexedDB environments (SSR / test runner without IDB)
-  const previousProductsRaw = localStorage.getItem(PRODUCTS_STORAGE_KEY);
-  const previousSalesRaw = localStorage.getItem(SALES_STORAGE_KEY);
-  const previousMirrorRaw = localStorage.getItem(SALES_STORAGE_MIRROR_KEY);
-
-  const nextSales = [newTransaction, ...currentSales];
-
-  const productsSaved = saveProducts(updatedProducts);
-  if (!productsSaved) {
-    if (previousProductsRaw !== null) localStorage.setItem(PRODUCTS_STORAGE_KEY, previousProductsRaw);
+  if (!options?.db && !isIndexedDBAvailable()) {
     return {
       success: false,
-      error: 'Storage full: could not save updated inventory. Sale aborted.',
+      error: 'IndexedDB is unavailable: cannot complete sale.',
     };
   }
 
-  const salesSaved = saveSales(nextSales);
-  if (!salesSaved) {
-    if (previousProductsRaw !== null) localStorage.setItem(PRODUCTS_STORAGE_KEY, previousProductsRaw);
-    if (previousSalesRaw !== null) localStorage.setItem(SALES_STORAGE_KEY, previousSalesRaw);
-    if (previousMirrorRaw !== null) localStorage.setItem(SALES_STORAGE_MIRROR_KEY, previousMirrorRaw);
-    return {
-      success: false,
-      error: 'Storage full: could not record sale in history. Inventory unchanged.',
-    };
-  }
-
-  return {
-    success: true,
-    transaction: newTransaction,
-    updatedProducts,
-  };
+  return completeSaleTransactionInIDB(draftTransaction, options);
 }
 
 /**
- * Safely deletes a sale from history, optionally restoring the items to shelf stock.
- * Persists the resulting state atomically in IndexedDB with localStorage mirroring.
+ * Safely voids a sale transaction in IndexedDB, optionally restoring sold items to shelf stock
+ * read from the products store inside the same transaction.
  */
-export async function deleteSaleTransaction(
+export async function voidSaleTransaction(
   transactionId: string,
+  reason: string,
   currentSales: SaleTransaction[],
   currentProducts: Product[],
-  restoreStock = false
-): Promise<DeleteSaleResult> {
-  if (isIndexedDBAvailable()) {
-    const idbResult = await deleteSaleTransactionInIDB(
-      transactionId,
-      currentSales,
-      currentProducts,
-      restoreStock
-    );
-
-    if (idbResult.success) {
-      try {
-        saveProducts(idbResult.updatedProducts);
-        saveSales(idbResult.updatedSales);
-      } catch {}
-    }
-
-    return idbResult;
-  }
-
-  const saleToDelete = currentSales.find((s) => s.id === transactionId);
-  if (!saleToDelete) {
+  restoreStock = false,
+  overrideDb?: IDBDatabase
+): Promise<VoidSaleResult> {
+  if (!overrideDb && !isIndexedDBAvailable()) {
     return {
       success: false,
       updatedSales: currentSales,
       updatedProducts: currentProducts,
-      error: 'Sale transaction not found.',
+      error: 'IndexedDB is unavailable: failed to void sale.',
     };
   }
 
-  let nextProducts = currentProducts;
-  if (restoreStock && saleToDelete.items && saleToDelete.items.length > 0) {
-    nextProducts = currentProducts.map((prod) => {
-      const soldItem = saleToDelete.items.find((item) => item.productId === prod.id);
-      if (soldItem && soldItem.quantity > 0) {
-        return { ...prod, stock: prod.stock + soldItem.quantity };
-      }
-      return prod;
-    });
-  }
+  const res = await voidSaleTransactionInIDB(
+    transactionId,
+    reason,
+    restoreStock,
+    overrideDb
+  );
 
-  const nextSales = currentSales.filter((s) => s.id !== transactionId);
-
-  const previousProductsRaw = localStorage.getItem(PRODUCTS_STORAGE_KEY);
-  const previousSalesRaw = localStorage.getItem(SALES_STORAGE_KEY);
-  const previousMirrorRaw = localStorage.getItem(SALES_STORAGE_MIRROR_KEY);
-
-  const productsSaved = saveProducts(nextProducts);
-  const salesSaved = saveSales(nextSales);
-
-  if (!productsSaved || !salesSaved) {
-    if (previousProductsRaw !== null) localStorage.setItem(PRODUCTS_STORAGE_KEY, previousProductsRaw);
-    if (previousSalesRaw !== null) localStorage.setItem(SALES_STORAGE_KEY, previousSalesRaw);
-    if (previousMirrorRaw !== null) localStorage.setItem(SALES_STORAGE_MIRROR_KEY, previousMirrorRaw);
+  if (!res.success) {
     return {
-      success: false,
+      ...res,
       updatedSales: currentSales,
       updatedProducts: currentProducts,
-      error: 'Storage error: failed to update records.',
     };
   }
 
-  return {
-    success: true,
-    updatedSales: nextSales,
-    updatedProducts: nextProducts,
-    deletedSale: saleToDelete,
-  };
+  return res;
 }
 
 /**
- * Safely deletes multiple sales from history and persists the updated ledger.
+ * Safely deletes multiple sales from history in IndexedDB.
  */
 export async function clearSalesTransactions(
   saleIdsToDelete: string[],
-  currentSales: SaleTransaction[]
+  currentSales: SaleTransaction[],
+  overrideDb?: IDBDatabase
 ): Promise<{ success: boolean; updatedSales: SaleTransaction[]; error?: string }> {
   if (!saleIdsToDelete || saleIdsToDelete.length === 0) {
     return { success: true, updatedSales: currentSales };
   }
 
-  if (isIndexedDBAvailable()) {
-    const idbResult = await clearSalesTransactionsInIDB(
-      saleIdsToDelete,
-      currentSales
-    );
-
-    if (idbResult.success) {
-      try {
-        saveSales(idbResult.updatedSales);
-      } catch {}
-    }
-
-    return idbResult;
-  }
-
-  const idSet = new Set(saleIdsToDelete);
-  const nextSales = currentSales.filter((s) => !idSet.has(s.id));
-
-  const previousSalesRaw = localStorage.getItem(SALES_STORAGE_KEY);
-  const previousMirrorRaw = localStorage.getItem(SALES_STORAGE_MIRROR_KEY);
-  const saved = saveSales(nextSales);
-
-  if (!saved) {
-    if (previousSalesRaw !== null) localStorage.setItem(SALES_STORAGE_KEY, previousSalesRaw);
-    if (previousMirrorRaw !== null) localStorage.setItem(SALES_STORAGE_MIRROR_KEY, previousMirrorRaw);
+  if (!overrideDb && !isIndexedDBAvailable()) {
     return {
       success: false,
       updatedSales: currentSales,
-      error: 'Storage error: failed to update sales ledger.',
+      error: 'IndexedDB is unavailable: failed to update sales ledger.',
     };
   }
 
-  return {
-    success: true,
-    updatedSales: nextSales,
-  };
+  return clearSalesTransactionsInIDB(saleIdsToDelete, currentSales, overrideDb);
 }
 
 export {
   openRepositoryDB,
   closeRepositoryDB,
   migrateFromLocalStorage,
+  hasCompletedMigration,
   getAllProducts,
   getAllSales,
+  saveAllProducts,
+  saveAllSales,
+  putProduct,
+  putProducts,
+  deleteProduct,
+  getAllStockMovements,
+  getStockMovementsByProduct,
+  getAllShelves,
+  putShelf,
+  renameShelfInIDB,
+  deleteShelfInIDB,
+  STORE_STOCK_MOVEMENTS,
+  STORE_SHELVES,
+  restoreAllDataInIDB,
+  clearAllBusinessDataInIDB,
   completeSaleTransactionInIDB,
-  deleteSaleTransactionInIDB,
+  voidSaleTransactionInIDB,
   clearSalesTransactionsInIDB,
   isIndexedDBAvailable,
   getProfileFromIDB,
@@ -524,7 +431,10 @@ export {
 export type {
   CompleteSaleOptions,
   SaleExecutionResult,
-  DeleteSaleResult,
+  VoidSaleResult,
+  ProductMutationResult,
+  ProductWriteOptions,
+  ShelfMutationResult,
   StorageHealthReport,
   CorruptionRecoveryResult,
 };

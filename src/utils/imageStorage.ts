@@ -4,6 +4,7 @@ import {
   saveImageMetadataToIDB,
   deleteImageMetadataFromIDB,
   isIndexedDBAvailable,
+  getIDBFactory,
 } from '../db/indexedDbRepository';
 
 const DB_NAME = 'pos_offline_db';
@@ -18,15 +19,47 @@ interface ImageRecord {
 
 // In-memory cache for synchronous, zero-lag UI access
 const memoryCache: Record<string, string> = {};
+let isMemoryCacheHydrated = false;
+let hydratePromise: Promise<Record<string, string>> | null = null;
 let dbInstance: IDBDatabase | null = null;
 let isDbOpening = false;
 let dbOpenPromise: Promise<IDBDatabase | null> | null = null;
 
 /**
+ * Returns a synchronous snapshot of cached product images for instant first-frame rendering.
+ */
+export function getCachedProductImagesSnapshot(): Record<string, string> {
+  return { ...memoryCache };
+}
+
+/**
+ * Returns whether IndexedDB product images have already been loaded into memory.
+ */
+export function isProductImagesHydrated(): boolean {
+  return isMemoryCacheHydrated;
+}
+
+/**
+ * Closes cached image IndexedDB handle and clears in-memory cache (for tests/teardown).
+ */
+export function closeImageStorageDB(): void {
+  if (dbInstance) {
+    dbInstance.close();
+    dbInstance = null;
+  }
+  isDbOpening = false;
+  dbOpenPromise = null;
+  isMemoryCacheHydrated = false;
+  hydratePromise = null;
+  Object.keys(memoryCache).forEach((key) => delete memoryCache[key]);
+}
+
+/**
  * Initializes and returns the IndexedDB database instance
  */
 export async function getDB(): Promise<IDBDatabase | null> {
-  if (typeof window === 'undefined' || !window.indexedDB) {
+  const idb = getIDBFactory();
+  if (!idb) {
     return null;
   }
 
@@ -41,7 +74,7 @@ export async function getDB(): Promise<IDBDatabase | null> {
   isDbOpening = true;
   dbOpenPromise = new Promise((resolve) => {
     try {
-      const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+      const request = idb.open(DB_NAME, DB_VERSION);
 
       request.onupgradeneeded = (event) => {
         const db = (event.target as IDBOpenDBRequest).result;
@@ -276,33 +309,50 @@ export async function getProductImage(productId: string): Promise<string | null>
 }
 
 /**
- * Loads all product images from IndexedDB into memory cache for instant UI rendering.
+ * Loads all product images from IndexedDB into memory cache once for instant UI rendering.
+ * Subsequent calls return the warm in-memory cache without re-scanning IndexedDB.
  */
 export async function getAllProductImages(): Promise<Record<string, string>> {
-  try {
-    const db = await getDB();
-    if (!db) return { ...memoryCache };
-
-    return new Promise<Record<string, string>>((resolve) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.getAll();
-
-      req.onsuccess = () => {
-        const records = (req.result as ImageRecord[]) || [];
-        records.forEach((rec) => {
-          if (rec.id && rec.dataUrl) {
-            memoryCache[rec.id] = rec.dataUrl;
-          }
-        });
-        resolve({ ...memoryCache });
-      };
-
-      req.onerror = () => resolve({ ...memoryCache });
-    });
-  } catch {
+  if (isMemoryCacheHydrated) {
     return { ...memoryCache };
   }
+  if (hydratePromise) {
+    return hydratePromise;
+  }
+
+  hydratePromise = (async () => {
+    try {
+      const db = await getDB();
+      if (!db) {
+        return { ...memoryCache };
+      }
+
+      return await new Promise<Record<string, string>>((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.getAll();
+
+        req.onsuccess = () => {
+          const records = (req.result as ImageRecord[]) || [];
+          records.forEach((rec) => {
+            if (rec.id && rec.dataUrl) {
+              memoryCache[rec.id] = rec.dataUrl;
+            }
+          });
+          isMemoryCacheHydrated = true;
+          resolve({ ...memoryCache });
+        };
+
+        req.onerror = () => resolve({ ...memoryCache });
+      });
+    } catch {
+      return { ...memoryCache };
+    } finally {
+      hydratePromise = null;
+    }
+  })();
+
+  return hydratePromise;
 }
 
 /**
@@ -345,6 +395,8 @@ export async function deleteProductImage(productId: string): Promise<void> {
  * Clears all product images from IndexedDB and memory cache.
  */
 export async function clearAllProductImages(): Promise<void> {
+  isMemoryCacheHydrated = false;
+  hydratePromise = null;
   Object.keys(memoryCache).forEach((key) => delete memoryCache[key]);
   try {
     const db = await getDB();

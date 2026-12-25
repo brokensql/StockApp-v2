@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, TrendingUp, TrendingDown } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { LottieAnimation } from './LottieAnimation';
 import {
   goldMedalData,
@@ -54,8 +54,8 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
   const [isPaused, setIsPaused] = useState(false);
   const pauseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Strictly stick to the top 3 products
-  const displayItems = items.slice(0, 3);
+  // Strictly stick to the top 3 completed sold products
+  const displayItems = items.filter((item) => item.totalSold > 0).slice(0, 3);
   const totalSlides = Math.max(1, displayItems.length);
 
   // Smoothly scrolls to a specific slide index
@@ -210,9 +210,8 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
             <div className="text-[28px] sm:text-[30px] font-bold text-[#191D1A] tracking-tight leading-none tabular-nums">
               0 sold
             </div>
-            <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EDF6E7] text-[#2F7D32] text-[12px] font-semibold tabular-nums">
-              <TrendingUp size={13} strokeWidth={2.3} />
-              <span>0%</span>
+            <div className="mt-2 inline-flex items-center px-2.5 py-1 rounded-full bg-[#EDF6E7] text-[#2F7D32] text-[12px] font-semibold tabular-nums">
+              <span>0% share</span>
             </div>
           </div>
 
@@ -241,7 +240,6 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
             const medal = MEDAL_BADGES[index % MEDAL_BADGES.length];
             const bars = normalizeSevenBars(item.historyPoints);
             const maxBar = Math.max(...bars, 1);
-            const isDown = item.trendDirection === 'down';
 
             return (
               <button
@@ -272,24 +270,16 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
                   </div>
                 </div>
 
-                {/* Big Metric & Percentage Below */}
+                {/* Big Metric & Percentage Share Below */}
                 <div className="mb-4">
                   <div className="text-[28px] sm:text-[30px] font-bold text-[#191D1A] tracking-tight leading-none tabular-nums">
                     {item.totalSold} sold
                   </div>
                   <div
-                    className={`mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold tabular-nums ${
-                      isDown
-                        ? 'bg-red-50 text-[#D94841]'
-                        : 'bg-[#EDF6E7] text-[#2F7D32]'
-                    }`}
+                    title={item.trendLabel}
+                    className="mt-2 inline-flex items-center px-2.5 py-1 rounded-full bg-[#EDF6E7] text-[#2F7D32] text-[12px] font-semibold tabular-nums"
                   >
-                    {isDown ? (
-                      <TrendingDown size={13} strokeWidth={2.3} />
-                    ) : (
-                      <TrendingUp size={13} strokeWidth={2.3} />
-                    )}
-                    <span>{item.percentage}%</span>
+                    <span>{item.percentage}% share</span>
                   </div>
                 </div>
 

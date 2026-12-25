@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'motion/react';
 import {
   Store,
-  HardDrive,
   Trash2,
   Camera,
   Loader2,
@@ -10,8 +9,7 @@ import {
   Upload,
   ShieldCheck,
   AlertTriangle,
-  X,
-  Check,
+  ChevronRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { UserProfile, BackupSummary } from '../types';
@@ -38,7 +36,6 @@ interface ProfileScreenProps {
  * Strictly caps raw digits at 12 to prevent excessive numbers.
  */
 function formatTINInput(value: string): string {
-  // Enforce absolute strict limit of 12 digits
   const digits = value.replace(/\D/g, '').slice(0, 12);
   if (!digits) return '';
 
@@ -62,6 +59,17 @@ const DEFAULT_PROFILE: UserProfile = {
   currency: 'PHP (₱)',
 };
 
+const BUSINESS_TYPES = [
+  'Retail & Grocery',
+  'Sari-Sari Store',
+  'Supermarket & Convenience',
+  'Bakery & Food Stand',
+  'Wholesale & Distribution',
+  'General Merchandising',
+];
+
+type EditableField = 'storeName' | 'ownerName' | 'businessType' | 'tinNumber';
+
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   profile = DEFAULT_PROFILE,
   onUpdateProfile,
@@ -69,7 +77,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 }) => {
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [formData, setFormData] = useState<UserProfile>(profile);
-  const [editingField, setEditingField] = useState<'storeName' | 'ownerName' | 'businessType' | 'tinNumber' | null>(null);
+  const [editingField, setEditingField] = useState<EditableField | null>(null);
   const [tempValue, setTempValue] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const restoreFileInputRef = useRef<HTMLInputElement>(null);
@@ -131,12 +139,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     }
   };
 
-  const handleStartEdit = (field: 'storeName' | 'ownerName' | 'businessType' | 'tinNumber') => {
+  const handleStartEdit = (field: EditableField) => {
     setEditingField(field);
     setTempValue(formData[field] || '');
   };
 
-  const handleSaveField = (field: 'storeName' | 'ownerName' | 'businessType' | 'tinNumber') => {
+  const handleSaveField = (field: EditableField) => {
     const trimmed = tempValue.trim();
     if (field === 'storeName' && !trimmed) {
       toast.error('Store name cannot be empty.');
@@ -151,9 +159,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       }
     }
 
-    const finalValue = field === 'tinNumber'
-      ? (trimmed ? formatTINInput(trimmed.replace(/\D/g, '').slice(0, 12)) : '')
-      : (trimmed || (field === 'ownerName' ? 'Store Owner' : formData[field]));
+    const finalValue =
+      field === 'tinNumber'
+        ? trimmed
+          ? formatTINInput(trimmed.replace(/\D/g, '').slice(0, 12))
+          : ''
+        : trimmed || (field === 'ownerName' ? 'Store Owner' : formData[field]);
 
     const updated: UserProfile = {
       ...formData,
@@ -219,8 +230,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="w-full max-w-[430px] mx-auto px-5 pt-3 sm:pt-4"
-      style={{ paddingBottom: 'calc(6.5rem + env(safe-area-inset-bottom, 0px))' }}
+      className="w-full max-w-[430px] mx-auto px-5 pt-2"
+      style={{ paddingBottom: 'calc(6.75rem + env(safe-area-inset-bottom, 0px))' }}
     >
       {/* Hidden File Inputs */}
       <input
@@ -240,27 +251,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         aria-hidden="true"
       />
 
-      {/* Top Profile Avatar & Store Header */}
-      <div className="flex flex-col items-center text-center pt-2 pb-5">
-        <div className="relative mb-3">
+      {/* Open Store Identity Header (green theme, no enclosing card) */}
+      <div className="flex flex-col items-center text-center pt-3 pb-7">
+        <div className="relative mb-3.5">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploadingPhoto}
-            aria-label="Change photo"
-            className="w-20 h-20 rounded-full bg-[#F4F4F5] border-2 border-white shadow-sm overflow-hidden flex items-center justify-center text-[#18181B] transition-transform active:scale-95 cursor-pointer relative group focus:outline-none"
+            aria-label="Change store photo"
+            className="w-[88px] h-[88px] rounded-full bg-[#E8F3E8] ring-4 ring-white shadow-[0_8px_24px_rgba(47,125,50,0.14)] overflow-hidden flex items-center justify-center text-[#2F7D32] transition-transform active:scale-95 cursor-pointer relative group focus-visible:outline-none focus-visible:ring-[#2F7D32]"
           >
             {formData.avatarUrl ? (
               <img
                 src={formData.avatarUrl}
                 alt={formData.storeName}
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover select-none"
               />
             ) : (
-              <Store size={34} strokeWidth={1.8} className="text-[#18181B]" />
+              <Store size={36} strokeWidth={1.8} className="text-[#2F7D32]" />
             )}
-            <div className="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-              <Camera size={18} className="text-white" />
+            <div className="absolute inset-0 bg-[#2F7D32]/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+              <Camera size={20} className="text-white" />
             </div>
           </button>
 
@@ -268,50 +280,49 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploadingPhoto}
-            aria-label="Upload photo"
-            className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-[#18181B] hover:bg-[#27272A] text-white flex items-center justify-center shadow-xs border-2 border-white cursor-pointer transition-colors"
+            aria-label="Upload store photo"
+            className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#2F7D32] hover:bg-[#256B29] text-white flex items-center justify-center shadow-sm ring-2 ring-white cursor-pointer transition-colors active:scale-95"
           >
             {isUploadingPhoto ? (
-              <Loader2 size={11} className="animate-spin" />
+              <Loader2 size={13} className="animate-spin" />
             ) : (
-              <Camera size={11} strokeWidth={2.4} />
+              <Camera size={13} strokeWidth={2.2} />
             )}
           </button>
         </div>
 
-        <h1 className="text-[20px] font-bold text-[#18181B] tracking-tight leading-snug">
+        <h2 className="text-[22px] font-bold text-[#202522] tracking-[-0.02em] leading-snug text-balance">
           {formData.storeName || 'My Store'}
-        </h1>
-        <p className="text-[13.5px] text-[#71717A] mt-0.5 font-medium">
-          {formData.ownerName || 'Store Owner'}
+        </h2>
+        <p className="text-[13px] text-[#68716C] mt-1 font-medium">
+          <span>{formData.ownerName || 'Store Owner'}</span>
+          <span className="mx-1.5 text-[#C3C9C4]" aria-hidden="true">·</span>
+          <span>{formData.businessType || 'Retail & Grocery'}</span>
         </p>
       </div>
 
-      {/* Main Sections */}
-      <div className="space-y-4.5">
-        {/* Store Info Section - Single Clean Surface (No Box-in-Box, Seamless Inline Edit) */}
-        <div>
-          <div className="flex items-center justify-between px-1 mb-1.5">
-            <p className="text-[12px] font-semibold text-[#71717A]">
-              Store info
-            </p>
-            {editingField && (
-              <span className="text-[11px] font-medium text-[#71717A]">
-                Editing {editingField === 'storeName' ? 'store name' : editingField === 'ownerName' ? 'owner' : editingField === 'businessType' ? 'category' : 'TIN'}
-              </span>
-            )}
-          </div>
+      {/* Two Clean Grouped Sections */}
+      <div className="space-y-6">
+        {/* Section 1: Store Details */}
+        <section aria-label="Store details">
+          <h3 className="text-[12.5px] font-semibold text-[#68716C] px-1 mb-2">
+            Store details
+          </h3>
 
-          <div className="bg-white border border-[#E4E4E7] rounded-2xl px-4 divide-y divide-[#F4F4F5] shadow-xs">
-            {/* 1. Store Name Row */}
-            <div className="py-3">
+          <div className="bg-white border border-[#E1E6E2] rounded-3xl px-4 divide-y divide-[#EEF1EE]">
+            {/* Store Name */}
+            <div className="py-3.5">
               {editingField === 'storeName' ? (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <label className="text-[11px] font-medium text-[#71717A] block mb-0.5">
-                      Store Name
+                    <label
+                      htmlFor="profile-store-name-input"
+                      className="text-[11.5px] font-medium text-[#2F7D32] block mb-1"
+                    >
+                      Store name
                     </label>
                     <input
+                      id="profile-store-name-input"
                       type="text"
                       autoFocus
                       value={tempValue}
@@ -320,41 +331,41 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         if (e.key === 'Enter') handleSaveField('storeName');
                         if (e.key === 'Escape') setEditingField(null);
                       }}
-                      className="w-full bg-transparent border-b border-[#18181B] pb-0.5 pt-0.5 text-[14px] font-semibold text-[#18181B] focus:outline-none placeholder:text-[#A1A1AA]"
+                      className="w-full bg-transparent border-b-[1.5px] border-[#2F7D32] pb-1 text-[14.5px] font-semibold text-[#202522] focus:outline-none placeholder:text-[#929A95]"
                       placeholder="Enter store name"
                     />
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0 pt-3">
+                  <div className="flex items-center gap-1.5 shrink-0 pt-4">
                     <button
                       type="button"
                       onClick={() => setEditingField(null)}
-                      className="px-2 py-1 text-[12px] font-medium text-[#71717A] hover:text-[#18181B] rounded-md hover:bg-[#F4F4F5] transition-colors cursor-pointer"
+                      className="h-9 px-3 text-[12.5px] font-medium text-[#68716C] hover:text-[#202522] rounded-xl hover:bg-[#F4F6F4] transition-colors cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSaveField('storeName')}
-                      className="px-3 py-1 bg-[#18181B] hover:bg-[#27272A] text-white text-[12px] font-semibold rounded-md shadow-xs active:scale-95 transition-all cursor-pointer"
+                      className="h-9 px-3.5 bg-[#2F7D32] hover:bg-[#256B29] text-white text-[12.5px] font-semibold rounded-xl active:scale-95 transition-all cursor-pointer"
                     >
                       Save
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 min-h-[44px]">
                   <div className="min-w-0 flex-1">
-                    <span className="text-[11.5px] font-medium text-[#71717A] block">
-                      Store Name
+                    <span className="text-[12px] font-medium text-[#68716C] block">
+                      Store name
                     </span>
-                    <span className="text-[14px] font-semibold text-[#18181B] truncate block mt-0.5">
+                    <span className="text-[14.5px] font-semibold text-[#202522] truncate block mt-0.5">
                       {formData.storeName || 'My Store'}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleStartEdit('storeName')}
-                    className="text-[12.5px] font-medium text-[#71717A] hover:text-[#18181B] px-2.5 py-1 rounded-lg hover:bg-[#F4F4F5] active:scale-95 transition-all cursor-pointer shrink-0"
+                    className="h-9 px-3 text-[13px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
                   >
                     Edit
                   </button>
@@ -362,15 +373,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               )}
             </div>
 
-            {/* 2. Owner Row */}
-            <div className="py-3">
+            {/* Owner */}
+            <div className="py-3.5">
               {editingField === 'ownerName' ? (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <label className="text-[11px] font-medium text-[#71717A] block mb-0.5">
-                      Owner Name
+                    <label
+                      htmlFor="profile-owner-name-input"
+                      className="text-[11.5px] font-medium text-[#2F7D32] block mb-1"
+                    >
+                      Owner
                     </label>
                     <input
+                      id="profile-owner-name-input"
                       type="text"
                       autoFocus
                       value={tempValue}
@@ -379,41 +394,41 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         if (e.key === 'Enter') handleSaveField('ownerName');
                         if (e.key === 'Escape') setEditingField(null);
                       }}
-                      className="w-full bg-transparent border-b border-[#18181B] pb-0.5 pt-0.5 text-[14px] font-semibold text-[#18181B] focus:outline-none placeholder:text-[#A1A1AA]"
+                      className="w-full bg-transparent border-b-[1.5px] border-[#2F7D32] pb-1 text-[14.5px] font-semibold text-[#202522] focus:outline-none placeholder:text-[#929A95]"
                       placeholder="Enter owner name"
                     />
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0 pt-3">
+                  <div className="flex items-center gap-1.5 shrink-0 pt-4">
                     <button
                       type="button"
                       onClick={() => setEditingField(null)}
-                      className="px-2 py-1 text-[12px] font-medium text-[#71717A] hover:text-[#18181B] rounded-md hover:bg-[#F4F4F5] transition-colors cursor-pointer"
+                      className="h-9 px-3 text-[12.5px] font-medium text-[#68716C] hover:text-[#202522] rounded-xl hover:bg-[#F4F6F4] transition-colors cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={() => handleSaveField('ownerName')}
-                      className="px-3 py-1 bg-[#18181B] hover:bg-[#27272A] text-white text-[12px] font-semibold rounded-md shadow-xs active:scale-95 transition-all cursor-pointer"
+                      className="h-9 px-3.5 bg-[#2F7D32] hover:bg-[#256B29] text-white text-[12.5px] font-semibold rounded-xl active:scale-95 transition-all cursor-pointer"
                     >
                       Save
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 min-h-[44px]">
                   <div className="min-w-0 flex-1">
-                    <span className="text-[11.5px] font-medium text-[#71717A] block">
+                    <span className="text-[12px] font-medium text-[#68716C] block">
                       Owner
                     </span>
-                    <span className="text-[14px] font-semibold text-[#18181B] truncate block mt-0.5">
+                    <span className="text-[14.5px] font-semibold text-[#202522] truncate block mt-0.5">
                       {formData.ownerName || 'Store Owner'}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleStartEdit('ownerName')}
-                    className="text-[12.5px] font-medium text-[#71717A] hover:text-[#18181B] px-2.5 py-1 rounded-lg hover:bg-[#F4F4F5] active:scale-95 transition-all cursor-pointer shrink-0"
+                    className="h-9 px-3 text-[13px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
                   >
                     Edit
                   </button>
@@ -421,15 +436,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               )}
             </div>
 
-            {/* 3. Category Row */}
-            <div className="py-3">
+            {/* Business Type */}
+            <div className="py-3.5">
               {editingField === 'businessType' ? (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <label className="text-[11px] font-medium text-[#71717A] block mb-0.5">
-                      Category
+                    <label
+                      htmlFor="profile-business-type-select"
+                      className="text-[11.5px] font-medium text-[#2F7D32] block mb-1"
+                    >
+                      Business type
                     </label>
                     <select
+                      id="profile-business-type-select"
                       autoFocus
                       value={formData.businessType}
                       onChange={(e) => {
@@ -443,42 +462,41 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                           onUpdateProfile(updated);
                         }
                         setEditingField(null);
-                        toast.success('Category updated');
+                        toast.success('Business type updated');
                       }}
-                      className="w-full bg-transparent border-b border-[#18181B] pb-0.5 pt-0.5 text-[14px] font-semibold text-[#18181B] focus:outline-none cursor-pointer"
+                      className="w-full bg-transparent border-b-[1.5px] border-[#2F7D32] pb-1 text-[14.5px] font-semibold text-[#202522] focus:outline-none cursor-pointer"
                     >
-                      <option value="Retail & Grocery">Retail & Grocery</option>
-                      <option value="Sari-Sari Store">Sari-Sari Store</option>
-                      <option value="Supermarket & Convenience">Supermarket & Convenience</option>
-                      <option value="Bakery & Food Stand">Bakery & Food Stand</option>
-                      <option value="Wholesale & Distribution">Wholesale & Distribution</option>
-                      <option value="General Merchandising">General Merchandising</option>
+                      {BUSINESS_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                          {type}
+                        </option>
+                      ))}
                     </select>
                   </div>
-                  <div className="shrink-0 pt-3">
+                  <div className="shrink-0 pt-4">
                     <button
                       type="button"
                       onClick={() => setEditingField(null)}
-                      className="px-2.5 py-1 text-[12px] font-medium text-[#71717A] hover:text-[#18181B] rounded-md hover:bg-[#F4F4F5] transition-colors cursor-pointer"
+                      className="h-9 px-3 text-[12.5px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl transition-colors cursor-pointer"
                     >
                       Done
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 min-h-[44px]">
                   <div className="min-w-0 flex-1">
-                    <span className="text-[11.5px] font-medium text-[#71717A] block">
-                      Category
+                    <span className="text-[12px] font-medium text-[#68716C] block">
+                      Business type
                     </span>
-                    <span className="text-[14px] font-semibold text-[#18181B] truncate block mt-0.5">
+                    <span className="text-[14.5px] font-semibold text-[#202522] truncate block mt-0.5">
                       {formData.businessType || 'Retail & Grocery'}
                     </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setEditingField('businessType')}
-                    className="text-[12.5px] font-medium text-[#71717A] hover:text-[#18181B] px-2.5 py-1 rounded-lg hover:bg-[#F4F4F5] active:scale-95 transition-all cursor-pointer shrink-0"
+                    onClick={() => handleStartEdit('businessType')}
+                    className="h-9 px-3 text-[13px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
                   >
                     Edit
                   </button>
@@ -486,73 +504,80 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               )}
             </div>
 
-            {/* 4. Tax Identification Number (TIN) Row - Strict 12-Digit Limit & Seamless Inline Edit */}
-            <div className="py-3">
+            {/* TIN Number */}
+            <div className="py-3.5">
               {editingField === 'tinNumber' ? (
                 <div>
                   <div className="flex items-center justify-between gap-3 mb-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <label className="text-[11px] font-medium text-[#71717A] truncate">
-                        TIN Number
+                      <label
+                        htmlFor="profile-tin-input"
+                        className="text-[11.5px] font-medium text-[#2F7D32] truncate"
+                      >
+                        TIN number
                       </label>
-                      <span className={`text-[10px] font-mono ${tempValue.replace(/\D/g, '').length >= 12 ? 'text-[#18181B] font-semibold' : 'text-[#71717A]'}`}>
-                        ({tempValue.replace(/\D/g, '').length}/12 max)
+                      <span
+                        className={`text-[11px] font-mono tabular-nums ${
+                          tempValue.replace(/\D/g, '').length >= 12
+                            ? 'text-[#2F7D32] font-semibold'
+                            : 'text-[#68716C]'
+                        }`}
+                      >
+                        {tempValue.replace(/\D/g, '').length}/12
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => setEditingField(null)}
-                        className="px-2 py-1 text-[12px] font-medium text-[#71717A] hover:text-[#18181B] rounded-md hover:bg-[#F4F4F5] transition-colors cursor-pointer"
+                        className="h-9 px-3 text-[12.5px] font-medium text-[#68716C] hover:text-[#202522] rounded-xl hover:bg-[#F4F6F4] transition-colors cursor-pointer"
                       >
                         Cancel
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSaveField('tinNumber')}
-                        className="px-3 py-1 bg-[#18181B] hover:bg-[#27272A] text-white text-[12px] font-semibold rounded-md shadow-xs active:scale-95 transition-all cursor-pointer"
+                        className="h-9 px-3.5 bg-[#2F7D32] hover:bg-[#256B29] text-white text-[12.5px] font-semibold rounded-xl active:scale-95 transition-all cursor-pointer"
                       >
                         Save
                       </button>
                     </div>
                   </div>
 
-                  <div className="relative">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoFocus
-                      maxLength={15}
-                      value={tempValue}
-                      onChange={(e) => {
-                        // Strictly limit raw digits to maximum 12 digits
-                        const inputDigits = e.target.value.replace(/\D/g, '').slice(0, 12);
-                        setTempValue(formatTINInput(inputDigits));
-                      }}
-                      onKeyDown={(e) => {
-                        // Prevent entering more numbers once limit of 12 digits is reached
-                        const currentDigits = tempValue.replace(/\D/g, '');
-                        const isDigit = /^\d$/.test(e.key);
-                        const hasSelection = typeof window !== 'undefined' && !!window.getSelection()?.toString();
-                        if (isDigit && currentDigits.length >= 12 && !hasSelection) {
-                          e.preventDefault();
-                          return;
-                        }
-                        if (e.key === 'Enter') handleSaveField('tinNumber');
-                        if (e.key === 'Escape') setEditingField(null);
-                      }}
-                      className="w-full bg-transparent border-b border-[#18181B] pb-1 pt-0.5 text-[14px] font-semibold font-mono tracking-wide text-[#18181B] focus:outline-none placeholder:text-[#A1A1AA]"
-                      placeholder="000-000-000-000"
-                    />
-                  </div>
+                  <input
+                    id="profile-tin-input"
+                    type="text"
+                    inputMode="numeric"
+                    autoFocus
+                    maxLength={15}
+                    value={tempValue}
+                    onChange={(e) => {
+                      const inputDigits = e.target.value.replace(/\D/g, '').slice(0, 12);
+                      setTempValue(formatTINInput(inputDigits));
+                    }}
+                    onKeyDown={(e) => {
+                      const currentDigits = tempValue.replace(/\D/g, '');
+                      const isDigit = /^\d$/.test(e.key);
+                      const hasSelection =
+                        typeof window !== 'undefined' && !!window.getSelection()?.toString();
+                      if (isDigit && currentDigits.length >= 12 && !hasSelection) {
+                        e.preventDefault();
+                        return;
+                      }
+                      if (e.key === 'Enter') handleSaveField('tinNumber');
+                      if (e.key === 'Escape') setEditingField(null);
+                    }}
+                    className="w-full bg-transparent border-b-[1.5px] border-[#2F7D32] pb-1 pt-0.5 text-[14.5px] font-semibold font-mono tracking-wide text-[#202522] tabular-nums focus:outline-none placeholder:text-[#929A95]"
+                    placeholder="000-000-000-000"
+                  />
 
-                  <div className="flex items-center justify-between text-[10.5px] text-[#71717A] mt-1.5">
+                  <div className="flex items-center justify-between text-[11.5px] text-[#68716C] mt-1.5">
                     <span>9 to 12 digits (e.g. 123-456-789-000)</span>
                     {tempValue.trim() && (
                       <button
                         type="button"
                         onClick={() => setTempValue('')}
-                        className="text-[#71717A] hover:text-[#DC2626] transition-colors cursor-pointer"
+                        className="font-medium text-[#D94841] hover:underline transition-colors cursor-pointer"
                       >
                         Clear
                       </button>
@@ -560,17 +585,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3 min-h-[44px]">
                   <div className="min-w-0 flex-1">
-                    <span className="text-[11.5px] font-medium text-[#71717A] block">
+                    <span className="text-[12px] font-medium text-[#68716C] block">
                       Tax Identification Number (TIN)
                     </span>
                     {formData.tinNumber ? (
-                      <span className="text-[14px] font-semibold text-[#18181B] font-mono tracking-tight truncate block mt-0.5">
+                      <span className="text-[14.5px] font-semibold text-[#202522] font-mono tracking-tight tabular-nums truncate block mt-0.5">
                         {formData.tinNumber}
                       </span>
                     ) : (
-                      <span className="text-[13px] font-normal text-[#A1A1AA] italic block mt-0.5">
+                      <span className="text-[13.5px] text-[#929A95] block mt-0.5">
                         Not set
                       </span>
                     )}
@@ -578,7 +603,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => handleStartEdit('tinNumber')}
-                    className="text-[12.5px] font-medium text-[#71717A] hover:text-[#18181B] px-2.5 py-1 rounded-lg hover:bg-[#F4F4F5] active:scale-95 transition-all cursor-pointer shrink-0"
+                    className="h-9 px-3 text-[13px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
                   >
                     {formData.tinNumber ? 'Edit' : 'Add'}
                   </button>
@@ -586,109 +611,126 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* System Storage Container */}
-        <div>
-          <p className="text-[12px] font-semibold text-[#71717A] px-1 mb-1.5">
-            Storage
-          </p>
-          <div className="bg-white border border-[#E4E4E7] rounded-2xl px-4 py-3 shadow-xs flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <HardDrive size={16} className="text-[#71717A]" />
-              <span className="text-[13.5px] text-[#71717A]">Database</span>
-            </div>
-            <span className="text-[13px] font-semibold text-[#18181B]">
-              Local and offline
-            </span>
-          </div>
-        </div>
+        {/* Section 2: Data & Storage (single unified surface combining Storage, Backups, and Health) */}
+        <section aria-label="Data and storage">
+          <h3 className="text-[12.5px] font-semibold text-[#68716C] px-1 mb-2">
+            Data &amp; storage
+          </h3>
 
-        {/* Backup & Tools */}
-        <div>
-          <p className="text-[12px] font-semibold text-[#71717A] px-1 mb-1.5">
-            Backups
-          </p>
-
-          <div className="grid grid-cols-3 gap-2">
-            {/* Export Button */}
+          <div className="bg-white border border-[#E1E6E2] rounded-3xl overflow-hidden divide-y divide-[#EEF1EE]">
+            {/* Export Backup */}
             <button
               type="button"
               onClick={handleExportBackup}
               disabled={isExporting}
-              className="p-3 bg-white hover:bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#D4D4D8] rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-[0.98] disabled:opacity-60"
+              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#F7FAF7] active:bg-[#EDF6E7]/70 transition-colors cursor-pointer disabled:opacity-60 text-left"
             >
-              <div className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center">
-                {isExporting ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <Download size={16} strokeWidth={2.2} />
-                )}
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                  {isExporting ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <Download size={18} strokeWidth={2.1} />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[14.5px] font-semibold text-[#202522] leading-snug truncate">
+                    Export backup
+                  </p>
+                  <p className="text-[12px] text-[#68716C] mt-0.5 truncate">
+                    Save a copy of your store data
+                  </p>
+                </div>
               </div>
-              <span className="text-[12px] font-semibold text-[#18181B] leading-tight">
-                Export
-              </span>
+              <ChevronRight size={18} className="text-[#929A95] shrink-0" />
             </button>
 
-            {/* Restore Button */}
+            {/* Restore Backup */}
             <button
               type="button"
               onClick={() => restoreFileInputRef.current?.click()}
               disabled={isRestoring}
-              className="p-3 bg-white hover:bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#D4D4D8] rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-[0.98] disabled:opacity-60"
+              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#F7FAF7] active:bg-[#EDF6E7]/70 transition-colors cursor-pointer disabled:opacity-60 text-left"
             >
-              <div className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center">
-                {isRestoring ? (
-                  <Upload size={16} strokeWidth={2.2} />
-                ) : (
-                  <Upload size={16} strokeWidth={2.2} />
-                )}
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                  {isRestoring ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <Upload size={18} strokeWidth={2.1} />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[14.5px] font-semibold text-[#202522] leading-snug truncate">
+                    Restore backup
+                  </p>
+                  <p className="text-[12px] text-[#68716C] mt-0.5 truncate">
+                    Load data from a saved file
+                  </p>
+                </div>
               </div>
-              <span className="text-[12px] font-semibold text-[#18181B] leading-tight">
-                Restore
-              </span>
+              <ChevronRight size={18} className="text-[#929A95] shrink-0" />
             </button>
 
-            {/* Storage Health Button */}
+            {/* Storage Health & Offline Status */}
             <button
               type="button"
               onClick={() => setShowHealthModal(true)}
-              className="p-3 bg-white hover:bg-[#FAFAFA] border border-[#E4E4E7] hover:border-[#D4D4D8] rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-[0.98]"
+              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#F7FAF7] active:bg-[#EDF6E7]/70 transition-colors cursor-pointer text-left"
             >
-              <div className="w-8 h-8 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center">
-                <ShieldCheck size={16} strokeWidth={2.2} />
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                  <ShieldCheck size={18} strokeWidth={2.1} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[14.5px] font-semibold text-[#202522] leading-snug truncate">
+                    Storage health
+                  </p>
+                  <p className="text-[12px] text-[#68716C] mt-0.5 truncate">
+                    Stored locally · Works offline
+                  </p>
+                </div>
               </div>
-              <span className="text-[12px] font-semibold text-[#18181B] leading-tight">
-                Health
-              </span>
+              <ChevronRight size={18} className="text-[#929A95] shrink-0" />
             </button>
           </div>
 
           {/* Pending Restore Preview */}
           {pendingRestore && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="mt-2.5 p-3.5 bg-white border border-[#E4E4E7] rounded-2xl shadow-xs space-y-2.5"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              className="mt-3 p-4 bg-white border border-[#E1E6E2] rounded-2xl space-y-3"
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle size={15} className="text-[#D97706]" />
-                  <span className="text-[13px] font-semibold text-[#18181B] truncate">
-                    {pendingRestore.storeName}
-                  </span>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <AlertTriangle size={16} className="text-[#C88412] shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] font-semibold text-[#202522] truncate">
+                      {pendingRestore.storeName}
+                    </p>
+                    <p className="text-[12px] text-[#68716C] mt-0.5 tabular-nums">
+                      {pendingRestore.productCount} items · {pendingRestore.salesCount} sales
+                      {(pendingRestore.loanCount || 0) > 0
+                        ? ` · ${pendingRestore.loanCount} loans`
+                        : ''}
+                      {(pendingRestore.expenseCount || 0) > 0
+                        ? ` · ${pendingRestore.expenseCount} expenses`
+                        : ''}
+                    </p>
+                  </div>
                 </div>
-                <span className="text-[11px] text-[#71717A]">
-                  {pendingRestore.productCount} items · {pendingRestore.salesCount} sales
-                </span>
               </div>
 
-              <div className="flex gap-2 pt-0.5">
+              <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setPendingRestore(null)}
                   disabled={isRestoring}
-                  className="flex-1 py-1.5 rounded-xl border border-[#E4E4E7] text-[12px] font-medium text-[#18181B] hover:bg-[#F4F4F5] transition-colors cursor-pointer"
+                  className="flex-1 h-10 rounded-xl border border-[#E1E6E2] text-[13px] font-medium text-[#202522] hover:bg-[#F4F6F4] transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -696,32 +738,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   type="button"
                   onClick={() => setShowRestoreBackupReminder(true)}
                   disabled={isRestoring}
-                  className="flex-1 py-1.5 rounded-xl bg-[#18181B] hover:bg-[#27272A] text-white text-[12px] font-semibold transition-colors cursor-pointer shadow-xs flex items-center justify-center gap-1"
+                  className="flex-1 h-10 rounded-xl bg-[#2F7D32] hover:bg-[#256B29] text-white text-[13px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   {isRestoring ? (
                     <>
-                      <Loader2 size={13} className="animate-spin" />
+                      <Loader2 size={14} className="animate-spin" />
                       <span>Restoring...</span>
                     </>
                   ) : (
-                    <span>Apply Restore</span>
+                    <span>Apply restore</span>
                   )}
                 </button>
               </div>
             </motion.div>
           )}
-        </div>
+        </section>
 
-        {/* Reset Action */}
+        {/* Quiet Destructive Reset Action (no container) */}
         {onResetAllData && (
-          <div className="pt-2">
+          <div className="pt-1 flex justify-center">
             <button
               id="clear-all-data-button"
               type="button"
               onClick={() => setShowResetBackupReminder(true)}
-              className="w-full py-2.5 rounded-xl text-[13px] font-medium text-[#DC2626] hover:bg-red-50/70 border border-transparent hover:border-red-100 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="h-11 px-5 rounded-xl text-[13.5px] font-medium text-[#D94841] hover:bg-[#FDF0EF] active:bg-[#FADBD8] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Trash2 size={14} />
+              <Trash2 size={15} strokeWidth={2} />
               <span>Reset all data</span>
             </button>
           </div>

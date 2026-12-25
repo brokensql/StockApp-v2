@@ -102,7 +102,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
     switch (report.status) {
       case 'healthy':
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-200 text-[12px] font-semibold">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8F3E8] text-[#2F7D32] border border-[#C9E2CA] text-[12px] font-semibold">
             <ShieldCheck size={14} />
             <span>Optimal Health (ACID Protected)</span>
           </span>
@@ -155,8 +155,8 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
           {/* Header */}
           <div className="px-5 py-4 border-b border-[#EAEFEA] flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-800">
-                <HardDrive size={18} />
+              <div className="w-9 h-9 rounded-full bg-[#E8F3E8] flex items-center justify-center text-[#2F7D32] shrink-0">
+                <HardDrive size={18} strokeWidth={2.1} />
               </div>
               <div>
                 <h3 className="text-[16px] font-semibold text-[#202522]">Storage Health & Quota</h3>
@@ -176,7 +176,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
           <div className="p-5 overflow-y-auto space-y-4">
             {loading ? (
               <div className="py-12 flex flex-col items-center justify-center text-[#68716C] gap-3">
-                <Loader2 size={28} className="animate-spin text-zinc-800" />
+                <Loader2 size={28} className="animate-spin text-[#2F7D32]" />
                 <p className="text-[13px] font-medium">Scanning IndexedDB stores and quota...</p>
               </div>
             ) : report ? (
@@ -191,7 +191,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                     type="button"
                     onClick={runHealthCheck}
                     disabled={loading}
-                    className="p-2 text-[#556057] hover:text-[#202522] hover:bg-white rounded-lg border border-[#E1E6E2] transition-colors cursor-pointer"
+                    className="p-2 text-[#2F7D32] hover:bg-[#E8F3E8] rounded-lg border border-[#E1E6E2] transition-colors cursor-pointer"
                     title="Refresh diagnostics"
                   >
                     <RefreshCw size={15} />
@@ -213,7 +213,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                           ? 'bg-[#D94841]'
                           : report.quota.percentUsed > 75
                           ? 'bg-[#E65100]'
-                          : 'bg-zinc-800'
+                          : 'bg-[#2F7D32]'
                       }`}
                       style={{ width: `${Math.max(4, Math.min(100, report.quota.percentUsed))}%` }}
                     />
@@ -228,37 +228,37 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
-                      <Layers size={13} className="text-zinc-600" />
+                      <Layers size={13} className="text-[#2F7D32]" />
                       <span>Products</span>
                     </div>
-                    <p className="text-[18px] font-bold text-[#202522]">
+                    <p className="text-[18px] font-bold text-[#202522] tabular-nums">
                       {report.stores.productsCount}
                     </p>
                   </div>
 
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
-                      <FileText size={13} className="text-zinc-600" />
+                      <FileText size={13} className="text-[#2F7D32]" />
                       <span>Sales Ledger</span>
                     </div>
-                    <p className="text-[18px] font-bold text-[#202522]">
+                    <p className="text-[18px] font-bold text-[#202522] tabular-nums">
                       {report.stores.salesCount}
                     </p>
                   </div>
 
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
-                      <ImageIcon size={13} className="text-zinc-600" />
+                      <ImageIcon size={13} className="text-[#2F7D32]" />
                       <span>Image Assets</span>
                     </div>
-                    <p className="text-[18px] font-bold text-[#202522]">
+                    <p className="text-[18px] font-bold text-[#202522] tabular-nums">
                       {report.stores.imageCount}
                     </p>
                   </div>
 
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
-                      <UserCheck size={13} className="text-zinc-600" />
+                      <UserCheck size={13} className="text-[#2F7D32]" />
                       <span>Profile</span>
                     </div>
                     <p className="text-[13px] font-semibold text-[#202522]">
@@ -268,10 +268,10 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
 
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl col-span-2 sm:col-span-2">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
-                      <Database size={13} className="text-zinc-600" />
+                      <Database size={13} className="text-[#2F7D32]" />
                       <span>Receipt Sequence Counter</span>
                     </div>
-                    <p className="text-[14px] font-semibold text-[#202522]">
+                    <p className="text-[14px] font-semibold text-[#202522] tabular-nums">
                       SA-{String(report.stores.receiptSequence).padStart(2, '0')}
                     </p>
                   </div>
@@ -291,16 +291,16 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                     </ul>
                   </div>
                 ) : (
-                  <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl flex items-center gap-2.5 text-zinc-800 text-[12px]">
-                    <CheckCircle2 size={16} className="flex-shrink-0 text-zinc-700" />
+                  <div className="p-3 bg-[#E8F3E8]/60 border border-[#C9E2CA] rounded-xl flex items-center gap-2.5 text-[#202522] text-[12px]">
+                    <CheckCircle2 size={16} className="flex-shrink-0 text-[#2F7D32]" />
                     <span>0 corruption issues detected. All ACID invariants verified.</span>
                   </div>
                 )}
 
                 {/* Repair Result Banner */}
                 {repairResult && (
-                  <div className="p-3.5 bg-zinc-50 border border-zinc-200 rounded-xl text-[12px] text-zinc-800 space-y-1">
-                    <p className="font-semibold flex items-center gap-1.5">
+                  <div className="p-3.5 bg-[#E8F3E8]/60 border border-[#C9E2CA] rounded-xl text-[12px] text-[#202522] space-y-1">
+                    <p className="font-semibold text-[#2F7D32] flex items-center gap-1.5">
                       <CheckCircle2 size={14} />
                       <span>Database Repair Complete</span>
                     </p>
@@ -330,7 +330,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                 type="button"
                 onClick={handleExportBackup}
                 disabled={isExporting || loading}
-                className="py-2 px-3 bg-white hover:bg-[#F2F4F2] border border-[#E1E6E2] rounded-xl text-[12px] font-medium text-zinc-800 flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+                className="py-2 px-3 bg-white hover:bg-[#E8F3E8] border border-[#E1E6E2] rounded-xl text-[12px] font-medium text-[#2F7D32] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
               >
                 {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                 <span>Export Backup</span>
@@ -340,7 +340,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="py-2 px-4 bg-zinc-900 text-white rounded-xl text-[12px] font-semibold hover:bg-zinc-800 transition-colors cursor-pointer"
+              className="py-2 px-4 bg-[#2F7D32] text-white rounded-xl text-[12px] font-semibold hover:bg-[#256B29] transition-colors cursor-pointer"
             >
               Done
             </button>

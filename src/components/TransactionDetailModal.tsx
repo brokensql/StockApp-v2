@@ -1,6 +1,6 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Download, Loader2, AlertTriangle } from 'lucide-react';
+import { X, Download, Loader2, AlertTriangle, Ban } from 'lucide-react';
 import { toast } from 'sonner';
 import { SaleTransaction } from '../types';
 import { ReceiptTicketCard } from './ReceiptTicketCard';
@@ -12,8 +12,13 @@ interface TransactionDetailModalProps {
   transaction: SaleTransaction | null;
   storeName?: string;
   tinNumber?: string;
+  currencySymbol?: string;
   onClose: () => void;
-  onDeleteSale?: (saleId: string, restoreStock: boolean) => void;
+  onVoidSale?: (
+    saleId: string,
+    reason: string,
+    restoreStock: boolean
+  ) => boolean | Promise<boolean> | void;
 }
 
 export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
@@ -21,21 +26,39 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
   transaction,
   storeName,
   tinNumber,
+  currencySymbol = '₱',
   onClose,
-  onDeleteSale,
+  onVoidSale,
 }) => {
   const [isDownloading, setIsDownloading] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showVoidConfirm, setShowVoidConfirm] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidReasonError, setVoidReasonError] = useState<string | null>(null);
   const [restoreStock, setRestoreStock] = useState(false);
+  const [isVoiding, setIsVoiding] = useState(false);
   const cardContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setShowVoidConfirm(false);
+      setVoidReason('');
+      setVoidReasonError(null);
+      setRestoreStock(false);
+      setIsVoiding(false);
+    }
+  }, [isOpen, transaction?.id]);
 
   if (!transaction) return null;
 
+  const isVoided = transaction.status === 'voided';
   const effectiveStoreName = storeName || transaction.storeName;
   const effectiveTIN = tinNumber || transaction.tinNumber || getStoredTIN();
 
   const handleClose = () => {
-    setShowDeleteConfirm(false);
+    if (isVoiding) return;
+    setShowVoidConfirm(false);
+    setVoidReason('');
+    setVoidReasonError(null);
     setRestoreStock(false);
     onClose();
   };
@@ -53,7 +76,8 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
         transaction.cashTendered,
         transaction.changeAmount,
         effectiveStoreName,
-        effectiveTIN
+        effectiveTIN,
+        currencySymbol
       );
       if (result.success) {
         toast.success(result.message || 'Receipt saved to StockApp album in gallery!');
@@ -68,14 +92,35 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
     }
   };
 
-  const handleConfirmDelete = () => {
-    if (!transaction) return;
-    if (onDeleteSale) {
-      onDeleteSale(transaction.id, restoreStock);
+  const handleConfirmVoid = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!transaction || isVoided || isVoiding) return;
+
+    const trimmedReason = voidReason.trim();
+    if (!trimmedReason) {
+      setVoidReasonError('Please enter a reason to void this sale.');
+      return;
     }
-    setShowDeleteConfirm(false);
-    setRestoreStock(false);
-    onClose();
+
+    setVoidReasonError(null);
+    if (!onVoidSale) {
+      setShowVoidConfirm(false);
+      onClose();
+      return;
+    }
+
+    setIsVoiding(true);
+    try {
+      const ok = await onVoidSale(transaction.id, trimmedReason, restoreStock);
+      if (ok !== false) {
+        setShowVoidConfirm(false);
+        setVoidReason('');
+        setRestoreStock(false);
+        onClose();
+      }
+    } finally {
+      setIsVoiding(false);
+    }
   };
 
   return (
@@ -102,9 +147,16 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
           >
             {/* Top Close Bar */}
             <div className="w-full flex items-center justify-between mb-2.5 px-1">
-              <span className="text-[13px] font-semibold text-white/90 drop-shadow-xs">
-                Transaction Receipt
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-semibold text-white/90 drop-shadow-xs">
+                  Transaction Receipt
+                </span>
+                {isVoided && (
+                  <span className="px-2 py-0.5 rounded-md bg-[#D94841] text-white text-[10.5px] font-bold tracking-wider uppercase shadow-xs">
+                    VOIDED
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleClose}
@@ -121,12 +173,13 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                 transaction={transaction}
                 storeName={effectiveStoreName}
                 tinNumber={effectiveTIN}
+                currencySymbol={currencySymbol}
                 enableConfetti={false}
                 showAllProducts={true}
               />
             </div>
 
-            {/* Bottom Actions: Download Receipt & Delete Transaction Text */}
+            {/* Bottom Actions: Download Receipt & Void Sale */}
             <div className="w-full mt-3.5 flex flex-col gap-2">
               <button
                 id="btn-download-transaction-receipt"
@@ -148,54 +201,109 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                 )}
               </button>
 
-              {onDeleteSale && (
-                <button
-                  id="btn-delete-sale-record"
-                  type="button"
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="w-auto mx-auto py-2 px-3 text-[#D94841] hover:text-[#B83832] active:text-[#9B2F2A] text-[13px] font-medium transition-colors cursor-pointer select-none text-center"
-                >
-                  Delete sale record
-                </button>
+              {isVoided ? (
+                <div className="w-full mt-0.5 px-3.5 py-2.5 rounded-xl bg-white/95 border border-[#F5C6C3] text-center">
+                  <div className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#D94841]">
+                    <Ban size={14} strokeWidth={2.2} />
+                    <span>Voided sale (excluded from totals)</span>
+                  </div>
+                  {transaction.voidReason && (
+                    <p className="text-[12px] text-[#68716C] mt-0.5 break-words">
+                      Reason: {transaction.voidReason}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                onVoidSale && (
+                  <button
+                    id="btn-void-sale-record"
+                    type="button"
+                    onClick={() => {
+                      setVoidReason('');
+                      setVoidReasonError(null);
+                      setRestoreStock(false);
+                      setShowVoidConfirm(true);
+                    }}
+                    className="w-auto mx-auto py-2 px-3 text-[#D94841] hover:text-[#B83832] active:text-[#9B2F2A] text-[13px] font-medium transition-colors cursor-pointer select-none text-center"
+                  >
+                    Void sale
+                  </button>
+                )
               )}
             </div>
           </motion.div>
 
-          {/* Delete Sale Record Confirmation Pop-up: Centered on screen */}
-          {showDeleteConfirm && (
+          {/* Void Sale Confirmation Pop-up: Centered on screen */}
+          {showVoidConfirm && !isVoided && (
             <div
-              id="delete-sale-confirm-backdrop"
+              id="void-sale-confirm-backdrop"
               onClick={(e) => {
-                if (e.target === e.currentTarget) {
-                  setShowDeleteConfirm(false);
+                if (e.target === e.currentTarget && !isVoiding) {
+                  setShowVoidConfirm(false);
                 }
               }}
               className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
             >
-              <motion.div
+              <motion.form
+                onSubmit={handleConfirmVoid}
                 initial={{ opacity: 0, scale: 0.94 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.94 }}
                 transition={{ duration: 0.16 }}
-                id="delete-sale-confirm-modal"
-                className="w-full max-w-[340px] bg-white rounded-2xl p-5 shadow-2xl border border-[#E1E6E2] text-[#202522] flex flex-col"
+                id="void-sale-confirm-modal"
+                className="w-full max-w-[350px] bg-white rounded-2xl p-5 shadow-2xl border border-[#E1E6E2] text-[#202522] flex flex-col"
               >
                 <div className="flex items-center gap-2.5 text-[#D94841] mb-2 font-semibold text-[15px]">
                   <div className="w-8 h-8 rounded-full bg-[#FDF0EF] flex items-center justify-center shrink-0">
                     <AlertTriangle size={17} className="text-[#D94841]" />
                   </div>
-                  <span>Delete sale record?</span>
+                  <span>Void sale {transaction.transactionNumber}?</span>
                 </div>
 
                 <p className="text-[13px] text-[#68716C] mb-3.5 leading-relaxed">
-                  This permanently deletes transaction <span className="font-semibold text-[#202522]">{transaction.transactionNumber}</span> from your history.
+                  Marks <span className="font-semibold text-[#202522]">{transaction.transactionNumber}</span> as voided and excludes it from all sales totals. The record stays in history for audit.
                 </p>
+
+                <div className="mb-3.5">
+                  <label
+                    htmlFor="void-reason-input"
+                    className="block text-[12px] font-semibold text-[#202522] mb-1.5"
+                  >
+                    Void reason <span className="text-[#D94841]">*</span>
+                  </label>
+                  <input
+                    id="void-reason-input"
+                    type="text"
+                    value={voidReason}
+                    onChange={(e) => {
+                      setVoidReason(e.target.value);
+                      if (voidReasonError && e.target.value.trim()) {
+                        setVoidReasonError(null);
+                      }
+                    }}
+                    placeholder="e.g., Customer cancelled, wrong item"
+                    disabled={isVoiding}
+                    autoFocus
+                    className={`w-full h-10.5 px-3 bg-white border rounded-xl text-[13.5px] text-[#202522] placeholder:text-[#929A95] focus:outline-none transition-colors ${
+                      voidReasonError
+                        ? 'border-[#D94841] focus:border-[#D94841]'
+                        : 'border-[#DCE2DE] focus:border-[#D94841]'
+                    }`}
+                  />
+                  {voidReasonError && (
+                    <p id="void-reason-error" className="text-[11.5px] text-[#D94841] mt-1 font-medium">
+                      {voidReasonError}
+                    </p>
+                  )}
+                </div>
 
                 <label className="flex items-center gap-2.5 mb-4 text-[13px] text-[#202522] cursor-pointer select-none bg-[#FAFBFB] p-2.5 rounded-xl border border-[#E1E6E2]">
                   <input
+                    id="void-restore-stock-checkbox"
                     type="checkbox"
                     checked={restoreStock}
                     onChange={(e) => setRestoreStock(e.target.checked)}
+                    disabled={isVoiding}
                     className="w-4 h-4 rounded text-[#2F7D32] accent-[#2F7D32] focus:ring-[#2F7D32] cursor-pointer"
                   />
                   <span>Restore sold items back to stock</span>
@@ -204,21 +312,29 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                 <div className="flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setShowDeleteConfirm(false)}
-                    className="flex-1 h-10.5 bg-[#F1F3F0] hover:bg-[#E5E8E4] active:bg-[#DDE1DD] text-[#202522] text-[13.5px] font-medium rounded-xl transition-colors cursor-pointer"
+                    onClick={() => setShowVoidConfirm(false)}
+                    disabled={isVoiding}
+                    className="flex-1 h-10.5 bg-[#F1F3F0] hover:bg-[#E5E8E4] active:bg-[#DDE1DD] text-[#202522] text-[13.5px] font-medium rounded-xl transition-colors cursor-pointer disabled:opacity-50"
                   >
                     Cancel
                   </button>
                   <button
-                    id="btn-confirm-delete-sale"
-                    type="button"
-                    onClick={handleConfirmDelete}
-                    className="flex-1 h-10.5 bg-[#D94841] hover:bg-[#B83832] active:bg-[#9B2F2A] text-white text-[13.5px] font-medium rounded-xl transition-colors cursor-pointer shadow-sm"
+                    id="btn-confirm-void-sale"
+                    type="submit"
+                    disabled={isVoiding}
+                    className="flex-1 h-10.5 bg-[#D94841] hover:bg-[#B83832] active:bg-[#9B2F2A] text-white text-[13.5px] font-medium rounded-xl transition-colors cursor-pointer shadow-sm disabled:opacity-60 flex items-center justify-center gap-1.5"
                   >
-                    Yes, Delete
+                    {isVoiding ? (
+                      <>
+                        <Loader2 size={15} className="animate-spin" />
+                        <span>Voiding...</span>
+                      </>
+                    ) : (
+                      <span>Void sale</span>
+                    )}
                   </button>
                 </div>
-              </motion.div>
+              </motion.form>
             </div>
           )}
         </div>

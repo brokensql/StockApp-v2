@@ -20,10 +20,53 @@ export interface Product {
   category: string;
   stock: number;
   price: number;
+  originalPrice?: number;
   lowStockThreshold: number;
   sku?: string;
   unit?: string;
   imageUrl?: string;
+}
+
+export interface ExpenseEntry {
+  id: string;
+  label: string;
+  amount: number;
+  createdAt: number;
+  dateLabel: string;
+}
+
+export interface LoanPayment {
+  id: string;
+  amount: number;
+  paidAt: string;
+}
+
+export interface LoanEntry {
+  id: string;
+  customerName: string;
+  amount: number;
+  note?: string;
+  createdAt: string;
+  isPaid: boolean;
+  payments?: LoanPayment[];
+}
+
+export interface StoreGoals {
+  dailyTarget: number | null;
+  monthlyTarget: number | null;
+}
+
+export interface CustomGoal {
+  id: string;
+  title: string;
+  completed: boolean;
+  createdAt: string;
+}
+
+export interface Shelf {
+  id: string;
+  name: string;
+  createdAt: number;
 }
 
 export interface LowStockItem {
@@ -38,6 +81,7 @@ export interface SaleItem {
   productId: string;
   name: string;
   unitPrice: number;
+  originalPrice?: number;
   quantity: number;
   category?: string;
 }
@@ -59,6 +103,33 @@ export interface SaleTransaction {
   tinNumber?: string;
   cashTendered?: number;
   changeAmount?: number;
+  status?: 'completed' | 'voided';
+  voidedAt?: number;
+  voidReason?: string;
+}
+
+export type DraftSaleTransaction = Omit<SaleTransaction, 'transactionNumber'> & {
+  transactionNumber?: string;
+};
+
+export type StockMovementReason =
+  | 'sale'
+  | 'void'
+  | 'restock'
+  | 'adjustment'
+  | 'initial'
+  | 'product_deleted';
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  productName: string;
+  delta: number;
+  stockAfter: number;
+  reason: StockMovementReason;
+  refId?: string;
+  note?: string;
+  createdAt: number;
 }
 
 export interface BackupSummary {
@@ -68,6 +139,11 @@ export interface BackupSummary {
   productCount: number;
   salesCount: number;
   imageCount: number;
+  movementCount?: number;
+  shelfCount?: number;
+  loanCount?: number;
+  expenseCount?: number;
+  customGoalCount?: number;
   backupData?: unknown;
 }
 
