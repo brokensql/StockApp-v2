@@ -1,11 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import {
-  Home,
-  Package,
-  BarChart2,
-  User,
-  ScanLine,
-} from 'lucide-react';
+import { ScanLine } from 'lucide-react';
 import { DraftSaleTransaction, NavTab, Product, SaleItem, SaleTransaction, Shelf } from '../types';
 import type { SaleExecutionResult } from '../services/storageService';
 import { BarcodeScannerModal, ScannerOriginContext } from './BarcodeScannerModal';
@@ -28,20 +22,138 @@ interface BottomNavProps {
   currencySymbol?: string;
 }
 
+interface NavIconProps {
+  filled?: boolean;
+  className?: string;
+}
+
+const HOME_OUTER_PATH =
+  'M10.72 2.86a2 2 0 0 1 2.56 0l7.5 6.25A2 2 0 0 1 21.5 10.65V19a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 19v-8.35a2 2 0 0 1 .72-1.54l7.5-6.25Z';
+const HOME_DOOR_PATH =
+  'M9.5 15.25a1.5 1.5 0 0 1 1.5-1.5h2a1.5 1.5 0 0 1 1.5 1.5V21.5h-5v-6.25Z';
+
+const HomeNavIcon: React.FC<NavIconProps> = ({ filled = false, className }) => (
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill="none"
+    className={className}
+    aria-hidden="true"
+  >
+    {filled ? (
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d={`${HOME_OUTER_PATH} ${HOME_DOOR_PATH}`}
+        fill="currentColor"
+      />
+    ) : (
+      <>
+        <path
+          d={HOME_OUTER_PATH}
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d={HOME_DOOR_PATH}
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </>
+    )}
+  </svg>
+);
+
+const InventoryNavIcon: React.FC<NavIconProps> = ({ filled = false, className }) => (
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill="none"
+    className={className}
+    aria-hidden="true"
+  >
+    {filled ? (
+      <>
+        <path d="M12 2.5 19.6 6.85 12 11.1 4.4 6.85Z" fill="currentColor" fillOpacity="0.72" />
+        <path d="M3.8 7.95 11.25 12.2v8.9L3.8 16.8Z" fill="currentColor" />
+        <path d="M20.2 7.95 12.75 12.2v8.9l7.45-4.3Z" fill="currentColor" fillOpacity="0.86" />
+      </>
+    ) : (
+      <>
+        <path
+          d="M12 2.5 20.2 7.2v9.6L12 21.5 3.8 16.8V7.2Z"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M3.8 7.2 12 11.9l8.2-4.7M12 11.9v9.6"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </>
+    )}
+  </svg>
+);
+
+const StatsNavIcon: React.FC<NavIconProps> = ({ filled = false, className }) => (
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill={filled ? 'currentColor' : 'none'}
+    stroke={filled ? 'none' : 'currentColor'}
+    strokeWidth="1.75"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <rect x="3.5" y="10.5" width="4.5" height="10" rx="1.6" />
+    <rect x="9.75" y="3.5" width="4.5" height="17" rx="1.6" />
+    <rect x="16" y="13" width="4.5" height="7.5" rx="1.6" />
+  </svg>
+);
+
+const ProfileNavIcon: React.FC<NavIconProps> = ({ filled = false, className }) => (
+  <svg
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill={filled ? 'currentColor' : 'none'}
+    stroke={filled ? 'none' : 'currentColor'}
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="8" r="4.15" />
+    <path d="M4.25 19.6C4.25 15.85 7.72 13.75 12 13.75s7.75 2.1 7.75 5.85c0 .77-.63 1.4-1.4 1.4H5.65c-.77 0-1.4-.63-1.4-1.4Z" />
+  </svg>
+);
+
 interface NavItemConfig {
   id: NavTab;
   label: string;
-  icon: React.ElementType;
+  icon: React.FC<NavIconProps>;
 }
 
 const LEFT_NAV_ITEMS: NavItemConfig[] = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'store', label: 'Inventory', icon: Package },
+  { id: 'home', label: 'Home', icon: HomeNavIcon },
+  { id: 'store', label: 'Inventory', icon: InventoryNavIcon },
 ];
 
 const RIGHT_NAV_ITEMS: NavItemConfig[] = [
-  { id: 'statistics', label: 'Stats', icon: BarChart2 },
-  { id: 'profile', label: 'Profile', icon: User },
+  { id: 'statistics', label: 'Stats', icon: StatsNavIcon },
+  { id: 'profile', label: 'Profile', icon: ProfileNavIcon },
 ];
 
 export const BottomNav: React.FC<BottomNavProps> = ({
@@ -222,8 +334,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     aria-current={isActive ? 'page' : undefined}
                   >
                     <Icon
-                      size={22}
-                      strokeWidth={isActive ? 2.3 : 1.8}
+                      filled={isActive}
                       className={`transition-colors duration-150 ${
                         isActive
                           ? 'text-[#2F7D32]'
@@ -277,8 +388,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     aria-current={isActive ? 'page' : undefined}
                   >
                     <Icon
-                      size={22}
-                      strokeWidth={isActive ? 2.3 : 1.8}
+                      filled={isActive}
                       className={`transition-colors duration-150 ${
                         isActive
                           ? 'text-[#2F7D32]'

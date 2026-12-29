@@ -7,14 +7,12 @@ import {
   Check,
   AlertCircle,
   Camera,
-  ShoppingBag,
   Package,
   Download,
   Loader2,
   Banknote,
   Smartphone,
   CreditCard,
-  Wallet,
   ShoppingCart,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -283,7 +281,6 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
     return validateCartStock(cart, products);
   }, [cart, products]);
 
-  const invalidCartItems = cartStockValidation.invalidItems;
   const hasInvalidStock = !cartStockValidation.isValid;
 
   // Calculations

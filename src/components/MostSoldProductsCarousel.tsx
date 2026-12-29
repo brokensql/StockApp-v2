@@ -1,11 +1,8 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { LottieAnimation } from './LottieAnimation';
-import {
-  goldMedalData,
-  silverMedalData,
-  bronzeMedalData,
-} from '../assets/lottie';
+import medalGoldImg from '../assets/images/medal-gold.webp';
+import medalSilverImg from '../assets/images/medal-silver.webp';
+import medalBronzeImg from '../assets/images/medal-bronze.webp';
 
 export interface TopSoldItem {
   productId: string;
@@ -26,9 +23,9 @@ interface MostSoldProductsCarouselProps {
 }
 
 const MEDAL_BADGES = [
-  { rank: 1, name: '1st Place Gold Medal', data: goldMedalData },
-  { rank: 2, name: '2nd Place Silver Medal', data: silverMedalData },
-  { rank: 3, name: '3rd Place Bronze Medal', data: bronzeMedalData },
+  { rank: 1, name: '1st Place Gold Medal', src: medalGoldImg },
+  { rank: 2, name: '2nd Place Silver Medal', src: medalSilverImg },
+  { rank: 3, name: '3rd Place Bronze Medal', src: medalBronzeImg },
 ];
 
 const HATCHED_BAR_STYLE: React.CSSProperties = {
@@ -188,25 +185,25 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
 
       {/* Carousel Track */}
       {displayItems.length === 0 ? (
-        <div className="w-full bg-white border border-[#E5E8E5] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col">
-          {/* Top Header Row: Title + Medal (no container) */}
-          <div className="flex items-center justify-between gap-2 mb-2.5">
+        <div className="relative overflow-hidden w-full bg-white border border-[#E5E8E5] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col">
+          {/* Oversized Gold Medal (~3/4 visible, clipped cleanly along the top-right edge) */}
+          <img
+            src={medalGoldImg}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="pointer-events-none select-none absolute -top-[12px] -right-[18px] w-[78px] sm:w-[84px] h-auto object-contain opacity-55 z-0"
+          />
+
+          {/* Top Header Row: Title */}
+          <div className="relative z-10 flex items-center justify-between gap-2 mb-2.5 pr-12">
             <span className="text-[14.5px] font-semibold text-[#202522] truncate">
               No sales yet
             </span>
-
-            <div className="w-9 h-9 shrink-0 opacity-50 pointer-events-none select-none">
-              <LottieAnimation
-                animationData={goldMedalData}
-                loop={false}
-                autoplay={false}
-                className="w-full h-full"
-              />
-            </div>
           </div>
 
           {/* Primary Metric & Percentage Below */}
-          <div className="mb-4">
+          <div className="relative z-10 mb-4">
             <div className="text-[28px] sm:text-[30px] font-bold text-[#191D1A] tracking-tight leading-none tabular-nums">
               0 sold
             </div>
@@ -216,7 +213,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
           </div>
 
           {/* 7-Bar Capsule Chart (Last 7 Days) */}
-          <div className="grid grid-cols-7 gap-2 items-end h-[54px]" aria-hidden="true">
+          <div className="relative z-10 grid grid-cols-7 gap-2 items-end h-[54px]" aria-hidden="true">
             {Array.from({ length: 7 }).map((_, barIdx) => (
               <div
                 key={barIdx}
@@ -246,32 +243,29 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
                 key={item.productId || `${item.name}-${index}`}
                 type="button"
                 onClick={() => onItemClick && onItemClick(item)}
-                className="snap-start shrink-0 w-[88%] sm:w-[320px] bg-white border border-[#E5E8E5] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 text-left shadow-[0_2px_10px_rgba(32,37,34,0.02)] hover:border-[#CBD3CD] hover:shadow-[0_4px_16px_rgba(32,37,34,0.05)] active:scale-[0.99] transition-all flex flex-col cursor-pointer select-none"
+                className="relative overflow-hidden snap-start shrink-0 w-[88%] sm:w-[320px] bg-white border border-[#E5E8E5] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 text-left shadow-[0_2px_10px_rgba(32,37,34,0.02)] hover:border-[#CBD3CD] hover:shadow-[0_4px_16px_rgba(32,37,34,0.05)] active:scale-[0.99] transition-all flex flex-col cursor-pointer select-none"
               >
-                {/* Top Header Row: Product Name + Containerless Medal in top-right */}
-                <div className="flex items-center justify-between gap-2 w-full mb-2.5">
+                {/* Oversized Metallic Medal (~3/4 visible, clipped cleanly along the top-right edge) */}
+                <img
+                  src={medal.src}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="pointer-events-none select-none absolute -top-[12px] -right-[18px] w-[78px] sm:w-[84px] h-auto object-contain z-0"
+                />
+
+                {/* Top Header Row: Product Name */}
+                <div className="relative z-10 flex items-center justify-between gap-2 w-full mb-2.5 pr-12">
                   <span
                     className="text-[14.5px] font-semibold text-[#202522] truncate"
                     title={item.name}
                   >
                     {item.name}
                   </span>
-
-                  <div
-                    className="w-9 h-9 shrink-0 pointer-events-none select-none"
-                    aria-label={medal.name}
-                  >
-                    <LottieAnimation
-                      animationData={medal.data}
-                      loop={true}
-                      autoplay={true}
-                      className="w-full h-full"
-                    />
-                  </div>
                 </div>
 
                 {/* Big Metric & Percentage Share Below */}
-                <div className="mb-4">
+                <div className="relative z-10 mb-4">
                   <div className="text-[28px] sm:text-[30px] font-bold text-[#191D1A] tracking-tight leading-none tabular-nums">
                     {item.totalSold} sold
                   </div>
@@ -284,7 +278,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
                 </div>
 
                 {/* 7-Bar Capsule Chart (Real Daily Sales over Last 7 Days) */}
-                <div className="w-full" aria-hidden="true">
+                <div className="relative z-10 w-full" aria-hidden="true">
                   <div className="grid grid-cols-7 gap-2 items-end w-full h-[54px]">
                     {bars.map((val, barIdx) => {
                       const isActive = val > 0;

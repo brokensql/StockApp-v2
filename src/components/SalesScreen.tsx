@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Receipt, ChevronRight, Search, X, SearchX, Trash2 } from 'lucide-react';
+import { Plus, Receipt, Search, X, SearchX, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DraftSaleTransaction, Product, SaleTransaction, Shelf } from '../types';
 import type { SaleExecutionResult } from '../services/storageService';

@@ -460,7 +460,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               <div
                 role="tablist"
                 aria-label="Inventory view"
-                className="inline-flex items-center p-1 bg-white border border-[#E1E6E2] rounded-full shadow-2xs shrink-0"
+                className="inline-flex items-center p-1 bg-white rounded-[6px] shadow-2xs shrink-0"
               >
                 {(['shelves', 'all'] as const).map((mode) => {
                   const isActive = viewMode === mode;
@@ -472,14 +472,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => handleSwitchMode(mode)}
-                      className={`relative px-3.5 h-8 rounded-full text-[12.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      className={`relative px-3.5 h-8 rounded-[6px] text-[12.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                         isActive ? 'text-white' : 'text-[#68716C] hover:text-[#202522]'
                       }`}
                     >
                       {isActive && (
                         <motion.span
                           layoutId="inventory-view-active-bg"
-                          className="absolute inset-0 bg-[#2F7D32] rounded-full shadow-2xs"
+                          className="absolute inset-0 bg-[#2F7D32] rounded-[6px] shadow-2xs"
                           transition={{ type: 'tween', ease: [0.25, 0.1, 0.25, 1], duration: 0.18 }}
                         />
                       )}
@@ -893,7 +893,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             id="inventory-fab-portal-container"
             className="fixed left-0 right-0 z-40 flex justify-center pointer-events-none"
             style={{
-              bottom: 'calc(5.75rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
+              bottom: 'calc(4.75rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
             }}
           >
             <div className="w-full max-w-[430px] px-5 flex justify-end pointer-events-auto">
@@ -907,7 +907,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 whileTap={{ scale: 0.92 }}
                 whileHover={{ scale: 1.05 }}
                 onClick={handleOpenAddModal}
-                className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white flex items-center justify-center shadow-[0_6px_22px_rgba(47,125,50,0.4)] transition-colors cursor-pointer border border-white/20 focus-visible:outline-none focus:ring-2 focus:ring-[#2F7D32] focus:ring-offset-2"
+                className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white flex items-center justify-center shadow-[0_6px_22px_rgba(47,125,50,0.4)] transition-colors cursor-pointer border border-white/20 focus-visible:outline-none focus:ring-2 focus:ring-[#2F7D32] focus:ring-offset-2"
                 aria-label={
                   isInsideShelf && activeShelf
                     ? `Add product to ${activeShelf.name}`
@@ -919,7 +919,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     : 'Add product'
                 }
               >
-                <Plus size={26} strokeWidth={2.4} />
+                <Plus size={22} strokeWidth={2.4} />
               </motion.button>
             </div>
           </div>,

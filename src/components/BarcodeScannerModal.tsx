@@ -11,16 +11,12 @@ import {
   ZoomOut,
   ScanLine,
   AlertCircle,
-  Keyboard,
   ShoppingCart,
-  ChevronRight,
   Undo2,
   Redo2,
   Plus,
-  Trash2,
   Search,
   Minus,
-  Barcode,
   Package,
   ArrowLeft,
   Folder,
@@ -28,7 +24,6 @@ import {
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
 import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { Product, SaleItem, SaleTransaction, Shelf } from '../types';
-import { ProductThumbnail } from './ProductThumbnail';
 import { useProductImages } from '../hooks/useProductImages';
 import { KraftBoxCard } from './KraftBoxCard';
 
@@ -1339,7 +1334,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         <div
                           role="tablist"
                           aria-label="Product view"
-                          className="inline-flex items-center p-1 bg-white border border-[#E1E6E2] rounded-full shadow-2xs shrink-0"
+                          className="inline-flex items-center p-1 bg-white rounded-[6px] shadow-2xs shrink-0"
                         >
                           {(['shelves', 'all'] as const).map((view) => {
                             const isActive = productViewMode === view;
@@ -1351,14 +1346,14 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                 role="tab"
                                 aria-selected={isActive}
                                 onClick={() => handleSwitchProductViewMode(view)}
-                                className={`relative px-3.5 h-8 rounded-full text-[12.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                                className={`relative px-3.5 h-8 rounded-[6px] text-[12.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                                   isActive ? 'text-white' : 'text-[#68716C] hover:text-[#202522]'
                                 }`}
                               >
                                 {isActive && (
                                   <motion.span
                                     layoutId="scanner-view-active-bg"
-                                    className="absolute inset-0 bg-[#2F7D32] rounded-full shadow-2xs"
+                                    className="absolute inset-0 bg-[#2F7D32] rounded-[6px] shadow-2xs"
                                     transition={{
                                       type: 'tween',
                                       ease: [0.25, 0.1, 0.25, 1],

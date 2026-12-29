@@ -1,5 +1,4 @@
 import React from 'react';
-import { Store } from 'lucide-react';
 import { SaleTransaction } from '../types';
 import { getPHTParts } from '../utils/philippineDate';
 import { ConfettiExplosion } from './ui/ticket-confirmation-card';
@@ -37,9 +36,9 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
 }) => {
   const [showConfetti, setShowConfetti] = React.useState(false);
 
-  // Soft gray card background for peeking shadow receipt, white for active front receipt
-  const cardBgClass = isPeekingShadow ? 'bg-[#E4E8E5]' : 'bg-white';
-  const cardSvgFill = isPeekingShadow ? '#E4E8E5' : '#FFFFFF';
+  // Cool neutral gray card background (matching Quick actions) for peeking receipts, white for active front receipt
+  const cardBgClass = isPeekingShadow ? 'bg-[#EEF2F5]' : 'bg-white';
+  const cardSvgFill = isPeekingShadow ? '#EEF2F5' : '#FFFFFF';
 
   const displayStoreName =
     storeName?.trim() ||
@@ -144,7 +143,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
             <div
               className={`flex-1 ${cardBgClass} border-t ${
                 hideBrokenLine
-                  ? 'border-solid border-[#D8DCD9]'
+                  ? 'border-solid border-[#E2E7EC]'
                   : 'border-dashed border-[#DCE1DC] border-t-2'
               }`}
             />

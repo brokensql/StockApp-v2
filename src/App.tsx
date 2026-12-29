@@ -18,7 +18,7 @@ import { LoansScreen } from './components/LoansScreen';
 import { SalesReportModal } from './components/SalesReportModal';
 import { BottomNav } from './components/BottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { User, ArrowLeft, Plus } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Capacitor } from '@capacitor/core';
 import { NavTab, Product, SaleItem, SaleTransaction, Shelf, UserProfile } from './types';
@@ -266,11 +266,6 @@ export default function App() {
     setActiveTab('home');
   };
 
-  const handleOpenStoreProfileSetup = () => {
-    // Allows updating store identity via setup wizard without deleting data or resetting state
-    setHasOnboarded(false);
-  };
-
   const handleResetAllData = async () => {
     const resetResult = await clearAllBusinessDataInIDB();
     if (!resetResult.success) {
@@ -320,7 +315,6 @@ export default function App() {
   const [storeSubTab, setStoreSubTab] = useState<'inventory' | 'sales'>('inventory');
   const [isStartingSaleImmediately, setIsStartingSaleImmediately] = useState(false);
   const [isAddProductImmediately, setIsAddProductImmediately] = useState(false);
-  const [newProductInitialSku, setNewProductInitialSku] = useState<string | null>(null);
   const [activeSaleSession, setActiveSaleSession] = useState<{
     isOpen: boolean;
     initialItems?: SaleItem[];
@@ -798,7 +792,6 @@ export default function App() {
                 onCompleteSale={handleCompleteSale}
                 initialSubTab={storeSubTab}
                 initialAddModalOpen={isAddProductImmediately}
-                initialSku={newProductInitialSku || undefined}
                 isStartingSaleImmediately={isStartingSaleImmediately}
                 currencySymbol={currencySymbol}
               />

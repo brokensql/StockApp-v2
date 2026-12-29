@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, ChevronRight, Store, User, Sparkles, Package } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { UserProfile } from '../types';
 import { LottieAnimation } from './LottieAnimation';
@@ -17,11 +17,6 @@ interface SlideData {
   id: number;
   title: string;
   subtitle: string;
-  images: {
-    left: string;
-    center: string;
-    right: string;
-  };
 }
 
 const ONBOARDING_SLIDES: SlideData[] = [
@@ -30,67 +25,24 @@ const ONBOARDING_SLIDES: SlideData[] = [
     title: 'Discover The Perfect Way To Run Your Store',
     subtitle:
       'Manage inventory in real-time, organize stock categories, and track retail items effortlessly offline.',
-    images: {
-      left: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80',
-      center: 'https://images.unsplash.com/photo-1578916171728-46686eac8d58?auto=format&fit=crop&w=600&q=80',
-      right: 'https://images.unsplash.com/photo-1604719312566-8912e9227c6a?auto=format&fit=crop&w=400&q=80',
-    },
   },
   {
     id: 2,
     title: 'Fast Barcode Scan & Instant Checkout',
     subtitle:
       'Scan barcodes with your camera, adjust item quantities with intuitive steppers, and ring up quick sales.',
-    images: {
-      left: 'https://images.unsplash.com/photo-1534452203293-494d7ddbf7e0?auto=format&fit=crop&w=400&q=80',
-      center: 'https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?auto=format&fit=crop&w=600&q=80',
-      right: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=400&q=80',
-    },
   },
   {
     id: 3,
     title: 'Track Daily Sales & Grow With Confidence',
     subtitle:
       'Monitor daily earnings, review transaction histories, and keep your business records safe on your device.',
-    images: {
-      left: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=400&q=80',
-      center: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=600&q=80',
-      right: 'https://images.unsplash.com/photo-1556742049-0a67c5574f73?auto=format&fit=crop&w=400&q=80',
-    },
   },
 ];
-
-const SafeSlideImage: React.FC<{ src: string; alt: string; className?: string }> = ({
-  src,
-  alt,
-  className = '',
-}) => {
-  const [error, setError] = useState(false);
-
-  if (error) {
-    return (
-      <div className={`bg-[#E8F3E8] flex items-center justify-center text-[#2F7D32] ${className}`}>
-        <Package size={28} strokeWidth={1.5} />
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      onError={() => setError(true)}
-      className={`object-cover ${className}`}
-    />
-  );
-};
 
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   currentProfile,
   onFinish,
-  onSkip,
-  onCancel,
 }) => {
   const hasExistingName = Boolean(
     currentProfile?.ownerName &&
@@ -129,19 +81,6 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     setIsFormStep(true);
   };
 
-  const handleBack = () => {
-    if (isFormStep) {
-      if (hasExistingName && onCancel) {
-        onCancel();
-      } else {
-        setIsFormStep(false);
-      }
-    } else if (currentSlideIndex > 0) {
-      setSlideDirection(-1);
-      setCurrentSlideIndex((prev) => prev - 1);
-    }
-  };
-
   const handleFinish = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
 
@@ -173,19 +112,6 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
         storeName: trimmedStore || currentProfile?.storeName || 'My Store',
       });
     }, 200);
-  };
-
-  const handleSkip = () => {
-    if (onCancel) {
-      onCancel();
-    } else if (onSkip) {
-      onSkip();
-    } else {
-      onFinish({
-        ownerName: currentProfile?.ownerName || 'Store Owner',
-        storeName: currentProfile?.storeName || 'My Store',
-      });
-    }
   };
 
   const activeSlide = ONBOARDING_SLIDES[currentSlideIndex];

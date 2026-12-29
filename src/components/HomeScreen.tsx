@@ -1,19 +1,22 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Receipt,
   ChevronDown,
   Eye,
   EyeOff,
-  Store,
   TrendingUp,
   TrendingDown,
+  X,
+  Trash2,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import quickSalesIcon from '../assets/images/quick-sales.webp';
 import quickGoalsIcon from '../assets/images/quick-goals.webp';
 import quickLoansIcon from '../assets/images/quick-loans.webp';
 import quickLowstockIcon from '../assets/images/quick-lowstock.webp';
-import { NavTab, Product, SaleTransaction, UserProfile } from '../types';
+import { ExpenseEntry, NavTab, Product, SaleTransaction, UserProfile } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReceiptTicketCard } from './ReceiptTicketCard';
 import { MostSoldProductsCarousel } from './MostSoldProductsCarousel';
@@ -28,6 +31,13 @@ import {
   isTransactionInPHTPeriod,
   PHILIPPINES_TIMEZONE,
 } from '../utils/philippineDate';
+import {
+  calculateGrossIncome,
+  isEpochInPHTPeriod,
+  loadExpenses,
+  roundMoney,
+  saveExpenses,
+} from '../utils/expenses';
 
 interface HomeScreenProps {
   products?: Product[];
@@ -93,6 +103,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   products = [],
   sales = [],
   userProfile,
+  homeClickTrigger,
   onNavigate,
   onNewSaleClick,
 }) => {
@@ -100,6 +111,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [activeTimeframe, setActiveTimeframe] = useState<TimeframeFilter>('today');
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState<boolean>(false);
   const [isLowStockModalOpen, setIsLowStockModalOpen] = useState<boolean>(false);
+  const [expenses, setExpenses] = useState<ExpenseEntry[]>(loadExpenses);
+  const [isExpensesModalOpen, setIsExpensesModalOpen] = useState<boolean>(false);
+  const [expenseLabel, setExpenseLabel] = useState<string>('');
+  const [expenseAmount, setExpenseAmount] = useState<string>('');
+  const [expenseDate, setExpenseDate] = useState<string>(() => getPHTParts(new Date()).dateKey);
+
+  useEffect(() => {
+    setExpenses(loadExpenses());
+  }, [homeClickTrigger]);
+
+  useEffect(() => {
+    const syncExpenses = () => setExpenses(loadExpenses());
+    window.addEventListener('focus', syncExpenses);
+    window.addEventListener('storage', syncExpenses);
+    return () => {
+      window.removeEventListener('focus', syncExpenses);
+      window.removeEventListener('storage', syncExpenses);
+    };
+  }, []);
 
   const completedSales = useMemo(() => sales.filter((s) => isCompletedSale(s)), [sales]);
 
@@ -268,14 +298,120 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const currentBalance = displayedSalesTotal;
   const rollingBalance = useRollingNumber(currentBalance, !isPriceHidden);
 
+  // Gross income and Net income scoped identically to activeTimeframe
+  const incomeSummary = useMemo(() => {
+    const periodKey =
+      activeTimeframe === 'today'
+        ? 'day'
+        : activeTimeframe === 'week'
+        ? 'week'
+        : activeTimeframe === 'month'
+        ? 'month'
+        : 'all';
+
+    const periodSales =
+      periodKey === 'all'
+        ? completedSales
+        : completedSales.filter((s) => isTransactionInPHTPeriod(s, periodKey));
+    const periodExpenses = (
+      periodKey === 'all'
+        ? expenses
+        : expenses.filter((entry) => isEpochInPHTPeriod(entry.createdAt, periodKey))
+    )
+      .slice()
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+    const totalExpenses = roundMoney(
+      periodExpenses.reduce((sum, entry) => sum + entry.amount, 0)
+    );
+    const grossIncomeData = calculateGrossIncome(periodSales, products);
+    const hasIncomeBasis = grossIncomeData.hasTrackedItems || totalExpenses > 0;
+    const netIncome = roundMoney(grossIncomeData.grossIncome - totalExpenses);
+
+    return {
+      grossIncome: grossIncomeData.grossIncome,
+      hasTrackedItems: grossIncomeData.hasTrackedItems,
+      totalExpenses,
+      hasIncomeBasis,
+      netIncome,
+      periodExpenses,
+    };
+  }, [activeTimeframe, completedSales, expenses, products]);
+
+  const targetGrossIncome = incomeSummary.hasTrackedItems ? incomeSummary.grossIncome : 0;
+  const targetNetIncome = incomeSummary.hasIncomeBasis ? incomeSummary.netIncome : 0;
+  const rollingGrossIncome = useRollingNumber(targetGrossIncome, !isPriceHidden);
+  const rollingNetIncome = useRollingNumber(targetNetIncome, !isPriceHidden);
+  const grossHasCents = Math.abs(roundMoney(targetGrossIncome) - Math.round(roundMoney(targetGrossIncome))) >= 0.005;
+  const netHasCents = Math.abs(roundMoney(targetNetIncome) - Math.round(roundMoney(targetNetIncome))) >= 0.005;
+
+  const handleAddExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = expenseLabel.trim();
+    const numAmount = roundMoney(Number(expenseAmount));
+    if (!trimmed) {
+      toast.error('Enter an expense name');
+      return;
+    }
+    if (isNaN(numAmount) || numAmount <= 0) {
+      toast.error('Enter a valid amount');
+      return;
+    }
+
+    const todayKey = getPHTParts(new Date()).dateKey;
+    const chosenKey = /^\d{4}-\d{2}-\d{2}$/.test(expenseDate) ? expenseDate : todayKey;
+    let createdAt = Date.now();
+    if (chosenKey !== todayKey) {
+      const [y, m, d] = chosenKey.split('-').map(Number);
+      // Midday in PHT (UTC+8) keeps the entry on the selected calendar day
+      createdAt = Date.UTC(y, m - 1, d, 12, 0, 0) - 8 * 60 * 60 * 1000;
+    }
+
+    const entryDateParts = getPHTParts(createdAt);
+    const todayParts = getPHTParts(new Date());
+    const dateLabel = new Intl.DateTimeFormat('en-PH', {
+      timeZone: PHILIPPINES_TIMEZONE,
+      month: 'short',
+      day: 'numeric',
+      year: entryDateParts.year !== todayParts.year ? 'numeric' : undefined,
+    }).format(new Date(createdAt));
+
+    const entry: ExpenseEntry = {
+      id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      label: trimmed,
+      amount: numAmount,
+      createdAt,
+      dateLabel,
+    };
+
+    const next = [entry, ...expenses];
+    setExpenses(next);
+    saveExpenses(next);
+    setExpenseLabel('');
+    setExpenseAmount('');
+    setExpenseDate(todayKey);
+    toast.success('Expense recorded');
+  };
+
+  const handleDeleteExpense = (id: string) => {
+    const next = expenses.filter((entry) => entry.id !== id);
+    setExpenses(next);
+    saveExpenses(next);
+    toast.success('Expense removed');
+  };
+
   const currencySymbol = userProfile?.currency?.includes('$') ? '$' : '₱';
   const formatCurrency = (val?: number | null) => {
-    const num = typeof val === 'number' && !isNaN(val) ? val : 0;
-    return `${currencySymbol}${num.toLocaleString('en-PH', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+    const num = typeof val === 'number' && !isNaN(val) ? roundMoney(val) : 0;
+    const sign = num < 0 ? '-' : '';
+    const abs = Math.abs(num);
+    const hasCents = Math.abs(abs - Math.round(abs)) >= 0.005;
+    return `${sign}${currencySymbol}${abs.toLocaleString('en-PH', {
+      minimumFractionDigits: hasCents ? 2 : 0,
+      maximumFractionDigits: hasCents ? 2 : 0,
     })}`;
   };
+  const currentBalanceHasCents = Math.abs(roundMoney(currentBalance) - Math.round(roundMoney(currentBalance))) >= 0.005;
 
   const getPeriodLabel = () => {
     switch (activeTimeframe) {
@@ -376,164 +512,59 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* ============================================================ */}
       <div
         id="home-hero-header"
-        className="w-full relative z-30 select-none bg-[#F7F9FB] px-5"
+        className="w-full relative z-30 select-none bg-[#F7F9FB] px-3"
         style={{
-          paddingTop: 'calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 14px)',
+          paddingTop: 'calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 16px)',
         }}
       >
-        {/* Row 1: Store Identity (Left) + Privacy Toggle (Right) */}
-        <div className="pt-2 pb-5 flex items-center justify-between gap-3 relative z-20">
-          <button
-            type="button"
-            id="home-avatar-profile-button"
-            onClick={() => onNavigate && onNavigate('profile')}
-            className="flex items-center gap-3 cursor-pointer group focus-visible:outline-none min-w-0 min-h-[44px] text-left"
-            aria-label="View Profile"
-          >
-            <div className="relative shrink-0">
-              <div className="w-10 h-10 rounded-full bg-[#E8F3E8] ring-2 ring-white shadow-[0_2px_8px_rgba(32,37,34,0.06)] flex items-center justify-center overflow-hidden group-hover:scale-105 transition-transform">
-                {userProfile?.avatarUrl ? (
-                  <img
-                    src={userProfile.avatarUrl}
-                    alt={userProfile.ownerName || 'Profile'}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover select-none"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-[#E8F3E8] flex items-center justify-center text-[#2F7D32] font-bold text-[14px]">
-                    {userProfile?.ownerName ? userProfile.ownerName.charAt(0).toUpperCase() : 'S'}
-                  </div>
-                )}
-              </div>
-              <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#2F7D32] ring-2 ring-[#F7F9FB] flex items-center justify-center text-white">
-                <Store size={8.5} strokeWidth={2.5} />
-              </div>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[14.5px] font-bold text-[#202522] truncate leading-tight">
-                {userProfile?.storeName || 'My Store'}
-              </p>
-              <p className="text-[12px] text-[#68716C] truncate mt-0.5 leading-tight">
-                {userProfile?.ownerName || 'Store Owner'}
-              </p>
-            </div>
-          </button>
-
-          {/* Privacy Visibility Toggle */}
-          <button
-            type="button"
-            id="home-balance-visibility-toggle"
-            onClick={() => setIsPriceHidden((prev) => !prev)}
-            className="w-10 h-10 rounded-full hover:bg-[#EBEEEB] active:bg-[#E1E6E2] flex items-center justify-center text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer shrink-0 focus-visible:outline-none"
-            aria-label={isPriceHidden ? 'Show balance' : 'Hide balance'}
-          >
-            {isPriceHidden ? (
-              <EyeOff size={19} strokeWidth={2} />
-            ) : (
-              <Eye size={19} strokeWidth={2} />
-            )}
-          </button>
-        </div>
-
-        {/* Light Soft-Sage Sales Hero Container (no overflow-hidden so dropdown renders freely) */}
-        <div className="relative z-20 min-h-[164px] sm:min-h-[172px] flex flex-col justify-between bg-gradient-to-br from-[#E8F3E8] via-[#E8F3E8]/55 to-white rounded-[26px] p-5 sm:p-6 border border-[#81B783]/35 shadow-[0_6px_22px_rgba(47,125,50,0.08)]">
-          {/* Row 2: Kicker + Period Selector aligned on the same baseline */}
-          <div className="flex items-center justify-between gap-2 relative z-30">
+        {/* White Sales Hero Container matching Most sold products cards */}
+        <div className="relative z-20 min-h-[164px] sm:min-h-[172px] flex flex-col bg-white rounded-[22px] sm:rounded-[24px] pt-3.5 pb-3.5 px-5 sm:pt-4 sm:pb-4 sm:px-6 border border-[#E5E8E5] shadow-[0_2px_10px_rgba(32,37,34,0.02)]">
+          {/* Top Row: Sales label + inline privacy eye toggle */}
+          <div className="flex items-center justify-between gap-2 relative z-10">
             <span className="text-[13.5px] font-medium text-[#68716C]">
-              Current sales
+              Sales
             </span>
 
-            {/* Timeframe / Period Selector */}
-            <div className="relative">
-              <button
-                type="button"
-                id="home-period-dropdown-button"
-                onClick={() => setIsPeriodDropdownOpen((prev) => !prev)}
-                className="flex items-center gap-1 h-8 px-3 -mr-1 rounded-full bg-white/85 hover:bg-white active:bg-[#E8F3E8] border border-[#81B783]/25 text-[#202522] text-[12.5px] font-medium shadow-[0_1px_3px_rgba(32,37,34,0.04)] transition-colors cursor-pointer"
-              >
-                <span className="whitespace-nowrap">{getPeriodLabel()}</span>
-                <ChevronDown
-                  size={14}
-                  strokeWidth={2.2}
-                  className={`text-[#68716C] transition-transform duration-200 ${
-                    isPeriodDropdownOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {/* Dropdown Menu */}
-              <AnimatePresence>
-                {isPeriodDropdownOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setIsPeriodDropdownOpen(false)}
-                    />
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.95, y: -4 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute top-full mt-1.5 right-0 z-50 w-36 bg-white rounded-2xl p-1.5 shadow-xl border border-[#E1E6E2] text-[#202522]"
-                    >
-                      {(
-                        [
-                          { id: 'month', label: 'This month' },
-                          { id: 'today', label: 'Today' },
-                          { id: 'week', label: 'This Week' },
-                          { id: 'all', label: 'All Time' },
-                        ] as const
-                      ).map((option) => (
-                        <button
-                          key={option.id}
-                          type="button"
-                          onClick={() => {
-                            setActiveTimeframe(option.id);
-                            setIsPeriodDropdownOpen(false);
-                          }}
-                          className={`w-full text-left px-3 py-2 text-[12.5px] rounded-xl font-medium transition-colors cursor-pointer ${
-                            activeTimeframe === option.id
-                              ? 'bg-[#E8F3E8] text-[#2F7D32] font-semibold'
-                              : 'text-[#202522] hover:bg-[#F4F6F4]'
-                          }`}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </motion.div>
-                  </>
-                )}
-              </AnimatePresence>
-            </div>
+            <button
+              type="button"
+              id="home-balance-visibility-toggle"
+              onClick={() => setIsPriceHidden((prev) => !prev)}
+              className="w-8 h-8 -mr-1.5 -my-1 rounded-full hover:bg-[#F1F4F2] active:bg-[#E1E6E2] flex items-center justify-center text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer shrink-0 focus-visible:outline-none"
+              aria-label={isPriceHidden ? 'Show sales figures' : 'Hide sales figures'}
+            >
+              {isPriceHidden ? (
+                <EyeOff size={18} strokeWidth={2} />
+              ) : (
+                <Eye size={18} strokeWidth={2} />
+              )}
+            </button>
           </div>
 
-          {/* Row 3: Left-aligned Large Rolling Figure + Right-aligned 7-Day Real Line Graph */}
-          <div className="pt-5 flex items-end justify-between gap-3 relative z-10">
+          {/* Middle Row: Left-aligned Large Rolling Figure + Right-aligned 7-Day Real Line Graph */}
+          <div className="pt-1.5 flex items-end justify-between gap-3 relative z-10">
             <div className="min-w-0">
               {isPriceHidden ? (
-                <span className="text-[38px] sm:text-[42px] font-bold tracking-widest text-[#202522] leading-none block">
-                  •••••••
+                <span className="text-[32px] sm:text-[35px] font-bold text-black tracking-widest leading-[1.06] block">
+                  ••••••
                 </span>
               ) : (
-                <h1 className="text-[38px] sm:text-[42px] font-bold text-[#202522] tracking-[-0.035em] tabular-nums leading-[1.06]">
-                  {formatCurrency(rollingBalance)}
+                <h1 className="text-[32px] sm:text-[35px] font-bold text-black tracking-[-0.035em] tabular-nums leading-[1.06]">
+                  {formatCurrency(currentBalanceHasCents ? rollingBalance : Math.round(rollingBalance))}
                 </h1>
               )}
 
-              {/* Comparison indicator: hidden when diff is 0, no "than last day" suffix */}
+              {/* Comparison indicator: hidden when diff is 0, no container or +/- sign */}
               {comparisonData.isAllTime ? (
-                <p className="mt-2.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#68716C] tabular-nums">
+                <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#68716C] tabular-nums">
                   <Receipt size={13} strokeWidth={2} className="text-[#929A95] shrink-0" />
                   <span>
                     {completedSales.length} total {completedSales.length === 1 ? 'sale' : 'sales'}
                   </span>
                 </p>
-              ) : Math.abs(comparisonData.diff) >= 0.005 ? (
+              ) : !isPriceHidden && Math.abs(comparisonData.diff) >= 0.005 ? (
                 <p
-                  className={`mt-2.5 inline-flex items-center gap-1 text-[12.5px] font-semibold tabular-nums px-2.5 py-0.5 rounded-full border ${
-                    comparisonData.diff > 0
-                      ? 'bg-white/85 border-[#81B783]/35 text-[#2F7D32]'
-                      : 'bg-[#FDF0EE] border-[#D94841]/25 text-[#D94841]'
+                  className={`mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-semibold tabular-nums ${
+                    comparisonData.diff > 0 ? 'text-[#2F7D32]' : 'text-[#D94841]'
                   }`}
                 >
                   {comparisonData.diff > 0 ? (
@@ -541,10 +572,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   ) : (
                     <TrendingDown size={13.5} strokeWidth={2.3} className="shrink-0" />
                   )}
-                  <span>
-                    {comparisonData.diff > 0 ? '+' : '-'}
-                    {formatCurrency(Math.abs(comparisonData.diff))}
-                  </span>
+                  <span>{formatCurrency(Math.abs(comparisonData.diff))}</span>
                 </p>
               ) : null}
             </div>
@@ -588,6 +616,119 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               />
             </svg>
           </div>
+
+          {/* Bottom Row: Containerless Period Selector anchored at the very bottom */}
+          <div className="mt-auto pt-3 flex items-center justify-start relative z-30">
+            <div className="relative">
+              <button
+                type="button"
+                id="home-period-dropdown-button"
+                onClick={() => setIsPeriodDropdownOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 py-0.5 text-[#202522] hover:text-[#2F7D32] text-[13px] font-semibold bg-transparent transition-colors cursor-pointer focus-visible:outline-none"
+              >
+                <span className="whitespace-nowrap">{getPeriodLabel()}</span>
+                <ChevronDown
+                  size={14}
+                  strokeWidth={2.2}
+                  className={`text-[#68716C] transition-transform duration-200 ${
+                    isPeriodDropdownOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {/* Dropdown Menu */}
+              <AnimatePresence>
+                {isPeriodDropdownOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setIsPeriodDropdownOpen(false)}
+                    />
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                      transition={{ duration: 0.15 }}
+                      className="absolute top-full mt-1.5 left-0 z-50 w-36 bg-white rounded-2xl p-1.5 shadow-xl border border-[#E1E6E2] text-[#202522]"
+                    >
+                      {(
+                        [
+                          { id: 'month', label: 'This month' },
+                          { id: 'today', label: 'Today' },
+                          { id: 'week', label: 'This Week' },
+                          { id: 'all', label: 'All Time' },
+                        ] as const
+                      ).map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveTimeframe(option.id);
+                            setIsPeriodDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 text-[12.5px] rounded-xl font-medium transition-colors cursor-pointer ${
+                            activeTimeframe === option.id
+                              ? 'bg-[#E8F3E8] text-[#2F7D32] font-semibold'
+                              : 'text-[#202522] hover:bg-[#F4F6F4]'
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </motion.div>
+                  </>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+
+        {/* Attached Gray Continuation Tray (Maya-style layered footer): Gross/Net Income + Add expenses */}
+        <div
+          id="home-income-summary-tray"
+          className="relative z-10 w-full -mt-[22px] sm:-mt-[24px] pt-[34px] sm:pt-[36px] pb-3.5 sm:pb-4 px-4 sm:px-5 bg-[#EEF2F5] rounded-b-[22px] sm:rounded-b-[24px] flex items-center justify-between gap-3"
+        >
+          <button
+            type="button"
+            onClick={() => onNavigate && onNavigate('statistics')}
+            aria-label="View income and expenses in statistics"
+            className="flex items-start gap-7 sm:gap-9 min-w-0 text-left cursor-pointer focus-visible:outline-none"
+          >
+            <div className="min-w-0">
+              <p className="text-[11.5px] font-medium text-[#68716C] leading-tight whitespace-nowrap">
+                Gross income
+              </p>
+              <p className="mt-0.5 text-[15px] sm:text-[15.5px] font-bold text-black tabular-nums leading-tight truncate">
+                {isPriceHidden
+                  ? '••••'
+                  : formatCurrency(grossHasCents ? rollingGrossIncome : Math.round(rollingGrossIncome))}
+              </p>
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-[11.5px] font-medium text-[#68716C] leading-tight whitespace-nowrap">
+                Net income
+              </p>
+              <p className="mt-0.5 text-[15px] sm:text-[15.5px] font-bold text-black tabular-nums leading-tight truncate">
+                {isPriceHidden
+                  ? '••••'
+                  : formatCurrency(netHasCents ? rollingNetIncome : Math.round(rollingNetIncome))}
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            id="home-add-expenses-button"
+            onClick={() => {
+              setExpenses(loadExpenses());
+              setExpenseDate(getPHTParts(new Date()).dateKey);
+              setIsExpensesModalOpen(true);
+            }}
+            className="shrink-0 h-9 px-3.5 rounded-[14px] bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] active:scale-[0.98] text-white text-[12px] sm:text-[12.5px] font-semibold whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none"
+          >
+            Add expenses
+          </button>
         </div>
       </div>
 
@@ -603,7 +744,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
 
         {/* 4 iOS-Style Squircle Quick Action Buttons with 3D Clay Icons */}
-        <div className="grid grid-cols-4 gap-2.5 sm:gap-3 mb-6 w-full">
+        <div className="grid grid-cols-4 gap-2 mb-6 w-full">
           {[
             {
               id: 'home-total-sales-card',
@@ -640,9 +781,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               type="button"
               onClick={onClick}
               aria-label={ariaLabel}
-              className="group flex flex-col items-center gap-2 cursor-pointer select-none focus-visible:outline-none active:scale-95 transition-transform"
+              className="group w-full flex flex-col items-center gap-2 cursor-pointer select-none focus-visible:outline-none active:scale-95 transition-transform"
             >
-              <div className="w-full max-w-[78px] aspect-square rounded-[22px] bg-white border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.04)] group-hover:bg-[#E8F3E8]/40 group-hover:border-[#81B783]/40 flex items-center justify-center p-2.5 transition-colors">
+              <div className="w-full h-[88px] sm:h-[94px] rounded-[24px] bg-[#EEF2F5] group-hover:bg-[#E8F3E8]/70 flex items-center justify-center transition-colors">
                 <img
                   src={iconSrc}
                   alt=""
@@ -650,7 +791,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   referrerPolicy="no-referrer"
                   draggable={false}
                   decoding="async"
-                  className="w-full h-full object-contain select-none pointer-events-none transition-transform duration-200 group-hover:scale-105"
+                  className="w-[42px] h-[42px] sm:w-[46px] sm:h-[46px] object-contain select-none pointer-events-none transition-transform duration-200 group-hover:scale-105"
                 />
               </div>
               <span className="text-[12.5px] font-medium text-[#202522] leading-tight text-center tracking-[-0.01em] whitespace-nowrap">
@@ -746,6 +887,151 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         products={products}
         onManageInventory={() => onNavigate && onNavigate('store')}
       />
+
+      {/* Expenses Slide-Up Sheet */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isExpensesModalOpen && (
+              <div
+                id="home-expenses-modal-backdrop"
+                className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#252825]/40 backdrop-blur-xs p-0 sm:p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="home-expenses-modal-title"
+              >
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="absolute inset-0"
+                  onClick={() => setIsExpensesModalOpen(false)}
+                  aria-hidden="true"
+                />
+
+                <motion.div
+                  id="home-expenses-modal-sheet"
+                  initial={{ opacity: 0, y: 40 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 40 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  className="relative w-full max-w-[430px] max-h-[85vh] flex flex-col bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl px-5 pt-3"
+                  style={{
+                    paddingBottom:
+                      'calc(1.5rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
+                  }}
+                >
+                  <div className="w-10 h-1 rounded-full bg-[#DCE2DE] mx-auto mb-3 sm:hidden shrink-0" />
+
+                  <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
+                    <h2
+                      id="home-expenses-modal-title"
+                      className="text-[17px] font-bold text-[#202522]"
+                    >
+                      Expenses
+                    </h2>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[14px] font-semibold text-[#68716C] tabular-nums">
+                        {formatCurrency(incomeSummary.totalExpenses)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsExpensesModalOpen(false)}
+                        className="w-9 h-9 -mr-1.5 rounded-full hover:bg-[#F1F4F2] text-[#68716C] hover:text-[#202522] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                        aria-label="Close"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-y-auto space-y-5 px-1 -mx-1 pb-1">
+                    <form onSubmit={handleAddExpense} className="space-y-2.5">
+                      <input
+                        id="home-expense-label-input"
+                        type="text"
+                        placeholder="Expense name (e.g. Electricity, delivery)"
+                        value={expenseLabel}
+                        onChange={(e) => setExpenseLabel(e.target.value)}
+                        className="w-full h-11.5 px-4 rounded-xl bg-[#F4F6F5] text-[14px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          id="home-expense-amount-input"
+                          type="number"
+                          inputMode="decimal"
+                          min="0.01"
+                          step="any"
+                          placeholder={`Amount (${currencySymbol})`}
+                          value={expenseAmount}
+                          onChange={(e) => setExpenseAmount(e.target.value)}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          className="w-full min-w-0 h-11.5 px-4 rounded-xl bg-[#F4F6F5] text-[14px] text-[#202522] placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
+                        />
+                        <input
+                          id="home-expense-date-input"
+                          type="date"
+                          max={getPHTParts(new Date()).dateKey}
+                          value={expenseDate}
+                          onChange={(e) => setExpenseDate(e.target.value)}
+                          aria-label="Expense date"
+                          className="w-full min-w-0 h-11.5 px-3 rounded-xl bg-[#F4F6F5] text-[13.5px] text-[#202522] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="w-full h-11.5 rounded-xl bg-[#2F7D32] hover:bg-[#256B29] active:scale-[0.99] text-white text-[14px] font-semibold cursor-pointer transition-all"
+                      >
+                        Add expense
+                      </button>
+                    </form>
+
+                    <div>
+                      {incomeSummary.periodExpenses.length === 0 ? (
+                        <p className="text-[13px] text-[#8E9791] py-4 border-t border-[#EEF2EF] text-center">
+                          No expenses yet.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-[#EEF2EF] border-t border-b border-[#EEF2EF]">
+                          {incomeSummary.periodExpenses.map((entry) => (
+                            <div
+                              key={entry.id}
+                              className="flex items-center justify-between py-2.5 gap-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-[13.5px] font-medium text-[#202522] truncate">
+                                  {entry.label}
+                                </p>
+                                <p className="text-[11.5px] text-[#68716C]">
+                                  {entry.dateLabel}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="text-[13.5px] font-semibold text-[#D94841] tabular-nums">
+                                  -{formatCurrency(entry.amount)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteExpense(entry.id)}
+                                  className="w-8 h-8 -mr-1.5 rounded-lg hover:bg-red-50 text-[#9AA49E] hover:text-[#D94841] flex items-center justify-center cursor-pointer transition-colors"
+                                  aria-label={`Remove expense ${entry.label}`}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </motion.div>
   );
 };
