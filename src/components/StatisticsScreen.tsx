@@ -273,7 +273,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                 id="btn-open-expenses-modal"
                 type="button"
                 onClick={() => setIsExpensesModalOpen(true)}
-                className="text-[13px] font-medium text-[#2F7D32] hover:text-[#256B29] transition-colors cursor-pointer whitespace-nowrap"
+                className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer whitespace-nowrap"
               >
                 Expenses →
               </button>
@@ -418,7 +418,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                       <div className="ml-9 bg-[#F0F3F1] h-1.5 rounded-full overflow-hidden mt-2">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
-                            isLeader ? 'bg-[#2F7D32]' : 'bg-[#8FC092]'
+                            isLeader ? 'bg-[#2F7D32]' : 'bg-[#81B783]'
                           }`}
                           style={{ width: `${fillPct}%` }}
                         />

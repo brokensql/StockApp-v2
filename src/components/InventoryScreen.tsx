@@ -560,7 +560,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  decoding="sync"
+                  decoding="async"
                   className="w-[26px] h-[20px] object-contain pointer-events-none select-none shrink-0"
                 />
               </button>
@@ -615,11 +615,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       {isShelvesGrid ? (
         /* ============ SHELVES FOLDER GRID VIEW ============ */
         <section aria-label="Boxes" className="px-5 pt-3.5">
-          <div className="flex items-center justify-between gap-3 mb-2.5 px-0.5">
-            <span className="text-[13.5px] font-bold text-[#202522] tabular-nums">
-              {mergedShelves.length} {mergedShelves.length === 1 ? 'box' : 'boxes'}
-            </span>
-          </div>
 
           {mergedShelves.length === 0 ? (
             <div
@@ -666,8 +661,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               </button>
             </div>
           ) : (
-            <div id="shelves-grid-container" className="grid grid-cols-2 gap-x-3 gap-y-4 pt-1">
-              {filteredShelves.map((shelf) => {
+            <div id="shelves-grid-container" className="grid grid-cols-2 gap-x-3 gap-y-2 pt-0">
+              {filteredShelves.map((shelf, idx) => {
                 const stats = shelfStats.get(shelf.name.toLowerCase()) || {
                   productCount: 0,
                   totalUnits: 0,
@@ -685,6 +680,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     totalUnits={stats.totalUnits}
                     previewProducts={stats.previewProducts}
                     images={images}
+                    priority={idx < 6}
                     onClick={() => handleOpenShelf(shelf)}
                     ariaLabel={`Open box ${shelf.name}`}
                     isElevated={menuOpen}
@@ -809,28 +805,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             </div>
           ) : (
             <div className="space-y-2.5">
-              <div
-                id="inventory-total-count"
-                className="flex items-center justify-between px-1 pt-0.5 pb-0.5"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[13.5px] font-bold text-[#202522] tabular-nums">
-                    {filteredProducts.length}{' '}
-                    {filteredProducts.length === 1 ? 'product' : 'products'}
-                  </span>
-                  {viewMode === 'all' && selectedShelves.length > 0 && (
-                    <span className="text-[12px] text-[#68716C] truncate">
-                      · {selectedShelves.join(', ')}
-                    </span>
-                  )}
-                  {searchQuery && (
-                    <span className="text-[12px] text-[#929A95] truncate">
-                      matching &ldquo;{searchQuery}&rdquo;
-                    </span>
-                  )}
-                </div>
-              </div>
-
               <div id="products-list-container" className="space-y-3">
                 {filteredProducts.map((product) => {
                   const isLowStock =

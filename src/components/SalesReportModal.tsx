@@ -8,7 +8,6 @@ import {
   getSalesReportPreview,
   generateAndDownloadSalesReportPdf,
 } from '../utils/generateSalesReportPdf';
-import { isCompletedSale } from '../utils/philippineDate';
 import { getCurrencySymbol } from '../utils/currency';
 
 interface SalesReportModalProps {
@@ -56,25 +55,28 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, isGenerating, onClose]);
 
-  const completedSales = useMemo(() => sales.filter(isCompletedSale), [sales]);
-
   const preview = useMemo(
     () =>
       getSalesReportPreview({
         period: selectedPeriod,
         products,
-        sales: completedSales,
+        sales,
         userProfile,
       }),
-    [selectedPeriod, products, completedSales, userProfile]
+    // Re-read localStorage-backed expenses, loans, and goals each time the modal opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isOpen, selectedPeriod, products, sales, userProfile]
   );
 
   const currencySymbol = getCurrencySymbol(userProfile?.currency);
-  const formatPeso = (val: number) =>
-    `${currencySymbol}${(val || 0).toLocaleString('en-PH', {
+  const formatMoney = (val: number) => {
+    const safe = typeof val === 'number' && !isNaN(val) ? val : 0;
+    const sign = safe < 0 ? '-' : '';
+    return `${sign}${currencySymbol}${Math.abs(safe).toLocaleString('en-PH', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
+  };
 
   const handleDownload = async () => {
     if (isGenerating) return;
@@ -83,7 +85,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
       const result = await generateAndDownloadSalesReportPdf({
         period: selectedPeriod,
         products,
-        sales: completedSales,
+        sales,
         userProfile,
       });
 
@@ -99,6 +101,18 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
       setIsGenerating(false);
     }
   };
+
+  const netValueClass = !preview.hasIncomeBasis
+    ? 'text-[#68716C]'
+    : preview.netIncome < 0
+    ? 'text-[#D94841]'
+    : 'text-[#2F7D32]';
+
+  const grossValueClass = !preview.hasTrackedIncome
+    ? 'text-[#68716C]'
+    : preview.grossIncome < 0
+    ? 'text-[#D94841]'
+    : 'text-[#202522]';
 
   return (
     <AnimatePresence>
@@ -138,10 +152,10 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                     id="sales-report-modal-title"
                     className="text-[16.5px] font-bold text-[#202522] leading-tight truncate"
                   >
-                    Sales Report (PDF)
+                    Sales & Financial Report (PDF)
                   </h2>
                   <p className="text-[12px] text-[#68716C] leading-tight mt-0.5">
-                    Fixed-format A4 summary with charts
+                    A4 summary with income, charts & store data
                   </p>
                 </div>
               </div>
@@ -208,56 +222,111 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                   </div>
                 </div>
 
-                {/* 3 Key Figures */}
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="bg-white rounded-xl border border-[#E5E8E5] px-2.5 py-2">
+                {/* Financial Figures (2x2 Grid) */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="bg-white rounded-xl border border-[#E5E8E5] px-3 py-2">
                     <span className="block text-[10.5px] font-medium text-[#68716C]">
                       Revenue
                     </span>
-                    <span className="block text-[13px] font-bold text-[#202522] tabular-nums truncate mt-0.5">
-                      {formatPeso(preview.totalRevenue)}
+                    <span className="block text-[13.5px] font-bold text-[#202522] tabular-nums truncate mt-0.5">
+                      {formatMoney(preview.totalRevenue)}
+                    </span>
+                    <span className="block text-[10px] text-[#838C87] tabular-nums mt-0.5">
+                      {preview.transactionCount} {preview.transactionCount === 1 ? 'sale' : 'sales'} • {preview.itemsSold} units
                     </span>
                   </div>
-                  <div className="bg-white rounded-xl border border-[#E5E8E5] px-2.5 py-2">
+                  <div className="bg-white rounded-xl border border-[#E5E8E5] px-3 py-2">
                     <span className="block text-[10.5px] font-medium text-[#68716C]">
-                      Sales
+                      Gross income
                     </span>
-                    <span className="block text-[13px] font-bold text-[#202522] tabular-nums mt-0.5">
-                      {preview.transactionCount}
+                    <span
+                      className={`block text-[13.5px] font-bold tabular-nums truncate mt-0.5 ${grossValueClass}`}
+                    >
+                      {preview.hasTrackedIncome ? formatMoney(preview.grossIncome) : '—'}
+                    </span>
+                    <span className="block text-[10px] text-[#838C87] truncate mt-0.5">
+                      {!preview.hasTrackedIncome
+                        ? 'Add original price'
+                        : preview.trackedUnits < preview.totalIncomeUnits
+                        ? `${preview.trackedUnits} of ${preview.totalIncomeUnits} units tracked`
+                        : `${preview.grossMarginPct}% margin`}
                     </span>
                   </div>
-                  <div className="bg-white rounded-xl border border-[#E5E8E5] px-2.5 py-2">
+                  <div className="bg-white rounded-xl border border-[#E5E8E5] px-3 py-2">
                     <span className="block text-[10.5px] font-medium text-[#68716C]">
-                      Units sold
+                      Expenses
                     </span>
-                    <span className="block text-[13px] font-bold text-[#202522] tabular-nums mt-0.5">
-                      {preview.itemsSold}
+                    <span className="block text-[13.5px] font-bold text-[#202522] tabular-nums truncate mt-0.5">
+                      {formatMoney(preview.totalExpenses)}
+                    </span>
+                    <span className="block text-[10px] text-[#838C87] tabular-nums mt-0.5">
+                      {preview.expensesCount} {preview.expensesCount === 1 ? 'entry' : 'entries'}
+                    </span>
+                  </div>
+                  <div className="bg-white rounded-xl border border-[#E5E8E5] px-3 py-2">
+                    <span className="block text-[10.5px] font-medium text-[#68716C]">
+                      Net income
+                    </span>
+                    <span
+                      className={`block text-[13.5px] font-bold tabular-nums truncate mt-0.5 ${netValueClass}`}
+                    >
+                      {preview.hasIncomeBasis ? formatMoney(preview.netIncome) : '—'}
+                    </span>
+                    <span className="block text-[10px] text-[#838C87] truncate mt-0.5">
+                      Gross minus expenses
                     </span>
                   </div>
                 </div>
 
-                {/* Top Product & Inventory Snapshot */}
-                <div className="flex items-center justify-between text-[11.5px] text-[#68716C] pt-0.5">
-                  <span className="truncate pr-2">
-                    Top item:{' '}
-                    <strong className="font-semibold text-[#202522]">
-                      {preview.topProductName || 'None in period'}
-                    </strong>
-                  </span>
-                  <span className="shrink-0 tabular-nums">
-                    Stock: <strong className="text-[#2F7D32]">{preview.inStockCount}</strong> /{' '}
-                    <strong className="text-[#E5A020]">{preview.lowStockCount}</strong> /{' '}
-                    <strong className="text-[#D94841]">{preview.outOfStockCount}</strong>
-                  </span>
+                {/* Snapshot Details */}
+                <div className="space-y-1 pt-0.5 text-[11.5px] text-[#68716C]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      Top item:{' '}
+                      <strong className="font-semibold text-[#202522]">
+                        {preview.topProductName || 'None in period'}
+                      </strong>
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      Stock: <strong className="text-[#2F7D32]">{preview.inStockCount}</strong> /{' '}
+                      <strong className="text-[#E5A020]">{preview.lowStockCount}</strong> /{' '}
+                      <strong className="text-[#D94841]">{preview.outOfStockCount}</strong>
+                    </span>
+                  </div>
+                  {(preview.voidedCount > 0 || preview.unpaidLoansCount > 0) && (
+                    <div className="flex items-center justify-between gap-2 tabular-nums text-[11px]">
+                      {preview.unpaidLoansCount > 0 ? (
+                        <span>
+                          Unpaid loans:{' '}
+                          <strong className="font-semibold text-[#C2780C]">
+                            {formatMoney(preview.unpaidLoansTotal)}
+                          </strong>{' '}
+                          ({preview.unpaidLoansCount})
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      {preview.voidedCount > 0 && (
+                        <span>
+                          Voided:{' '}
+                          <strong className="font-semibold text-[#D94841]">
+                            {preview.voidedCount}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                {/* Fixed Sections Included */}
+                {/* Sections Included */}
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-2 border-t border-[#E5E8E5] text-[11.5px] text-[#49524D]">
                   {[
-                    'Revenue trend chart',
-                    'Top 5 product donut',
-                    'Inventory & payment mix',
-                    'Transactions ledger',
+                    'Gross & net income',
+                    'Expenses breakdown',
+                    'Charts & top products',
+                    'Goals, loans & restock',
+                    'Payment & inventory mix',
+                    'Transactions & voids',
                   ].map((item) => (
                     <div key={item} className="flex items-center gap-1.5">
                       <Check size={12.5} strokeWidth={2.5} className="text-[#2F7D32] shrink-0" />

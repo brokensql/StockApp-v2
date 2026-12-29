@@ -625,7 +625,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               type="button"
               onClick={handleExportBackup}
               disabled={isExporting}
-              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#F7FAF7] active:bg-[#EDF6E7]/70 transition-colors cursor-pointer disabled:opacity-60 text-left"
+              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#E8F3E8]/45 active:bg-[#E8F3E8]/80 transition-colors cursor-pointer disabled:opacity-60 text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
@@ -652,7 +652,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               type="button"
               onClick={() => restoreFileInputRef.current?.click()}
               disabled={isRestoring}
-              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#F7FAF7] active:bg-[#EDF6E7]/70 transition-colors cursor-pointer disabled:opacity-60 text-left"
+              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#E8F3E8]/45 active:bg-[#E8F3E8]/80 transition-colors cursor-pointer disabled:opacity-60 text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
@@ -678,7 +678,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <button
               type="button"
               onClick={() => setShowHealthModal(true)}
-              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#F7FAF7] active:bg-[#EDF6E7]/70 transition-colors cursor-pointer text-left"
+              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#E8F3E8]/45 active:bg-[#E8F3E8]/80 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">

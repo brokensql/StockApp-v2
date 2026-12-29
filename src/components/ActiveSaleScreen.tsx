@@ -652,7 +652,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => handleUpdateQuantity(item.productId, -1)}
-                            className="w-7 h-7 rounded-full bg-white border border-[#E1E6E2] shadow-2xs flex items-center justify-center text-[#202522] hover:bg-[#F4F8F4] hover:border-[#2F7D32]/40 active:scale-95 transition-all cursor-pointer"
+                            className="w-7 h-7 rounded-full bg-white border border-[#E1E6E2] shadow-2xs flex items-center justify-center text-[#202522] hover:bg-[#E8F3E8]/60 hover:border-[#2F7D32]/40 active:scale-95 transition-all cursor-pointer"
                             aria-label="Decrease quantity"
                           >
                             <Minus size={13} strokeWidth={2.2} />
@@ -666,7 +666,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                             type="button"
                             onClick={() => handleUpdateQuantity(item.productId, 1)}
                             disabled={!prod || prod.stock <= 0 || item.quantity >= prod.stock}
-                            className="w-7 h-7 rounded-full bg-white border border-[#E1E6E2] shadow-2xs flex items-center justify-center text-[#202522] hover:bg-[#F4F8F4] hover:border-[#2F7D32]/40 active:scale-95 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="w-7 h-7 rounded-full bg-white border border-[#E1E6E2] shadow-2xs flex items-center justify-center text-[#202522] hover:bg-[#E8F3E8]/60 hover:border-[#2F7D32]/40 active:scale-95 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                             aria-label="Increase quantity"
                           >
                             <Plus size={13} strokeWidth={2.2} />

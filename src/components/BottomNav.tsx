@@ -152,14 +152,58 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         aria-label="Bottom Navigation"
         className="fixed bottom-0 left-0 right-0 z-40 flex justify-center pointer-events-none"
       >
-        <div className="w-full max-w-[430px] relative pointer-events-auto">
+        <div className="w-full max-w-[430px] relative pointer-events-none">
+          {/* Background Bar Silhouette with Curved Center Cutout */}
+          <div
+            id="bottom-nav-bar-bg"
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 flex flex-col filter-[drop-shadow(0_-4px_18px_rgba(32,37,34,0.06))]"
+          >
+            <div className="flex items-stretch h-[64px]">
+              {/* Left Rounded Slab */}
+              <div className="flex-1 bg-white border-l border-t border-[#E1E6E2] rounded-tl-[24px] sm:rounded-tl-[28px] -mr-px" />
+
+              {/* Center Notched Cradle (108x64, exact 6px gap around 58px circle centered at 54, 9.5) */}
+              <svg
+                width="108"
+                height="64"
+                viewBox="0 0 108 64"
+                fill="none"
+                className="block w-[108px] h-[64px] flex-shrink-0 relative z-[1]"
+              >
+                <path
+                  d="M 0 0.5 L 11.01 0.5 A 8 8 0 0 1 19.01 8.69 A 35 35 0 1 0 88.99 8.69 A 8 8 0 0 1 96.99 0.5 L 108 0.5 L 108 64 L 0 64 Z"
+                  fill="#FFFFFF"
+                />
+                <path
+                  d="M 0 0.5 L 11.01 0.5 A 8 8 0 0 1 19.01 8.69 A 35 35 0 1 0 88.99 8.69 A 8 8 0 0 1 96.99 0.5 L 108 0.5"
+                  stroke="#E1E6E2"
+                  strokeWidth="1"
+                  fill="none"
+                />
+              </svg>
+
+              {/* Right Rounded Slab */}
+              <div className="flex-1 bg-white border-r border-t border-[#E1E6E2] rounded-tr-[24px] sm:rounded-tr-[28px] -ml-px" />
+            </div>
+
+            {/* Safe-Area Bottom Extension (seamless pure white on home-indicator devices) */}
+            <div
+              className="w-full bg-white border-x border-[#E1E6E2]"
+              style={{ height: 'var(--safe-area-bottom, env(safe-area-inset-bottom, 0px))' }}
+            />
+          </div>
+
+          {/* Interactive Foreground Row */}
           <div
             id="bottom-nav-bar"
-            className="bg-white border-x border-t border-[#E1E6E2] rounded-t-[24px] sm:rounded-t-[28px] shadow-[0_-4px_24px_rgba(32,37,34,0.06)] px-2 pt-1.5 pb-2.5 sm:pb-3 flex items-center justify-between relative z-40"
-            style={{ paddingBottom: 'calc(10px + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))' }}
+            className="relative z-40 px-2 h-[64px] flex items-center justify-between"
+            style={{
+              marginBottom: 'var(--safe-area-bottom, env(safe-area-inset-bottom, 0px))',
+            }}
           >
             {/* Left Navigation Items */}
-            <div className="flex-1 flex items-center justify-around">
+            <div className="flex-1 flex items-center justify-around pointer-events-auto">
               {LEFT_NAV_ITEMS.map((item) => {
                 const isActive =
                   item.id === 'store'
@@ -200,26 +244,24 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               })}
             </div>
 
-            {/* Center Quick Scan Shortcut Button */}
-            <div className="flex-shrink-0 flex items-center justify-center px-1.5 sm:px-2 relative">
-              <div className="relative -top-6 flex items-center justify-center">
-                <div className="p-1.5 rounded-full bg-white shadow-[0_4px_16px_rgba(32,37,34,0.10)] border border-[#E1E6E2]/70">
-                  <button
-                    id="nav-center-action-btn"
-                    type="button"
-                    onClick={handleCenterButtonClick}
-                    aria-label="Scan Barcode"
-                    title="Scan Barcode"
-                    className="w-[58px] h-[58px] sm:w-[62px] sm:h-[62px] rounded-full bg-[#2F7D32] text-white flex items-center justify-center shadow-[0_5px_16px_rgba(47,125,50,0.35)] hover:bg-[#256B29] active:bg-[#1E5A22] hover:shadow-[0_6px_20px_rgba(47,125,50,0.45)] active:scale-95 transition-all duration-150 cursor-pointer focus-visible:outline-none"
-                  >
-                    <ScanLine size={27} strokeWidth={2.3} className="sm:w-7 sm:h-7" />
-                  </button>
-                </div>
+            {/* Center Spacer matching the 108px SVG notch width */}
+            <div className="w-[100px] sm:w-[104px] flex-shrink-0 h-full relative">
+              <div className="absolute left-1/2 -translate-x-1/2 -top-[19.5px] pointer-events-auto z-50">
+                <button
+                  id="nav-center-action-btn"
+                  type="button"
+                  onClick={handleCenterButtonClick}
+                  aria-label="Scan Barcode"
+                  title="Scan Barcode"
+                  className="w-[58px] h-[58px] rounded-full bg-[#2F7D32] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(47,125,50,0.36)] hover:bg-[#256B29] active:bg-[#1E5A22] hover:shadow-[0_8px_22px_rgba(47,125,50,0.44)] active:scale-95 transition-all duration-150 cursor-pointer focus-visible:outline-none"
+                >
+                  <ScanLine size={26} strokeWidth={2.3} />
+                </button>
               </div>
             </div>
 
             {/* Right Navigation Items */}
-            <div className="flex-1 flex items-center justify-around">
+            <div className="flex-1 flex items-center justify-around pointer-events-auto">
               {RIGHT_NAV_ITEMS.map((item) => {
                 const isActive = activeTab === item.id;
                 const Icon = item.icon;

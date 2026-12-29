@@ -911,7 +911,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <AlertCircle size={18} className="shrink-0 mt-0.5 text-[#2F7D32]" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="font-semibold text-[#1F3328]">Existing product detected</p>
+                      <p className="font-semibold text-[#1E5A22]">Existing product detected</p>
                       <button
                         type="button"
                         onClick={() => {
@@ -934,7 +934,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       </button>
                     </div>
                     <p className="text-[12px] text-[#1E5A22] mt-1 leading-relaxed">
-                      "<span className="font-medium text-[#1F3328]">{matchingExistingProduct.name}</span>"
+                      "<span className="font-medium text-[#1E5A22]">{matchingExistingProduct.name}</span>"
                       {matchingExistingProduct.sku ? ` (${matchingExistingProduct.sku})` : ''} is already in your inventory.
                       Saving will update this product instead of creating a duplicate.
                     </p>

@@ -102,7 +102,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
     switch (report.status) {
       case 'healthy':
         return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8F3E8] text-[#2F7D32] border border-[#C9E2CA] text-[12px] font-semibold">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8F3E8] text-[#2F7D32] border border-[#81B783]/50 text-[12px] font-semibold">
             <ShieldCheck size={14} />
             <span>Optimal Health (ACID Protected)</span>
           </span>
@@ -291,7 +291,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                     </ul>
                   </div>
                 ) : (
-                  <div className="p-3 bg-[#E8F3E8]/60 border border-[#C9E2CA] rounded-xl flex items-center gap-2.5 text-[#202522] text-[12px]">
+                  <div className="p-3 bg-[#E8F3E8]/60 border border-[#81B783]/50 rounded-xl flex items-center gap-2.5 text-[#202522] text-[12px]">
                     <CheckCircle2 size={16} className="flex-shrink-0 text-[#2F7D32]" />
                     <span>0 corruption issues detected. All ACID invariants verified.</span>
                   </div>
@@ -299,7 +299,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
 
                 {/* Repair Result Banner */}
                 {repairResult && (
-                  <div className="p-3.5 bg-[#E8F3E8]/60 border border-[#C9E2CA] rounded-xl text-[12px] text-[#202522] space-y-1">
+                  <div className="p-3.5 bg-[#E8F3E8]/60 border border-[#81B783]/50 rounded-xl text-[12px] text-[#202522] space-y-1">
                     <p className="font-semibold text-[#2F7D32] flex items-center gap-1.5">
                       <CheckCircle2 size={14} />
                       <span>Database Repair Complete</span>

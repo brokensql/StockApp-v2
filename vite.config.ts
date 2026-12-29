@@ -25,6 +25,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
+          globIgnores: ['assets/aistudio/**'],
           navigateFallbackDenylist: [/^\/__cookie_check/],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
@@ -46,6 +47,8 @@ export default defineConfig(() => {
     },
     build: {
       chunkSizeWarningLimit: 1000,
+      assetsInlineLimit: 16384,
+      reportCompressedSize: false,
       rollupOptions: {
         output: {
           manualChunks(id) {

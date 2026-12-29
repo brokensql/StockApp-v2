@@ -1,6 +1,14 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
-import { Product, SaleTransaction, UserProfile } from '../types';
+import {
+  CustomGoal,
+  ExpenseEntry,
+  LoanEntry,
+  Product,
+  SaleTransaction,
+  StoreGoals,
+  UserProfile,
+} from '../types';
 import {
   getPHTParts,
   getPHTTodayMidnightEpoch,
@@ -10,6 +18,17 @@ import {
   isTransactionInPHTPeriod,
   PHILIPPINES_TIMEZONE,
 } from './philippineDate';
+import {
+  calculateGrossIncome,
+  isEpochInPHTPeriod,
+  loadExpenses,
+  roundMoney,
+} from './expenses';
+import {
+  CUSTOM_GOALS_STORAGE_KEY,
+  GOALS_STORAGE_KEY,
+  LOANS_STORAGE_KEY,
+} from './storageKeys';
 import { getProductColor } from './productColors';
 import { getStoredStoreName, getStoredTIN } from './storeProfile';
 
@@ -20,6 +39,10 @@ export interface SalesReportOptions {
   products: Product[];
   sales: SaleTransaction[];
   userProfile?: UserProfile;
+  expenses?: ExpenseEntry[];
+  loans?: LoanEntry[];
+  goals?: StoreGoals;
+  customGoals?: CustomGoal[];
 }
 
 export interface SalesReportPreview {
@@ -29,21 +52,36 @@ export interface SalesReportPreview {
   storeName: string;
   tinNumber: string;
   totalRevenue: number;
+  grossIncome: number;
+  grossMarginPct: number;
+  hasTrackedIncome: boolean;
+  trackedUnits: number;
+  totalIncomeUnits: number;
+  totalExpenses: number;
+  expensesCount: number;
+  netIncome: number;
+  hasIncomeBasis: boolean;
   transactionCount: number;
   itemsSold: number;
   averageOrderValue: number;
+  voidedCount: number;
+  voidedTotal: number;
   topProductName: string | null;
   topProductRevenue: number;
   inStockCount: number;
   lowStockCount: number;
   outOfStockCount: number;
+  unpaidLoansTotal: number;
+  unpaidLoansCount: number;
 }
 
 // jsPDF built-in Helvetica uses WinAnsi encoding (no U+20B1 peso sign),
 // so use clean currency code ("PHP " / "USD ") formatting across all PDF text.
 function formatPhpPdf(amount: number, currencyCode: 'PHP' | 'USD' = 'PHP'): string {
   const safe = typeof amount === 'number' && !isNaN(amount) ? amount : 0;
-  return `${currencyCode} ${safe.toLocaleString('en-US', {
+  const sign = safe < 0 ? '-' : '';
+  const abs = Math.abs(safe);
+  return `${sign}${currencyCode} ${abs.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -51,9 +89,11 @@ function formatPhpPdf(amount: number, currencyCode: 'PHP' | 'USD' = 'PHP'): stri
 
 function formatPhpCompactPdf(amount: number, currencyCode: 'PHP' | 'USD' = 'PHP'): string {
   const safe = typeof amount === 'number' && !isNaN(amount) ? amount : 0;
-  if (safe >= 1000000) return `${currencyCode} ${(safe / 1000000).toFixed(1)}M`;
-  if (safe >= 10000) return `${currencyCode} ${(safe / 1000).toFixed(1)}k`;
-  return `${currencyCode} ${Math.round(safe).toLocaleString('en-US')}`;
+  const sign = safe < 0 ? '-' : '';
+  const abs = Math.abs(safe);
+  if (abs >= 1000000) return `${sign}${currencyCode} ${(abs / 1000000).toFixed(1)}M`;
+  if (abs >= 10000) return `${sign}${currencyCode} ${(abs / 1000).toFixed(1)}k`;
+  return `${sign}${currencyCode} ${Math.round(abs).toLocaleString('en-US')}`;
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -90,6 +130,88 @@ function formatDateTimePHT(dateInput: Date | number): string {
   const ampm = p.hour >= 12 ? 'PM' : 'AM';
   const min = String(p.minute).padStart(2, '0');
   return `${MONTH_SHORT[p.month - 1]} ${String(p.day).padStart(2, '0')}, ${p.year} ${hour12}:${min} ${ampm}`;
+}
+
+function safeLoadLoans(): LoanEntry[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(LOANS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (l): l is LoanEntry =>
+        Boolean(l) &&
+        typeof l.id === 'string' &&
+        typeof l.customerName === 'string' &&
+        typeof l.amount === 'number' &&
+        !isNaN(l.amount)
+    );
+  } catch {
+    return [];
+  }
+}
+
+function safeLoadGoals(): StoreGoals {
+  try {
+    if (typeof localStorage === 'undefined') {
+      return { dailyTarget: 1500, monthlyTarget: 35000 };
+    }
+    const raw = localStorage.getItem(GOALS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const parseTarget = (val: unknown, fallback: number): number | null => {
+        if (val === null || val === '') return null;
+        const num = Number(val);
+        return Number.isFinite(num) && num > 0 ? num : fallback;
+      };
+      return {
+        dailyTarget:
+          parsed && 'dailyTarget' in parsed
+            ? parseTarget(parsed.dailyTarget, 1500)
+            : 1500,
+        monthlyTarget:
+          parsed && 'monthlyTarget' in parsed
+            ? parseTarget(parsed.monthlyTarget, 35000)
+            : 35000,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { dailyTarget: 1500, monthlyTarget: 35000 };
+}
+
+function safeLoadCustomGoals(): CustomGoal[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(CUSTOM_GOALS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (g): g is CustomGoal =>
+        Boolean(g) && typeof g.id === 'string' && typeof g.title === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+function getLoanPaidAmount(loan: LoanEntry): number {
+  if (loan.payments && loan.payments.length > 0) {
+    const sum = loan.payments.reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+    return Math.min(loan.amount, roundMoney(sum));
+  }
+  return loan.isPaid ? loan.amount : 0;
+}
+
+function getLoanRemainingAmount(loan: LoanEntry): number {
+  return Math.max(0, roundMoney(loan.amount - getLoanPaidAmount(loan)));
+}
+
+function isLoanFullyPaid(loan: LoanEntry): boolean {
+  return getLoanRemainingAmount(loan) <= 0.001;
 }
 
 export function getPeriodLabel(period: ReportPeriod): string {
@@ -142,6 +264,16 @@ function filterSalesForPeriod(sales: SaleTransaction[], period: ReportPeriod): S
     return [...completed].sort((a, b) => getTransactionTimestamp(b) - getTransactionTimestamp(a));
   }
   return completed
+    .filter((s) => isTransactionInPHTPeriod(s, period))
+    .sort((a, b) => getTransactionTimestamp(b) - getTransactionTimestamp(a));
+}
+
+function filterVoidedSalesForPeriod(sales: SaleTransaction[], period: ReportPeriod): SaleTransaction[] {
+  const voided = sales.filter((s) => !isCompletedSale(s));
+  if (period === 'all') {
+    return [...voided].sort((a, b) => getTransactionTimestamp(b) - getTransactionTimestamp(a));
+  }
+  return voided
     .filter((s) => isTransactionInPHTPeriod(s, period))
     .sort((a, b) => getTransactionTimestamp(b) - getTransactionTimestamp(a));
 }
@@ -227,7 +359,6 @@ function buildRevenueTrendPoints(
     });
   }
 
-  // All time: last 6 calendar months (or up to 12 months spanning data)
   const byMonth: Record<string, number> = {};
   for (const s of filteredSales) {
     const p = getPHTParts(getTransactionTimestamp(s));
@@ -254,14 +385,34 @@ function buildRevenueTrendPoints(
 function buildAnalytics(options: SalesReportOptions) {
   const { period, products, sales, userProfile } = options;
   const filteredSales = filterSalesForPeriod(sales, period);
+  const voidedSales = filterVoidedSalesForPeriod(sales, period);
+
+  const allExpenses = options.expenses ?? loadExpenses();
+  const filteredExpenses = (
+    period === 'all'
+      ? allExpenses
+      : allExpenses.filter((e) => isEpochInPHTPeriod(e.createdAt, period))
+  ).sort((a, b) => b.createdAt - a.createdAt);
+  const totalExpenses = roundMoney(filteredExpenses.reduce((acc, e) => acc + e.amount, 0));
 
   const storeName = (userProfile?.storeName?.trim() || getStoredStoreName()).trim() || 'My Store';
   const ownerName = userProfile?.ownerName?.trim() || '';
   const businessType = userProfile?.businessType?.trim() || '';
   const tinNumber = (userProfile?.tinNumber?.trim() || getStoredTIN()).trim();
 
-  const totalRevenue = filteredSales.reduce((acc, s) => acc + (s.total || 0), 0);
+  const totalRevenue = roundMoney(filteredSales.reduce((acc, s) => acc + (s.total || 0), 0));
   const transactionCount = filteredSales.length;
+
+  const voidedCount = voidedSales.length;
+  const voidedTotal = roundMoney(voidedSales.reduce((acc, s) => acc + (s.total || 0), 0));
+
+  const grossIncomeData = calculateGrossIncome(filteredSales, products);
+  const hasIncomeBasis = grossIncomeData.hasTrackedItems || totalExpenses > 0;
+  const netIncome = roundMoney(grossIncomeData.grossIncome - totalExpenses);
+  const grossMarginPct =
+    grossIncomeData.trackedRevenue > 0
+      ? (grossIncomeData.grossIncome / grossIncomeData.trackedRevenue) * 100
+      : 0;
 
   const itemsSold = filteredSales.reduce((acc, s) => {
     if (s.items && s.items.length > 0) {
@@ -277,10 +428,35 @@ function buildAnalytics(options: SalesReportOptions) {
   );
   const activeDays = Math.max(filteredSales.length > 0 ? 1 : 0, activeDaysSet.size);
 
+  // Cost lookup for per-product estimated profit
+  const productCostById = new Map<string, number>();
+  let productsWithCostCount = 0;
+  let inventoryCostValue = 0;
+  for (const product of products) {
+    if (
+      typeof product.originalPrice === 'number' &&
+      !isNaN(product.originalPrice) &&
+      product.originalPrice >= 0
+    ) {
+      productCostById.set(product.id, product.originalPrice);
+      productsWithCostCount += 1;
+      inventoryCostValue += product.originalPrice * product.stock;
+    }
+  }
+  inventoryCostValue = roundMoney(inventoryCostValue);
+
   // Top products aggregation
   const productMap: Record<
     string,
-    { id: string; name: string; category: string; quantity: number; revenue: number }
+    {
+      id: string;
+      name: string;
+      category: string;
+      quantity: number;
+      revenue: number;
+      profit: number;
+      trackedUnits: number;
+    }
   > = {};
 
   for (const sale of filteredSales) {
@@ -294,11 +470,26 @@ function buildAnalytics(options: SalesReportOptions) {
             category: item.category || 'General',
             quantity: 0,
             revenue: 0,
+            profit: 0,
+            trackedUnits: 0,
           };
         }
         const qty = item.quantity || 1;
+        const unitPrice = item.unitPrice || 0;
         productMap[key].quantity += qty;
-        productMap[key].revenue += (item.unitPrice || 0) * qty;
+        productMap[key].revenue += unitPrice * qty;
+
+        const snapshotCost =
+          typeof item.originalPrice === 'number' &&
+          !isNaN(item.originalPrice) &&
+          item.originalPrice >= 0
+            ? item.originalPrice
+            : undefined;
+        const effectiveCost = snapshotCost ?? productCostById.get(item.productId);
+        if (effectiveCost !== undefined) {
+          productMap[key].profit += (unitPrice - effectiveCost) * qty;
+          productMap[key].trackedUnits += qty;
+        }
       }
     } else if (sale.primaryItemName) {
       const key = sale.primaryItemName;
@@ -309,6 +500,8 @@ function buildAnalytics(options: SalesReportOptions) {
           category: 'General',
           quantity: 0,
           revenue: 0,
+          profit: 0,
+          trackedUnits: 0,
         };
       }
       productMap[key].quantity += sale.itemCount || 1;
@@ -321,6 +514,9 @@ function buildAnalytics(options: SalesReportOptions) {
     .sort((a, b) => b.revenue - a.revenue)
     .map((p) => ({
       ...p,
+      revenue: roundMoney(p.revenue),
+      profit: roundMoney(p.profit),
+      hasTrackedProfit: p.trackedUnits > 0,
       sharePct: totalRevenue > 0 ? (p.revenue / totalRevenue) * 100 : 0,
       color: getProductColor(p.id, products),
     }));
@@ -339,12 +535,49 @@ function buildAnalytics(options: SalesReportOptions) {
     }
   }
 
-  // Inventory health
+  // Inventory health & restock list
   const totalProductsCount = products.length;
   const inStockCount = products.filter((p) => p.stock > p.lowStockThreshold).length;
   const lowStockCount = products.filter((p) => p.stock > 0 && p.stock <= p.lowStockThreshold).length;
   const outOfStockCount = products.filter((p) => p.stock === 0).length;
-  const inventoryValuation = products.reduce((acc, p) => acc + p.price * p.stock, 0);
+  const inventoryValuation = roundMoney(products.reduce((acc, p) => acc + p.price * p.stock, 0));
+
+  const lowOrOutProducts = [...products]
+    .filter((p) => p.stock <= p.lowStockThreshold)
+    .sort((a, b) => a.stock - b.stock || a.name.localeCompare(b.name));
+
+  // Loans snapshot (all-time balance)
+  const loans = options.loans ?? safeLoadLoans();
+  const totalUnpaid = roundMoney(loans.reduce((sum, l) => sum + getLoanRemainingAmount(l), 0));
+  const totalCollected = roundMoney(loans.reduce((sum, l) => sum + getLoanPaidAmount(l), 0));
+  const unpaidLoans = loans
+    .map((loan) => ({
+      ...loan,
+      paidAmount: getLoanPaidAmount(loan),
+      remainingAmount: getLoanRemainingAmount(loan),
+      fullyPaid: isLoanFullyPaid(loan),
+    }))
+    .filter((l) => !l.fullyPaid)
+    .sort((a, b) => b.remainingAmount - a.remainingAmount);
+  const unpaidBorrowerCount = new Set(
+    unpaidLoans.map((l) => l.customerName.trim().toLowerCase()).filter(Boolean)
+  ).size;
+
+  // Sales goals progress (current day & month in PHT)
+  const goals = options.goals ?? safeLoadGoals();
+  const customGoals = options.customGoals ?? safeLoadCustomGoals();
+  const completedAllSales = sales.filter(isCompletedSale);
+  const todaySalesTotal = roundMoney(
+    completedAllSales
+      .filter((s) => isTransactionInPHTPeriod(s, 'day'))
+      .reduce((acc, s) => acc + (s.total || 0), 0)
+  );
+  const monthSalesTotal = roundMoney(
+    completedAllSales
+      .filter((s) => isTransactionInPHTPeriod(s, 'month'))
+      .reduce((acc, s) => acc + (s.total || 0), 0)
+  );
+  const customGoalsCompleted = customGoals.filter((g) => g.completed).length;
 
   const trendPoints = buildRevenueTrendPoints(sales, filteredSales, period);
 
@@ -357,6 +590,15 @@ function buildAnalytics(options: SalesReportOptions) {
     businessType,
     tinNumber,
     filteredSales,
+    voidedSales,
+    voidedCount,
+    voidedTotal,
+    filteredExpenses,
+    totalExpenses,
+    grossIncomeData,
+    grossMarginPct,
+    hasIncomeBasis,
+    netIncome,
     totalRevenue,
     transactionCount,
     itemsSold,
@@ -369,6 +611,25 @@ function buildAnalytics(options: SalesReportOptions) {
     lowStockCount,
     outOfStockCount,
     inventoryValuation,
+    inventoryCostValue,
+    productsWithCostCount,
+    lowOrOutProducts,
+    loansSummary: {
+      totalLoansCount: loans.length,
+      totalUnpaid,
+      totalCollected,
+      unpaidCount: unpaidLoans.length,
+      unpaidBorrowerCount,
+      unpaidLoans,
+    },
+    goalsSummary: {
+      dailyTarget: goals.dailyTarget,
+      dailyActual: todaySalesTotal,
+      monthlyTarget: goals.monthlyTarget,
+      monthlyActual: monthSalesTotal,
+      customTotal: customGoals.length,
+      customCompleted: customGoalsCompleted,
+    },
     trendPoints,
   };
 }
@@ -383,14 +644,27 @@ export function getSalesReportPreview(options: SalesReportOptions): SalesReportP
     storeName: data.storeName,
     tinNumber: data.tinNumber,
     totalRevenue: data.totalRevenue,
+    grossIncome: data.grossIncomeData.grossIncome,
+    grossMarginPct: Math.round(data.grossMarginPct),
+    hasTrackedIncome: data.grossIncomeData.hasTrackedItems,
+    trackedUnits: data.grossIncomeData.trackedUnits,
+    totalIncomeUnits: data.grossIncomeData.totalUnits,
+    totalExpenses: data.totalExpenses,
+    expensesCount: data.filteredExpenses.length,
+    netIncome: data.netIncome,
+    hasIncomeBasis: data.hasIncomeBasis,
     transactionCount: data.transactionCount,
     itemsSold: data.itemsSold,
     averageOrderValue: data.averageOrderValue,
+    voidedCount: data.voidedCount,
+    voidedTotal: data.voidedTotal,
     topProductName: top ? top.name : null,
     topProductRevenue: top ? top.revenue : 0,
     inStockCount: data.inStockCount,
     lowStockCount: data.lowStockCount,
     outOfStockCount: data.outOfStockCount,
+    unpaidLoansTotal: data.loansSummary.totalUnpaid,
+    unpaidLoansCount: data.loansSummary.unpaidCount,
   };
 }
 
@@ -413,6 +687,19 @@ export async function generateAndDownloadSalesReportPdf(
     const pageH = 297;
     const margin = 14;
     const contentW = pageW - margin * 2; // 182mm
+
+    // =========================================================================
+    // HELPER: PAGE BREAK CHECK
+    // =========================================================================
+    const ensureSpace = (neededMm: number, repeatHeader?: () => void) => {
+      if (y + neededMm > pageH - 18) {
+        doc.addPage();
+        doc.setFillColor(47, 125, 50);
+        doc.rect(0, 0, pageW, 2.2, 'F');
+        y = 14;
+        if (repeatHeader) repeatHeader();
+      }
+    };
 
     // =========================================================================
     // 1. TOP ACCENT BAR & REPORT HEADER
@@ -447,9 +734,9 @@ export async function generateAndDownloadSalesReportPdf(
 
     // Right: Report Title & Period Meta
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12.5);
+    doc.setFontSize(12);
     doc.setTextColor(47, 125, 50);
-    doc.text('SALES & INVENTORY REPORT', pageW - margin, y, { align: 'right' });
+    doc.text('SALES & FINANCIAL REPORT', pageW - margin, y, { align: 'right' });
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
@@ -469,47 +756,69 @@ export async function generateAndDownloadSalesReportPdf(
     doc.setDrawColor(225, 230, 226);
     doc.setLineWidth(0.35);
     doc.line(margin, y, pageW - margin, y);
-    y += 5.5;
+    y += 5;
 
     // =========================================================================
-    // 2. EXECUTIVE KPI SUMMARY CARDS (4 Fixed Columns)
+    // 2. EXECUTIVE FINANCIAL KPI CARDS (4 Fixed Columns)
     // =========================================================================
     const kpiGap = 3.5;
     const kpiW = (contentW - kpiGap * 3) / 4; // 42.875mm
     const kpiH = 21;
 
-    const kpis = [
+    const grossSub = !data.grossIncomeData.hasTrackedItems
+      ? 'Add original price to track'
+      : data.grossIncomeData.trackedUnits < data.grossIncomeData.totalUnits
+      ? `${data.grossIncomeData.trackedUnits} of ${data.grossIncomeData.totalUnits} units tracked`
+      : `${Math.round(data.grossMarginPct)}% gross margin`;
+
+    const netIsNegative = data.hasIncomeBasis && data.netIncome < 0;
+    const netIsPositive = data.hasIncomeBasis && data.netIncome >= 0;
+
+    const kpis: {
+      label: string;
+      value: string;
+      sub: string;
+      tone: 'neutral' | 'green' | 'red';
+    }[] = [
       {
         label: 'TOTAL REVENUE',
         value: formatPhpPdf(data.totalRevenue, currencyCode),
         sub: `${data.activeDays} active ${data.activeDays === 1 ? 'day' : 'days'}`,
-        highlight: true,
+        tone: 'neutral',
       },
       {
-        label: 'TRANSACTIONS',
-        value: String(data.transactionCount),
-        sub: `Avg ${formatPhpPdf(data.averageOrderValue, currencyCode)}`,
-        highlight: false,
+        label: 'GROSS INCOME',
+        value: data.grossIncomeData.hasTrackedItems
+          ? formatPhpPdf(data.grossIncomeData.grossIncome, currencyCode)
+          : '—',
+        sub: grossSub,
+        tone:
+          data.grossIncomeData.hasTrackedItems && data.grossIncomeData.grossIncome < 0
+            ? 'red'
+            : 'neutral',
       },
       {
-        label: 'ITEMS SOLD',
-        value: `${data.itemsSold} units`,
-        sub: `${data.rankedProducts.length} unique sold`,
-        highlight: false,
+        label: 'EXPENSES',
+        value: formatPhpPdf(data.totalExpenses, currencyCode),
+        sub: `${data.filteredExpenses.length} ${data.filteredExpenses.length === 1 ? 'entry' : 'entries'} in period`,
+        tone: 'neutral',
       },
       {
-        label: 'CATALOG VALUE',
-        value: formatPhpCompactPdf(data.inventoryValuation, currencyCode),
-        sub: `${data.totalProductsCount} catalog items`,
-        highlight: false,
+        label: 'NET INCOME',
+        value: data.hasIncomeBasis ? formatPhpPdf(data.netIncome, currencyCode) : '—',
+        sub: data.hasIncomeBasis ? 'Gross minus expenses' : 'No cost or expense data',
+        tone: netIsNegative ? 'red' : netIsPositive ? 'green' : 'neutral',
       },
     ];
 
     kpis.forEach((kpi, idx) => {
       const kx = margin + idx * (kpiW + kpiGap);
-      if (kpi.highlight) {
-        doc.setFillColor(237, 246, 231); // #EDF6E7
+      if (kpi.tone === 'green') {
+        doc.setFillColor(232, 243, 232); // #E8F3E8
         doc.setDrawColor(183, 221, 179);
+      } else if (kpi.tone === 'red') {
+        doc.setFillColor(253, 238, 236);
+        doc.setDrawColor(235, 189, 185);
       } else {
         doc.setFillColor(250, 251, 250);
         doc.setDrawColor(225, 230, 226);
@@ -517,27 +826,73 @@ export async function generateAndDownloadSalesReportPdf(
       doc.roundedRect(kx, y, kpiW, kpiH, 3, 3, 'FD');
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7);
-      doc.setTextColor(kpi.highlight ? 47 : 104, kpi.highlight ? 125 : 113, kpi.highlight ? 50 : 108);
-      doc.text(kpi.label, kx + 3.5, y + 5.5);
+      doc.setFontSize(6.8);
+      if (kpi.tone === 'green') {
+        doc.setTextColor(47, 125, 50);
+      } else if (kpi.tone === 'red') {
+        doc.setTextColor(217, 72, 65);
+      } else {
+        doc.setTextColor(104, 113, 108);
+      }
+      doc.text(kpi.label, kx + 3.5, y + 5.4);
 
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.setTextColor(32, 37, 34);
-      doc.text(truncateToFit(kpi.value, 16), kx + 3.5, y + 12.2);
+      doc.setFontSize(10.6);
+      if (kpi.tone === 'red') {
+        doc.setTextColor(217, 72, 65);
+      } else if (kpi.tone === 'green') {
+        doc.setTextColor(32, 37, 34);
+      } else {
+        doc.setTextColor(32, 37, 34);
+      }
+      doc.text(truncateToFit(kpi.value, 17), kx + 3.5, y + 12.1);
 
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.1);
       doc.setTextColor(120, 128, 123);
-      doc.text(truncateToFit(kpi.sub, 22), kx + 3.5, y + 17.5);
+      doc.text(truncateToFit(kpi.sub, 24), kx + 3.5, y + 17.4);
     });
 
-    y += kpiH + 6;
+    y += kpiH + 3.2;
+
+    // Compact Secondary Operational Metrics Strip
+    const stripH = 8.4;
+    doc.setFillColor(246, 248, 246);
+    doc.setDrawColor(230, 234, 231);
+    doc.roundedRect(margin, y, contentW, stripH, 2.2, 2.2, 'FD');
+
+    const stripItems = [
+      `Transactions: ${data.transactionCount}`,
+      `Avg Order: ${formatPhpCompactPdf(data.averageOrderValue, currencyCode)}`,
+      `Units Sold: ${data.itemsSold}`,
+      `Catalog Value: ${formatPhpCompactPdf(data.inventoryValuation, currencyCode)}`,
+      ...(data.voidedCount > 0
+        ? [`Voided: ${data.voidedCount} (${formatPhpCompactPdf(data.voidedTotal, currencyCode)})`]
+        : [`Items Tracked: ${data.totalProductsCount}`]),
+    ];
+
+    const colW = contentW / stripItems.length;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    stripItems.forEach((text, i) => {
+      const isVoidItem = data.voidedCount > 0 && i === stripItems.length - 1;
+      doc.setTextColor(isVoidItem ? 217 : 75, isVoidItem ? 72 : 84, isVoidItem ? 65 : 79);
+      doc.text(truncateToFit(text, 26), margin + colW * i + colW / 2, y + 5.3, {
+        align: 'center',
+      });
+      if (i > 0) {
+        doc.setDrawColor(225, 230, 226);
+        doc.setLineWidth(0.25);
+        doc.line(margin + colW * i, y + 2, margin + colW * i, y + stripH - 2);
+      }
+    });
+
+    y += stripH + 4.8;
 
     // =========================================================================
     // 3. CHARTS ROW: REVENUE TREND (LEFT) + TOP 5 PRODUCT DONUT (RIGHT)
     // =========================================================================
-    const chartH = 58;
+    const chartH = 55;
     const leftChartW = 102;
     const rightChartW = contentW - leftChartW - 4; // 76mm
     const leftX = margin;
@@ -551,22 +906,21 @@ export async function generateAndDownloadSalesReportPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(32, 37, 34);
-    doc.text('Revenue Trend', leftX + 4.5, y + 6.8);
+    doc.text('Revenue Trend', leftX + 4.5, y + 6.5);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(120, 128, 123);
-    doc.text(data.periodLabel, leftX + leftChartW - 4.5, y + 6.8, { align: 'right' });
+    doc.text(data.periodLabel, leftX + leftChartW - 4.5, y + 6.5, { align: 'right' });
 
     const plotX = leftX + 16;
-    const plotY = y + 12;
+    const plotY = y + 11.5;
     const plotW = leftChartW - 21;
-    const plotH = chartH - 21;
+    const plotH = chartH - 20.5;
 
     const pts = data.trendPoints;
     const maxTrendVal = Math.max(...pts.map((p) => p.value), 10);
 
-    // Horizontal gridlines & Y labels
     const yTicks = [0, 0.5, 1];
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
@@ -590,18 +944,15 @@ export async function generateAndDownloadSalesReportPdf(
         return { x: px, y: py, label: p.label, val: p.value };
       });
 
-      // Soft green under-curve fill segments
       const baseLineY = plotY + plotH;
       doc.setFillColor(235, 245, 233);
       for (let i = 0; i < coords.length - 1; i++) {
         const c1 = coords[i];
         const c2 = coords[i + 1];
-        // Draw two triangles forming the trapezoid under segment c1->c2
         doc.triangle(c1.x, c1.y, c2.x, c2.y, c2.x, baseLineY, 'F');
         doc.triangle(c1.x, c1.y, c2.x, baseLineY, c1.x, baseLineY, 'F');
       }
 
-      // Redraw gridlines subtly over fill, then draw bold trend line
       for (const t of [0.5, 1]) {
         const gy = plotY + plotH - t * plotH;
         doc.setDrawColor(232, 236, 233);
@@ -615,7 +966,6 @@ export async function generateAndDownloadSalesReportPdf(
         doc.line(coords[i].x, coords[i].y, coords[i + 1].x, coords[i + 1].y);
       }
 
-      // Data points (skip crowding if 30 daily points)
       const showAllDots = coords.length <= 13;
       coords.forEach((c) => {
         if (showAllDots || c.val > 0) {
@@ -626,7 +976,7 @@ export async function generateAndDownloadSalesReportPdf(
           doc.setFont('helvetica', 'normal');
           doc.setFontSize(6.5);
           doc.setTextColor(120, 128, 123);
-          doc.text(c.label, c.x, plotY + plotH + 4.2, { align: 'center' });
+          doc.text(c.label, c.x, plotY + plotH + 4.1, { align: 'center' });
         }
       });
     }
@@ -639,13 +989,13 @@ export async function generateAndDownloadSalesReportPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(32, 37, 34);
-    doc.text('Top 5 Product Sales', rightX + 4.5, y + 6.8);
+    doc.text('Top 5 Product Sales', rightX + 4.5, y + 6.5);
 
     const top5 = data.rankedProducts.slice(0, 5);
     const donutCx = rightX + 18.5;
-    const donutCy = y + 33.5;
-    const donutR = 13.5;
-    const donutInnerR = 7.8;
+    const donutCy = y + 32;
+    const donutR = 13;
+    const donutInnerR = 7.5;
 
     if (top5.length === 0 || data.totalRevenue <= 0) {
       doc.setDrawColor(225, 230, 226);
@@ -654,8 +1004,8 @@ export async function generateAndDownloadSalesReportPdf(
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
       doc.setTextColor(140, 148, 143);
-      doc.text('No sales recorded', rightX + 36, y + 32);
-      doc.text('in this period.', rightX + 36, y + 36.2);
+      doc.text('No sales recorded', rightX + 36, y + 30.5);
+      doc.text('in this period.', rightX + 36, y + 34.7);
     } else {
       const top5Sum = top5.reduce((acc, item) => acc + item.revenue, 0) || 1;
       let startAng = -Math.PI / 2;
@@ -670,7 +1020,7 @@ export async function generateAndDownloadSalesReportPdf(
         const stepAng = sliceAngle / steps;
         for (let s = 0; s < steps; s++) {
           const a1 = startAng + s * stepAng;
-          const a2 = startAng + (s + 1) * stepAng + 0.015; // slight overlap avoids hairline seams
+          const a2 = startAng + (s + 1) * stepAng + 0.015;
           const x1 = donutCx + donutR * Math.cos(a1);
           const y1 = donutCy + donutR * Math.sin(a1);
           const x2 = donutCx + donutR * Math.cos(a2);
@@ -680,7 +1030,6 @@ export async function generateAndDownloadSalesReportPdf(
         startAng = endAng;
       }
 
-      // White inner cutout
       doc.setFillColor(255, 255, 255);
       doc.circle(donutCx, donutCy, donutInnerR, 'F');
 
@@ -693,8 +1042,7 @@ export async function generateAndDownloadSalesReportPdf(
       doc.setTextColor(120, 128, 123);
       doc.text('Items', donutCx, donutCy + 3, { align: 'center' });
 
-      // Legend beside donut
-      let legY = y + 16;
+      let legY = y + 15.2;
       const legX = rightX + 35.5;
       for (const item of top5) {
         const [cr, cg, cb] = hexToRgb(item.color);
@@ -702,7 +1050,7 @@ export async function generateAndDownloadSalesReportPdf(
         doc.circle(legX + 1.2, legY - 1, 1.3, 'F');
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.2);
+        doc.setFontSize(7.1);
         doc.setTextColor(32, 37, 34);
         doc.text(truncateToFit(item.name, 14), legX + 4, legY);
 
@@ -713,20 +1061,20 @@ export async function generateAndDownloadSalesReportPdf(
           align: 'right',
         });
 
-        doc.setFontSize(6.4);
+        doc.setFontSize(6.3);
         doc.setTextColor(135, 143, 138);
-        doc.text(formatPhpPdf(item.revenue, currencyCode), legX + 4, legY + 3.1);
+        doc.text(formatPhpPdf(item.revenue, currencyCode), legX + 4, legY + 3);
 
-        legY += 8.2;
+        legY += 7.9;
       }
     }
 
-    y += chartH + 5.5;
+    y += chartH + 4.8;
 
     // =========================================================================
-    // 4. INVENTORY HEALTH & PAYMENT METHODS ROW
+    // 4. INVENTORY HEALTH & PAYMENT BREAKDOWN ROW
     // =========================================================================
-    const midH = 34;
+    const midH = 35;
     const invW = 94;
     const payW = contentW - invW - 4; // 84mm
     const payX = margin + invW + 4;
@@ -739,7 +1087,7 @@ export async function generateAndDownloadSalesReportPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(32, 37, 34);
-    doc.text('Inventory Health', margin + 4.5, y + 6.5);
+    doc.text('Inventory Health', margin + 4.5, y + 6.3);
 
     const totalInv = Math.max(1, data.totalProductsCount);
     const healthBars: { label: string; count: number; color: [number, number, number] }[] = [
@@ -748,11 +1096,11 @@ export async function generateAndDownloadSalesReportPdf(
       { label: 'Out of Stock', count: data.outOfStockCount, color: [217, 72, 65] },
     ];
 
-    let hBarY = y + 12.5;
+    let hBarY = y + 12;
     healthBars.forEach((hb) => {
       const pct = data.totalProductsCount > 0 ? Math.round((hb.count / totalInv) * 100) : 0;
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.4);
       doc.setTextColor(85, 92, 88);
       doc.text(hb.label, margin + 4.5, hBarY);
 
@@ -760,16 +1108,25 @@ export async function generateAndDownloadSalesReportPdf(
       doc.setTextColor(32, 37, 34);
       doc.text(`${hb.count} (${pct}%)`, margin + invW - 4.5, hBarY, { align: 'right' });
 
-      const trackX = margin + 27;
-      const trackW = invW - 46;
+      const trackX = margin + 26.5;
+      const trackW = invW - 45.5;
       doc.setFillColor(241, 243, 241);
-      doc.roundedRect(trackX, hBarY - 2.6, trackW, 2.8, 1.4, 1.4, 'F');
+      doc.roundedRect(trackX, hBarY - 2.5, trackW, 2.7, 1.35, 1.35, 'F');
       if (pct > 0) {
         doc.setFillColor(...hb.color);
-        doc.roundedRect(trackX, hBarY - 2.6, Math.max(2.8, (pct / 100) * trackW), 2.8, 1.4, 1.4, 'F');
+        doc.roundedRect(trackX, hBarY - 2.5, Math.max(2.7, (pct / 100) * trackW), 2.7, 1.35, 1.35, 'F');
       }
-      hBarY += 6.8;
+      hBarY += 6.1;
     });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(120, 128, 123);
+    const valNote =
+      data.productsWithCostCount > 0
+        ? `Retail: ${formatPhpCompactPdf(data.inventoryValuation, currencyCode)}  •  Cost basis: ${formatPhpCompactPdf(data.inventoryCostValue, currencyCode)}`
+        : `Retail value: ${formatPhpCompactPdf(data.inventoryValuation, currencyCode)} (${data.totalProductsCount} items)`;
+    doc.text(truncateToFit(valNote, 48), margin + 4.5, y + midH - 3.3);
 
     // --- Right: Payment Methods ---
     doc.setFillColor(255, 255, 255);
@@ -779,9 +1136,9 @@ export async function generateAndDownloadSalesReportPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(32, 37, 34);
-    doc.text('Payment Breakdown', payX + 4.5, y + 6.5);
+    doc.text('Payment Breakdown', payX + 4.5, y + 6.3);
 
-    let pRowY = y + 12.5;
+    let pRowY = y + 12.6;
     (['cash', 'gcash', 'card'] as const).forEach((mKey) => {
       const m = data.paymentMix[mKey];
       const pct = data.totalRevenue > 0 ? Math.round((m.total / data.totalRevenue) * 100) : 0;
@@ -794,27 +1151,154 @@ export async function generateAndDownloadSalesReportPdf(
       doc.setTextColor(104, 113, 108);
       doc.text(`${formatPhpPdf(m.total, currencyCode)} • ${pct}%`, payX + payW - 4.5, pRowY, { align: 'right' });
 
-      pRowY += 6.8;
+      pRowY += 6.7;
     });
 
-    y += midH + 6.5;
+    y += midH + 4.8;
 
     // =========================================================================
-    // HELPER: PAGE BREAK CHECK
+    // 5. SALES GOALS & CUSTOMER LOANS SNAPSHOT ROW
     // =========================================================================
-    const ensureSpace = (neededMm: number, repeatHeader?: () => void) => {
-      if (y + neededMm > pageH - 18) {
-        doc.addPage();
-        doc.setFillColor(47, 125, 50);
-        doc.rect(0, 0, pageW, 2.2, 'F');
-        y = 14;
-        if (repeatHeader) repeatHeader();
+    const snapH = 34;
+    ensureSpace(snapH + 4);
+
+    // --- Left: Sales Goals ---
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(225, 230, 226);
+    doc.roundedRect(margin, y, invW, snapH, 3.5, 3.5, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(32, 37, 34);
+    doc.text('Sales Goals', margin + 4.5, y + 6.3);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(120, 128, 123);
+    doc.text('Current PHT', margin + invW - 4.5, y + 6.3, { align: 'right' });
+
+    const goalRows = [
+      {
+        label: 'Daily Goal',
+        actual: data.goalsSummary.dailyActual,
+        target: data.goalsSummary.dailyTarget,
+      },
+      {
+        label: 'Monthly Goal',
+        actual: data.goalsSummary.monthlyActual,
+        target: data.goalsSummary.monthlyTarget,
+      },
+    ];
+
+    let gY = y + 12.2;
+    goalRows.forEach((gr) => {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.setTextColor(75, 84, 79);
+      doc.text(gr.label, margin + 4.5, gY);
+
+      if (gr.target && gr.target > 0) {
+        const pct = Math.min(100, Math.round((gr.actual / gr.target) * 100));
+        const pctText = `${Math.round((gr.actual / gr.target) * 100)}%`;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.9);
+        doc.setTextColor(gr.actual >= gr.target ? 47 : 104, gr.actual >= gr.target ? 125 : 113, gr.actual >= gr.target ? 50 : 108);
+        doc.text(
+          `${formatPhpCompactPdf(gr.actual, currencyCode)} / ${formatPhpCompactPdf(gr.target, currencyCode)} (${pctText})`,
+          margin + invW - 4.5,
+          gY,
+          { align: 'right' }
+        );
+
+        const barW = invW - 9;
+        doc.setFillColor(241, 243, 241);
+        doc.roundedRect(margin + 4.5, gY + 1.8, barW, 2.5, 1.25, 1.25, 'F');
+        if (pct > 0) {
+          doc.setFillColor(47, 125, 50);
+          doc.roundedRect(margin + 4.5, gY + 1.8, Math.max(2.5, (pct / 100) * barW), 2.5, 1.25, 1.25, 'F');
+        }
+      } else {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.9);
+        doc.setTextColor(135, 143, 138);
+        doc.text('No target set', margin + invW - 4.5, gY, { align: 'right' });
+
+        const barW = invW - 9;
+        doc.setFillColor(241, 243, 241);
+        doc.roundedRect(margin + 4.5, gY + 1.8, barW, 2.5, 1.25, 1.25, 'F');
       }
-    };
+      gY += 8.6;
+    });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(120, 128, 123);
+    const milestoneText =
+      data.goalsSummary.customTotal > 0
+        ? `Milestones: ${data.goalsSummary.customCompleted} of ${data.goalsSummary.customTotal} completed`
+        : 'No custom milestones added yet';
+    doc.text(milestoneText, margin + 4.5, y + snapH - 3.3);
+
+    // --- Right: Customer Loans ---
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(225, 230, 226);
+    doc.roundedRect(payX, y, payW, snapH, 3.5, 3.5, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(32, 37, 34);
+    doc.text('Customer Loans', payX + 4.5, y + 6.3);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(120, 128, 123);
+    doc.text('All Time', payX + payW - 4.5, y + 6.3, { align: 'right' });
+
+    const loanRows: { label: string; value: string; tone?: 'amber' | 'green' }[] = [
+      {
+        label: 'Unpaid Balance',
+        value: formatPhpPdf(data.loansSummary.totalUnpaid, currencyCode),
+        tone: data.loansSummary.totalUnpaid > 0 ? 'amber' : undefined,
+      },
+      {
+        label: 'Total Collected',
+        value: formatPhpPdf(data.loansSummary.totalCollected, currencyCode),
+        tone: data.loansSummary.totalCollected > 0 ? 'green' : undefined,
+      },
+      {
+        label: 'Active Borrowers',
+        value:
+          data.loansSummary.unpaidCount > 0
+            ? `${data.loansSummary.unpaidBorrowerCount} (${data.loansSummary.unpaidCount} unpaid)`
+            : 'None',
+      },
+    ];
+
+    let lRowY = y + 13;
+    loanRows.forEach((lr) => {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.4);
+      doc.setTextColor(85, 92, 88);
+      doc.text(lr.label, payX + 4.5, lRowY);
+
+      doc.setFont('helvetica', 'bold');
+      if (lr.tone === 'amber') {
+        doc.setTextColor(194, 120, 12);
+      } else if (lr.tone === 'green') {
+        doc.setTextColor(47, 125, 50);
+      } else {
+        doc.setTextColor(32, 37, 34);
+      }
+      doc.text(truncateToFit(lr.value, 22), payX + payW - 4.5, lRowY, { align: 'right' });
+      lRowY += 6.7;
+    });
+
+    y += snapH + 5.8;
 
     // =========================================================================
-    // 5. TOP SELLING PRODUCTS TABLE
+    // 6. TOP SELLING PRODUCTS TABLE
     // =========================================================================
+    ensureSpace(22);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(32, 37, 34);
@@ -825,20 +1309,21 @@ export async function generateAndDownloadSalesReportPdf(
       doc.setFillColor(242, 245, 243);
       doc.roundedRect(margin, y, contentW, 7, 1.5, 1.5, 'F');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.2);
       doc.setTextColor(85, 92, 88);
       doc.text('#', margin + 3, y + 4.7);
-      doc.text('PRODUCT NAME', margin + 11, y + 4.7);
-      doc.text('CATEGORY', margin + 84, y + 4.7);
-      doc.text('QTY', margin + 126, y + 4.7, { align: 'right' });
-      doc.text('REVENUE', margin + 160, y + 4.7, { align: 'right' });
+      doc.text('PRODUCT NAME', margin + 10, y + 4.7);
+      doc.text('CATEGORY', margin + 69, y + 4.7);
+      doc.text('QTY', margin + 106, y + 4.7, { align: 'right' });
+      doc.text('REVENUE', margin + 134, y + 4.7, { align: 'right' });
+      doc.text('EST. PROFIT', margin + 163, y + 4.7, { align: 'right' });
       doc.text('SHARE', margin + contentW - 3, y + 4.7, { align: 'right' });
       y += 8.2;
     };
 
     drawProductsTableHeader();
 
-    const topTableRows = data.rankedProducts.slice(0, 10);
+    const topTableRows = data.rankedProducts.slice(0, 12);
     if (topTableRows.length === 0) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
@@ -853,26 +1338,42 @@ export async function generateAndDownloadSalesReportPdf(
           doc.rect(margin, y - 1, contentW, 6.5, 'F');
         }
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
+        doc.setFontSize(7.8);
         doc.setTextColor(104, 113, 108);
         doc.text(String(idx + 1), margin + 3, y + 3.5);
 
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(32, 37, 34);
-        doc.text(truncateToFit(prod.name, 36), margin + 11, y + 3.5);
+        doc.text(truncateToFit(prod.name, 29), margin + 10, y + 3.5);
 
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(104, 113, 108);
-        doc.text(truncateToFit(prod.category || 'General', 18), margin + 84, y + 3.5);
+        doc.text(truncateToFit(prod.category || 'General', 16), margin + 69, y + 3.5);
 
         doc.setTextColor(32, 37, 34);
-        doc.text(String(prod.quantity), margin + 126, y + 3.5, { align: 'right' });
+        doc.text(String(prod.quantity), margin + 106, y + 3.5, { align: 'right' });
 
         doc.setFont('helvetica', 'bold');
-        doc.text(formatPhpPdf(prod.revenue, currencyCode), margin + 160, y + 3.5, { align: 'right' });
+        doc.text(formatPhpPdf(prod.revenue, currencyCode), margin + 134, y + 3.5, { align: 'right' });
+
+        if (prod.hasTrackedProfit) {
+          doc.setFont('helvetica', 'normal');
+          if (prod.profit < 0) {
+            doc.setTextColor(217, 72, 65);
+          } else {
+            doc.setTextColor(47, 125, 50);
+          }
+          doc.text(formatPhpPdf(prod.profit, currencyCode), margin + 163, y + 3.5, {
+            align: 'right',
+          });
+        } else {
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(150, 158, 153);
+          doc.text('—', margin + 163, y + 3.5, { align: 'right' });
+        }
 
         doc.setFont('helvetica', 'normal');
-        doc.setTextColor(47, 125, 50);
+        doc.setTextColor(104, 113, 108);
         doc.text(`${prod.sharePct.toFixed(1)}%`, margin + contentW - 3, y + 3.5, {
           align: 'right',
         });
@@ -884,24 +1385,255 @@ export async function generateAndDownloadSalesReportPdf(
     y += 5;
 
     // =========================================================================
-    // 6. TRANSACTIONS LEDGER TABLE
+    // 7. EXPENSES BREAKDOWN TABLE
     // =========================================================================
     ensureSpace(22);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(32, 37, 34);
-    doc.text(
-      `Sales Transactions (${data.filteredSales.length})`,
-      margin,
-      y
-    );
+    doc.text(`Expenses Breakdown (${data.filteredExpenses.length})`, margin, y);
+    y += 3;
+
+    const drawExpensesTableHeader = () => {
+      doc.setFillColor(242, 245, 243);
+      doc.roundedRect(margin, y, contentW, 7, 1.5, 1.5, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.2);
+      doc.setTextColor(85, 92, 88);
+      doc.text('DATE', margin + 3, y + 4.7);
+      doc.text('EXPENSE DESCRIPTION', margin + 34, y + 4.7);
+      doc.text('AMOUNT', margin + contentW - 3, y + 4.7, { align: 'right' });
+      y += 8.2;
+    };
+
+    drawExpensesTableHeader();
+
+    const expenseRows = data.filteredExpenses.slice(0, 50);
+    if (expenseRows.length === 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.3);
+      doc.setTextColor(130, 138, 133);
+      doc.text('No expenses recorded in this period.', margin + 3, y + 4.8);
+      y += 10;
+    } else {
+      expenseRows.forEach((exp, idx) => {
+        ensureSpace(7, drawExpensesTableHeader);
+        if (idx % 2 === 1) {
+          doc.setFillColor(250, 251, 250);
+          doc.rect(margin, y - 1, contentW, 6.5, 'F');
+        }
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.8);
+        doc.setTextColor(104, 113, 108);
+        doc.text(truncateToFit(formatDateShortPHT(exp.createdAt), 16), margin + 3, y + 3.5);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(32, 37, 34);
+        doc.text(truncateToFit(exp.label, 64), margin + 34, y + 3.5);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(32, 37, 34);
+        doc.text(formatPhpPdf(exp.amount, currencyCode), margin + contentW - 3, y + 3.5, {
+          align: 'right',
+        });
+
+        y += 6.5;
+      });
+
+      // Total expenses row
+      ensureSpace(8);
+      doc.setDrawColor(218, 224, 220);
+      doc.setLineWidth(0.3);
+      doc.line(margin, y - 0.5, margin + contentW, y - 0.5);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(32, 37, 34);
+      doc.text('Total Expenses', margin + 34, y + 4);
+      doc.text(formatPhpPdf(data.totalExpenses, currencyCode), margin + contentW - 3, y + 4, {
+        align: 'right',
+      });
+      y += 7;
+
+      if (data.filteredExpenses.length > expenseRows.length) {
+        ensureSpace(6);
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(7.3);
+        doc.setTextColor(120, 128, 123);
+        doc.text(
+          `Showing most recent ${expenseRows.length} of ${data.filteredExpenses.length} expenses in period.`,
+          margin + 3,
+          y + 3
+        );
+        y += 6;
+      }
+    }
+
+    y += 4;
+
+    // =========================================================================
+    // 8. ITEMS TO RESTOCK TABLE (ONLY WHEN LOW/OUT ITEMS EXIST)
+    // =========================================================================
+    if (data.lowOrOutProducts.length > 0) {
+      ensureSpace(22);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(32, 37, 34);
+      doc.text(`Items to Restock (${data.lowOrOutProducts.length})`, margin, y);
+      y += 3;
+
+      const drawRestockHeader = () => {
+        doc.setFillColor(242, 245, 243);
+        doc.roundedRect(margin, y, contentW, 7, 1.5, 1.5, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.2);
+        doc.setTextColor(85, 92, 88);
+        doc.text('PRODUCT NAME', margin + 3, y + 4.7);
+        doc.text('BOX / CATEGORY', margin + 78, y + 4.7);
+        doc.text('STOCK', margin + 132, y + 4.7, { align: 'right' });
+        doc.text('MIN', margin + 150, y + 4.7, { align: 'right' });
+        doc.text('STATUS', margin + contentW - 3, y + 4.7, { align: 'right' });
+        y += 8.2;
+      };
+
+      drawRestockHeader();
+
+      const restockRows = data.lowOrOutProducts.slice(0, 35);
+      restockRows.forEach((prod, idx) => {
+        ensureSpace(7, drawRestockHeader);
+        if (idx % 2 === 1) {
+          doc.setFillColor(250, 251, 250);
+          doc.rect(margin, y - 1, contentW, 6.5, 'F');
+        }
+        const isOut = prod.stock === 0;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.8);
+        doc.setTextColor(32, 37, 34);
+        doc.text(truncateToFit(prod.name, 34), margin + 3, y + 3.5);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(104, 113, 108);
+        doc.text(truncateToFit(prod.category || 'General', 22), margin + 78, y + 3.5);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(isOut ? 217 : 194, isOut ? 72 : 120, isOut ? 65 : 12);
+        doc.text(String(prod.stock), margin + 132, y + 3.5, { align: 'right' });
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(104, 113, 108);
+        doc.text(String(prod.lowStockThreshold), margin + 150, y + 3.5, { align: 'right' });
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(isOut ? 217 : 194, isOut ? 72 : 120, isOut ? 65 : 12);
+        doc.text(isOut ? 'Out of stock' : 'Low stock', margin + contentW - 3, y + 3.5, {
+          align: 'right',
+        });
+
+        y += 6.5;
+      });
+
+      if (data.lowOrOutProducts.length > restockRows.length) {
+        ensureSpace(6);
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(7.3);
+        doc.setTextColor(120, 128, 123);
+        doc.text(
+          `Showing ${restockRows.length} of ${data.lowOrOutProducts.length} products needing restock.`,
+          margin + 3,
+          y + 3.5
+        );
+        y += 6;
+      }
+
+      y += 4;
+    }
+
+    // =========================================================================
+    // 9. ACTIVE UNPAID LOANS TABLE (ONLY WHEN UNPAID LOANS EXIST)
+    // =========================================================================
+    if (data.loansSummary.unpaidLoans.length > 0) {
+      ensureSpace(22);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(32, 37, 34);
+      doc.text(`Active Unpaid Loans (${data.loansSummary.unpaidLoans.length})`, margin, y);
+      y += 3;
+
+      const drawLoansHeader = () => {
+        doc.setFillColor(242, 245, 243);
+        doc.roundedRect(margin, y, contentW, 7, 1.5, 1.5, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.2);
+        doc.setTextColor(85, 92, 88);
+        doc.text('CUSTOMER', margin + 3, y + 4.7);
+        doc.text('NOTE', margin + 56, y + 4.7);
+        doc.text('PAID', margin + 144, y + 4.7, { align: 'right' });
+        doc.text('REMAINING', margin + contentW - 3, y + 4.7, { align: 'right' });
+        y += 8.2;
+      };
+
+      drawLoansHeader();
+
+      const unpaidRows = data.loansSummary.unpaidLoans.slice(0, 35);
+      unpaidRows.forEach((loan, idx) => {
+        ensureSpace(7, drawLoansHeader);
+        if (idx % 2 === 1) {
+          doc.setFillColor(250, 251, 250);
+          doc.rect(margin, y - 1, contentW, 6.5, 'F');
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.8);
+        doc.setTextColor(32, 37, 34);
+        doc.text(truncateToFit(loan.customerName, 24), margin + 3, y + 3.5);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(104, 113, 108);
+        doc.text(truncateToFit(loan.note || '—', 38), margin + 56, y + 3.5);
+
+        doc.setTextColor(104, 113, 108);
+        doc.text(formatPhpPdf(loan.paidAmount, currencyCode), margin + 144, y + 3.5, {
+          align: 'right',
+        });
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(194, 120, 12);
+        doc.text(formatPhpPdf(loan.remainingAmount, currencyCode), margin + contentW - 3, y + 3.5, {
+          align: 'right',
+        });
+
+        y += 6.5;
+      });
+
+      if (data.loansSummary.unpaidLoans.length > unpaidRows.length) {
+        ensureSpace(6);
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(7.3);
+        doc.setTextColor(120, 128, 123);
+        doc.text(
+          `Showing top ${unpaidRows.length} of ${data.loansSummary.unpaidLoans.length} unpaid loans.`,
+          margin + 3,
+          y + 3.5
+        );
+        y += 6;
+      }
+
+      y += 4;
+    }
+
+    // =========================================================================
+    // 10. TRANSACTIONS LEDGER TABLE
+    // =========================================================================
+    ensureSpace(22);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(32, 37, 34);
+    doc.text(`Sales Transactions (${data.filteredSales.length})`, margin, y);
     y += 3;
 
     const drawTxTableHeader = () => {
       doc.setFillColor(242, 245, 243);
       doc.roundedRect(margin, y, contentW, 7, 1.5, 1.5, 'F');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.2);
       doc.setTextColor(85, 92, 88);
       doc.text('RECEIPT #', margin + 3, y + 4.7);
       doc.text('DATE & TIME (PHT)', margin + 30, y + 4.7);
@@ -971,11 +1703,76 @@ export async function generateAndDownloadSalesReportPdf(
           margin + 3,
           y + 4
         );
+        y += 7;
       }
     }
 
     // =========================================================================
-    // 7. FOOTER ON ALL PAGES
+    // 11. VOIDED SALES TABLE (ONLY WHEN VOIDED SALES EXIST IN PERIOD)
+    // =========================================================================
+    if (data.voidedSales.length > 0) {
+      y += 4;
+      ensureSpace(22);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10.5);
+      doc.setTextColor(217, 72, 65);
+      doc.text(
+        `Voided Sales (${data.voidedSales.length} • ${formatPhpPdf(data.voidedTotal, currencyCode)})`,
+        margin,
+        y
+      );
+      y += 3;
+
+      const drawVoidedHeader = () => {
+        doc.setFillColor(253, 238, 236);
+        doc.roundedRect(margin, y, contentW, 7, 1.5, 1.5, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.2);
+        doc.setTextColor(168, 56, 51);
+        doc.text('RECEIPT #', margin + 3, y + 4.7);
+        doc.text('DATE & TIME (PHT)', margin + 30, y + 4.7);
+        doc.text('REASON', margin + 78, y + 4.7);
+        doc.text('AMOUNT', margin + contentW - 3, y + 4.7, { align: 'right' });
+        y += 8.2;
+      };
+
+      drawVoidedHeader();
+
+      const voidRows = data.voidedSales.slice(0, 25);
+      voidRows.forEach((tx, idx) => {
+        ensureSpace(7, drawVoidedHeader);
+        if (idx % 2 === 1) {
+          doc.setFillColor(254, 248, 247);
+          doc.rect(margin, y - 1, contentW, 6.5, 'F');
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.8);
+        doc.setTextColor(32, 37, 34);
+        doc.text(truncateToFit(tx.transactionNumber || '-', 14), margin + 3, y + 3.5);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(104, 113, 108);
+        doc.text(
+          truncateToFit(formatDateTimePHT(tx.voidedAt || getTransactionTimestamp(tx)), 25),
+          margin + 30,
+          y + 3.5
+        );
+
+        doc.setTextColor(104, 113, 108);
+        doc.text(truncateToFit(tx.voidReason || 'Voided', 40), margin + 78, y + 3.5);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(217, 72, 65);
+        doc.text(formatPhpPdf(tx.total, currencyCode), margin + contentW - 3, y + 3.5, {
+          align: 'right',
+        });
+
+        y += 6.5;
+      });
+    }
+
+    // =========================================================================
+    // 12. FOOTER ON ALL PAGES
     // =========================================================================
     const totalPages = doc.getNumberOfPages();
     for (let p = 1; p <= totalPages; p++) {
@@ -988,7 +1785,7 @@ export async function generateAndDownloadSalesReportPdf(
       doc.setFontSize(7.5);
       doc.setTextColor(135, 143, 138);
       doc.text(
-        `${truncateToFit(data.storeName, 30)}  •  Sales & Inventory Report  •  Offline Export`,
+        `${truncateToFit(data.storeName, 30)}  •  Sales & Financial Report  •  Offline Export`,
         margin,
         pageH - 8.5
       );
@@ -998,7 +1795,7 @@ export async function generateAndDownloadSalesReportPdf(
     }
 
     // =========================================================================
-    // 8. SAVE / DOWNLOAD PDF (CAPACITOR NATIVE + WEB BROWSER)
+    // 13. SAVE / DOWNLOAD PDF (CAPACITOR NATIVE + WEB BROWSER)
     // =========================================================================
     const todayKey = getPHTParts(new Date()).dateKey;
     const storeSlug =

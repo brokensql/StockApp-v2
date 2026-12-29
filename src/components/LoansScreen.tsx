@@ -759,7 +759,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({ currencySymbol }) => {
                         <button
                           type="button"
                           onClick={() => handleMarkPaidInFull(selectedLoan)}
-                          className="w-full h-11 rounded-xl bg-[#E8F3E8] hover:bg-[#DCECDC] active:scale-[0.99] text-[#2F7D32] text-[13.5px] font-semibold cursor-pointer transition-all"
+                          className="w-full h-11 rounded-xl bg-[#E8F3E8] hover:bg-[#81B783]/35 active:scale-[0.99] text-[#2F7D32] text-[13.5px] font-semibold cursor-pointer transition-all"
                         >
                           Mark paid in full ({formatMoney(selectedRemaining)})
                         </button>

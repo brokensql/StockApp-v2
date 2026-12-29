@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Receipt,
@@ -8,9 +8,11 @@ import {
   Store,
   TrendingUp,
   TrendingDown,
-  HandCoins,
-  AlertTriangle,
 } from 'lucide-react';
+import quickSalesIcon from '../assets/images/quick-sales.webp';
+import quickGoalsIcon from '../assets/images/quick-goals.webp';
+import quickLoansIcon from '../assets/images/quick-loans.webp';
+import quickLowstockIcon from '../assets/images/quick-lowstock.webp';
 import { NavTab, Product, SaleTransaction, UserProfile } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReceiptTicketCard } from './ReceiptTicketCard';
@@ -27,72 +29,6 @@ import {
   PHILIPPINES_TIMEZONE,
 } from '../utils/philippineDate';
 
-interface QuickActionIconProps {
-  size?: number;
-  strokeWidth?: number;
-  className?: string;
-  'aria-hidden'?: boolean | 'true' | 'false';
-}
-
-const TotalSalesIcon: React.FC<QuickActionIconProps> = ({
-  size = 70,
-  strokeWidth = 1.75,
-  className,
-  'aria-hidden': ariaHidden = true,
-}) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={strokeWidth}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden={ariaHidden}
-    className={className}
-  >
-    {/* Ascending sales bars */}
-    <rect x="4" y="14.5" width="3.5" height="6.5" rx="1.2" />
-    <rect x="9.75" y="11" width="3.5" height="10" rx="1.2" />
-    <rect x="15.5" y="7.5" width="3.5" height="13.5" rx="1.2" />
-    {/* Rising sales arrow */}
-    <path d="M4 10 L9.5 6.5 L13 8.2 L18.5 3" />
-    <path d="M15 3 H18.5 V6.5" />
-  </svg>
-);
-
-const TargetArrowIcon: React.FC<QuickActionIconProps> = ({
-  size = 76,
-  strokeWidth = 1.75,
-  className,
-  'aria-hidden': ariaHidden = true,
-}) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={strokeWidth}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden={ariaHidden}
-    className={className}
-  >
-    {/* Target concentric rings */}
-    <circle cx="10.5" cy="13.5" r="9.2" />
-    <circle cx="10.5" cy="13.5" r="5.8" />
-    <circle cx="10.5" cy="13.5" r="2.1" />
-    {/* Arrow hitting the bullseye */}
-    <path d="M20.5 3 L11 13" />
-    <path d="M14.3 12.8 L11 13 L11.2 9.7" />
-    {/* Arrow tail feathers */}
-    <path d="M16.6 3.5 L17.6 6.1 L20.2 7.1" />
-    <path d="M18.2 1.8 L19.2 4.4 L21.8 5.4" />
-  </svg>
-);
-
 interface HomeScreenProps {
   products?: Product[];
   sales?: SaleTransaction[];
@@ -104,6 +40,54 @@ interface HomeScreenProps {
 }
 
 type TimeframeFilter = 'month' | 'today' | 'week' | 'all';
+
+function useRollingNumber(target: number, active: boolean, durationMs = 680): number {
+  const [displayValue, setDisplayValue] = useState<number>(() => (active ? 0 : target));
+  const currentRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!active) {
+      currentRef.current = 0;
+      setDisplayValue(0);
+      return;
+    }
+
+    const safeTarget = Number.isFinite(target) ? target : 0;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion || safeTarget === currentRef.current) {
+      currentRef.current = safeTarget;
+      setDisplayValue(safeTarget);
+      return;
+    }
+
+    const startValue = currentRef.current;
+    const delta = safeTarget - startValue;
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / durationMs);
+      // Cubic ease-out for a smooth deceleration into the exact final amount
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = progress >= 1 ? safeTarget : startValue + delta * eased;
+      currentRef.current = next;
+      setDisplayValue(next);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [target, active, durationMs]);
+
+  return displayValue;
+}
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   products = [],
@@ -282,6 +266,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   // Current Balance reflects sales revenue generated within the app
   const currentBalance = displayedSalesTotal;
+  const rollingBalance = useRollingNumber(currentBalance, !isPriceHidden);
 
   const currencySymbol = userProfile?.currency?.includes('$') ? '$' : '₱';
   const formatCurrency = (val?: number | null) => {
@@ -306,40 +291,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
-  // Derive relative comparison diff and label based on activeTimeframe
+  // Derive relative comparison diff based on activeTimeframe
   const comparisonData = useMemo(() => {
     switch (activeTimeframe) {
-      case 'today': {
-        const diff = growthMetrics?.dayGrowthDiff ?? 0;
-        return {
-          diff,
-          suffix: 'than last day',
-          isAllTime: false,
-        };
-      }
-      case 'week': {
-        const diff = growthMetrics?.growthDiff ?? 0;
-        return {
-          diff,
-          suffix: 'than last week',
-          isAllTime: false,
-        };
-      }
-      case 'month': {
-        const diff = growthMetrics?.monthGrowthDiff ?? 0;
-        return {
-          diff,
-          suffix: 'than last month',
-          isAllTime: false,
-        };
-      }
+      case 'today':
+        return { diff: growthMetrics?.dayGrowthDiff ?? 0, isAllTime: false };
+      case 'week':
+        return { diff: growthMetrics?.growthDiff ?? 0, isAllTime: false };
+      case 'month':
+        return { diff: growthMetrics?.monthGrowthDiff ?? 0, isAllTime: false };
       case 'all':
       default:
-        return {
-          diff: 0,
-          suffix: '',
-          isAllTime: true,
-        };
+        return { diff: 0, isAllTime: true };
     }
   }, [activeTimeframe, growthMetrics]);
 
@@ -472,11 +435,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </button>
         </div>
 
-        {/* Subtle Sales Overview Container (no overflow-hidden so dropdown renders freely) */}
-        <div className="relative z-20 bg-white rounded-[24px] p-5 border border-[#E6ECE7] shadow-[0_2px_10px_rgba(32,37,34,0.03)]">
+        {/* Light Soft-Sage Sales Hero Container (no overflow-hidden so dropdown renders freely) */}
+        <div className="relative z-20 min-h-[164px] sm:min-h-[172px] flex flex-col justify-between bg-gradient-to-br from-[#E8F3E8] via-[#E8F3E8]/55 to-white rounded-[26px] p-5 sm:p-6 border border-[#81B783]/35 shadow-[0_6px_22px_rgba(47,125,50,0.08)]">
           {/* Row 2: Kicker + Period Selector aligned on the same baseline */}
           <div className="flex items-center justify-between gap-2 relative z-30">
-            <span className="text-[13px] font-medium text-[#68716C]">
+            <span className="text-[13.5px] font-medium text-[#68716C]">
               Current sales
             </span>
 
@@ -486,7 +449,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 type="button"
                 id="home-period-dropdown-button"
                 onClick={() => setIsPeriodDropdownOpen((prev) => !prev)}
-                className="flex items-center gap-1 h-8 px-2.5 -mr-2 rounded-lg hover:bg-[#F1F4F2] active:bg-[#E6ECE7] text-[#68716C] hover:text-[#202522] text-[13px] font-medium transition-colors cursor-pointer"
+                className="flex items-center gap-1 h-8 px-3 -mr-1 rounded-full bg-white/85 hover:bg-white active:bg-[#E8F3E8] border border-[#81B783]/25 text-[#202522] text-[12.5px] font-medium shadow-[0_1px_3px_rgba(32,37,34,0.04)] transition-colors cursor-pointer"
               >
                 <span className="whitespace-nowrap">{getPeriodLabel()}</span>
                 <ChevronDown
@@ -544,44 +507,46 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           </div>
 
-          {/* Row 3: Left-aligned Large Figure + Right-aligned 7-Day Real Line Graph */}
-          <div className="pt-2 flex items-end justify-between gap-3 relative z-10">
+          {/* Row 3: Left-aligned Large Rolling Figure + Right-aligned 7-Day Real Line Graph */}
+          <div className="pt-5 flex items-end justify-between gap-3 relative z-10">
             <div className="min-w-0">
               {isPriceHidden ? (
-                <span className="text-[34px] sm:text-[38px] font-bold tracking-widest text-[#202522] leading-none block">
+                <span className="text-[38px] sm:text-[42px] font-bold tracking-widest text-[#202522] leading-none block">
                   •••••••
                 </span>
               ) : (
-                <h1 className="text-[34px] sm:text-[38px] font-bold text-[#202522] tracking-[-0.035em] tabular-nums leading-[1.08]">
-                  {formatCurrency(currentBalance)}
+                <h1 className="text-[38px] sm:text-[42px] font-bold text-[#202522] tracking-[-0.035em] tabular-nums leading-[1.06]">
+                  {formatCurrency(rollingBalance)}
                 </h1>
               )}
 
-              {/* Clean Unboxed Comparison Text */}
+              {/* Comparison indicator: hidden when diff is 0, no "than last day" suffix */}
               {comparisonData.isAllTime ? (
-                <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#68716C] tabular-nums">
+                <p className="mt-2.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#68716C] tabular-nums">
                   <Receipt size={13} strokeWidth={2} className="text-[#929A95] shrink-0" />
                   <span>
                     {completedSales.length} total {completedSales.length === 1 ? 'sale' : 'sales'}
                   </span>
                 </p>
-              ) : (
+              ) : Math.abs(comparisonData.diff) >= 0.005 ? (
                 <p
-                  className={`mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium tabular-nums ${
-                    comparisonData.diff >= 0 ? 'text-[#2F7D32]' : 'text-[#D94841]'
+                  className={`mt-2.5 inline-flex items-center gap-1 text-[12.5px] font-semibold tabular-nums px-2.5 py-0.5 rounded-full border ${
+                    comparisonData.diff > 0
+                      ? 'bg-white/85 border-[#81B783]/35 text-[#2F7D32]'
+                      : 'bg-[#FDF0EE] border-[#D94841]/25 text-[#D94841]'
                   }`}
                 >
-                  {comparisonData.diff >= 0 ? (
-                    <TrendingUp size={13.5} strokeWidth={2.2} className="shrink-0" />
+                  {comparisonData.diff > 0 ? (
+                    <TrendingUp size={13.5} strokeWidth={2.3} className="shrink-0" />
                   ) : (
-                    <TrendingDown size={13.5} strokeWidth={2.2} className="shrink-0" />
+                    <TrendingDown size={13.5} strokeWidth={2.3} className="shrink-0" />
                   )}
                   <span>
-                    {comparisonData.diff >= 0 ? '+' : '-'}
-                    {formatCurrency(Math.abs(comparisonData.diff))} {comparisonData.suffix}
+                    {comparisonData.diff > 0 ? '+' : '-'}
+                    {formatCurrency(Math.abs(comparisonData.diff))}
                   </span>
                 </p>
-              )}
+              ) : null}
             </div>
 
             {/* 7-day real sales smooth line graph */}
@@ -590,7 +555,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               height={last7DaysSparkline.height}
               viewBox={`0 0 ${last7DaysSparkline.width} ${last7DaysSparkline.height}`}
               fill="none"
-              className="shrink-0 mb-0.5"
+              className="w-[116px] sm:w-[124px] h-[48px] sm:h-[52px] shrink-0 mb-0.5"
               aria-hidden="true"
             >
               <defs>
@@ -607,7 +572,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               )}
               <path
                 d={last7DaysSparkline.linePath}
-                stroke={last7DaysSparkline.hasSales ? '#2F7D32' : '#CFD6D1'}
+                stroke={last7DaysSparkline.hasSales ? '#2F7D32' : '#81B783'}
+                strokeOpacity={last7DaysSparkline.hasSales ? 1 : 0.55}
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -616,7 +582,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 cx={last7DaysSparkline.lastPoint.x}
                 cy={last7DaysSparkline.lastPoint.y}
                 r="3.2"
-                fill={last7DaysSparkline.hasSales ? '#2F7D32' : '#9AA49E'}
+                fill={last7DaysSparkline.hasSales ? '#2F7D32' : '#81B783'}
                 stroke="#FFFFFF"
                 strokeWidth="1.8"
               />
@@ -628,63 +594,68 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* ============================================================ */}
       {/* CONTENT SECTION (CARDS & OVERVIEW)                            */}
       {/* ============================================================ */}
-      <div className="flex-1 bg-[#F7F9FB] relative z-10 pt-6 px-5">
+      <div className="flex-1 bg-[#F7F9FB] relative z-10 pt-5 px-5">
         {/* Section Header: Quick actions */}
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-[17px] font-bold text-[#202522]">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-[16.5px] font-bold text-[#202522]">
             Quick actions
           </h2>
         </div>
 
-        {/* 4 Compact Store Overview Cards */}
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 mb-5 w-full">
+        {/* 4 iOS-Style Squircle Quick Action Buttons with 3D Clay Icons */}
+        <div className="grid grid-cols-4 gap-2.5 sm:gap-3 mb-6 w-full">
           {[
             {
               id: 'home-total-sales-card',
-              label: 'Total sales',
-              Icon: TotalSalesIcon,
-              iconSize: 70,
+              label: 'Sales',
+              ariaLabel: 'Total sales',
+              iconSrc: quickSalesIcon,
               onClick: () => onNavigate && onNavigate('sales'),
             },
             {
               id: 'home-goals-card',
               label: 'Goals',
-              Icon: TargetArrowIcon,
-              iconSize: 78,
+              ariaLabel: 'Goals',
+              iconSrc: quickGoalsIcon,
               onClick: () => onNavigate && onNavigate('goals'),
             },
             {
               id: 'home-loans-card',
               label: 'Loans',
-              Icon: HandCoins,
-              iconSize: 70,
+              ariaLabel: 'Loans',
+              iconSrc: quickLoansIcon,
               onClick: () => onNavigate && onNavigate('loans'),
             },
             {
               id: 'home-low-stock-card',
               label: 'Low stock',
-              Icon: AlertTriangle,
-              iconSize: 70,
+              ariaLabel: 'Low stock',
+              iconSrc: quickLowstockIcon,
               onClick: () => setIsLowStockModalOpen(true),
             },
-          ].map(({ id, label, Icon, iconSize, onClick }) => (
+          ].map(({ id, label, ariaLabel, iconSrc, onClick }) => (
             <button
               key={id}
               id={id}
               type="button"
               onClick={onClick}
-              className="relative w-full h-[84px] sm:h-[90px] bg-white rounded-[22px] sm:rounded-[24px] border border-[#E5E8E5] px-4 py-3.5 sm:px-4.5 sm:py-4 text-left overflow-hidden flex flex-col justify-between cursor-pointer select-none shadow-[0_1px_2px_rgba(32,37,34,0.03)] hover:border-[#CBD3CD] active:scale-[0.98] transition-all"
+              aria-label={ariaLabel}
+              className="group flex flex-col items-center gap-2 cursor-pointer select-none focus-visible:outline-none active:scale-95 transition-transform"
             >
-              <span className="text-[13.5px] sm:text-[14px] font-semibold text-[#202522] tracking-[-0.01em] leading-snug relative z-10 pr-8">
+              <div className="w-full max-w-[78px] aspect-square rounded-[22px] bg-white border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.04)] group-hover:bg-[#E8F3E8]/40 group-hover:border-[#81B783]/40 flex items-center justify-center p-2.5 transition-colors">
+                <img
+                  src={iconSrc}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  draggable={false}
+                  decoding="async"
+                  className="w-full h-full object-contain select-none pointer-events-none transition-transform duration-200 group-hover:scale-105"
+                />
+              </div>
+              <span className="text-[12.5px] font-medium text-[#202522] leading-tight text-center tracking-[-0.01em] whitespace-nowrap">
                 {label}
               </span>
-
-              <Icon
-                size={iconSize}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="absolute -bottom-3 -right-2.5 text-[#E4E8E5] pointer-events-none select-none"
-              />
             </button>
           ))}
         </div>

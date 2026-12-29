@@ -1237,7 +1237,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                   <div
                     className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                       scanToast.type === 'success'
-                        ? 'text-[#4ADE80]'
+                        ? 'text-[#81B783]'
                         : scanToast.type === 'warning'
                         ? 'text-[#FBBF24]'
                         : 'text-[#38BDF8]'
@@ -1439,8 +1439,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         )}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-2 gap-x-3 gap-y-4 pt-1">
-                        {filteredShelves.map((shelf) => (
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-0">
+                        {filteredShelves.map((shelf, idx) => (
                           <KraftBoxCard
                             key={shelf.name}
                             name={shelf.name}
@@ -1448,6 +1448,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                             totalUnits={shelf.totalUnits}
                             previewProducts={shelf.previewProducts}
                             images={images}
+                            priority={idx < 6}
                             onClick={() => {
                               setActiveShelfName(shelf.name);
                               setSearchQuery('');
@@ -1635,7 +1636,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="button"
                         onClick={handleCheckout}
                         aria-label="Proceed to checkout"
-                        className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#F7FAF7] active:bg-[#EDF2ED] text-[#2F7D32] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
+                        className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#E8F3E8]/50 active:bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
                       >
                         <ShoppingCart size={26} strokeWidth={2.2} />
                       </button>
@@ -1706,7 +1707,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="button"
                         onClick={toggleTorch}
                         className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-md transition-all cursor-pointer ${
-                          torchOn ? 'bg-[#22C55E] text-white shadow-md' : 'bg-black/45 text-white hover:bg-black/65'
+                          torchOn ? 'bg-[#2F7D32] text-white shadow-md' : 'bg-black/45 text-white hover:bg-black/65'
                         }`}
                         aria-label="Toggle Flash"
                       >
@@ -1916,7 +1917,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="button"
                         onClick={handleCheckout}
                         aria-label="Proceed to checkout"
-                        className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#F7FAF7] active:bg-[#EDF2ED] text-[#2F7D32] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
+                        className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#E8F3E8]/50 active:bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
                       >
                         <ShoppingCart size={26} strokeWidth={2.2} />
                       </button>

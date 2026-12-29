@@ -432,7 +432,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
                           ? 'bg-[#2F7D32]'
                           : selectedIndex !== null
                           ? 'bg-[#DCE5DD]'
-                          : 'bg-[#BFD9C1]';
+                          : 'bg-[#81B783]/45';
 
                       return (
                         <button
@@ -453,7 +453,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
                             }}
                             className={`w-full max-w-[30px] rounded-t-lg transition-colors duration-150 origin-bottom ${barColor} ${
                               pt.currentValue > 0 && !isHighlighted
-                                ? 'group-hover:bg-[#7FB482]'
+                                ? 'group-hover:bg-[#81B783]'
                                 : ''
                             }`}
                             style={{
