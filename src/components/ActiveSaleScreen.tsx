@@ -14,6 +14,7 @@ import {
   Smartphone,
   CreditCard,
   ShoppingCart,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DraftSaleTransaction, Product, SaleItem, SaleTransaction, PaymentMethod, Shelf } from '../types';
@@ -38,7 +39,7 @@ const CheckoutCardImage: React.FC<{ src?: string | null; alt: string }> = ({ src
 
   if (!src || error) {
     return (
-      <div className="absolute inset-0 w-full h-full bg-[#FAFBFB] flex items-center justify-center text-[#8E948F]">
+      <div className="absolute inset-0 w-full h-full bg-[#EEF2F5] flex items-center justify-center text-[#8E948F]">
         <Package size={22} strokeWidth={1.5} />
       </div>
     );
@@ -576,86 +577,101 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
               </p>
             </div>
           ) : (
-            <div id="scanned-items-list" className="space-y-2.5">
+            <div id="scanned-items-list" className="space-y-3">
               {cart.map((item) => {
                 const prod = products.find((p) => p.id === item.productId);
                 const isOutOfStock = !prod || prod.stock <= 0;
                 const isExceedingStock = prod ? item.quantity > prod.stock : false;
+                const subtitle =
+                  prod?.unit?.trim() ||
+                  item.category ||
+                  prod?.category ||
+                  `${formatCurrency(item.unitPrice)} each`;
 
                 return (
                   <div
                     key={item.productId}
                     id={`cart-item-${item.productId}`}
-                    className={`group bg-white rounded-2xl border ${
+                    className={`group rounded-[20px] p-3 sm:p-3.5 transition-all flex items-stretch gap-3.5 ${
                       isOutOfStock
-                        ? 'border-red-200 bg-red-50/20'
-                        : 'border-[#E1E6E2] hover:border-[#2F7D32]/50'
-                    } shadow-2xs hover:shadow-xs transition-all overflow-hidden flex items-stretch h-[90px] sm:h-[96px]`}
+                        ? 'bg-red-50/40 ring-1 ring-red-200'
+                        : 'bg-white shadow-[0_2px_12px_rgba(32,37,34,0.03)]'
+                    }`}
                   >
-                    {/* Left: Product Image Container (matches Inventory card style, comfortable height) */}
-                    <div className="w-22 sm:w-24 h-full min-w-[88px] sm:min-w-[96px] max-w-[88px] sm:max-w-[96px] bg-[#FAFBFB] relative overflow-hidden flex-shrink-0 flex items-center justify-center border-r border-[#E1E6E2]/70">
+                    {/* Left: Inset Rounded Product Thumbnail */}
+                    <div className="w-[84px] h-[84px] sm:w-[92px] sm:h-[92px] rounded-[14px] bg-[#EEF2F5] relative overflow-hidden flex-shrink-0 flex items-center justify-center">
                       <CheckoutCardImage
                         src={prod?.imageUrl || images[item.productId]}
                         alt={item.name}
                       />
                     </div>
 
-                    {/* Right: Content details (Product Name, Category, Price, Quantity with +/- buttons) */}
-                    <div className="p-2.5 sm:p-3 flex flex-col justify-between flex-1 min-w-0 h-full overflow-hidden">
-                      {/* Top: Product Name & Category / Badges */}
+                    {/* Right: Name, Subtitle, Top-Right X, Price & Pill Stepper */}
+                    <div className="flex flex-col justify-between flex-1 min-w-0 py-0.5">
+                      {/* Top: Product Name, Subtitle & Top-Right X */}
                       <div className="min-w-0">
-                        <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-start justify-between gap-2">
                           <h3
-                            className="text-[14px] sm:text-[14.5px] font-semibold text-[#202522] leading-snug truncate"
+                            className="text-[15.5px] sm:text-[16px] font-bold text-[#202522] leading-snug truncate"
                             title={item.name}
                           >
                             {item.name}
                           </h3>
-                          {isOutOfStock ? (
-                            <span className="text-[10px] font-semibold text-[#D94841] bg-[#FDF0EE] border border-[#FADCDA] px-1.5 py-0.5 rounded-md shrink-0">
-                              Out
-                            </span>
-                          ) : isExceedingStock ? (
-                            <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/80 px-1.5 py-0.5 rounded-md shrink-0">
-                              Max {prod?.stock}
-                            </span>
-                          ) : null}
+                          <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1">
+                            {isOutOfStock ? (
+                              <span className="text-[10px] font-semibold text-[#D94841] bg-[#FDF0EE] border border-[#FADCDA] px-1.5 py-0.5 rounded-md shrink-0">
+                                Out
+                              </span>
+                            ) : isExceedingStock ? (
+                              <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/80 px-1.5 py-0.5 rounded-md shrink-0">
+                                Max {prod?.stock}
+                              </span>
+                            ) : null}
+                            <button
+                              type="button"
+                              id={`btn-remove-cart-item-${item.productId}`}
+                              onClick={() =>
+                                setItemToDelete({
+                                  id: item.productId,
+                                  name: prod?.name || item.name,
+                                })
+                              }
+                              className="w-7 h-7 rounded-full hover:bg-red-50 active:scale-95 text-[#9AA49E] hover:text-[#D94841] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                              aria-label={`Remove ${item.name} from sale`}
+                            >
+                              <X size={16} strokeWidth={2} />
+                            </button>
+                          </div>
                         </div>
-                        {item.category || prod?.category ? (
-                          <p className="text-[12px] text-[#68716C] truncate mt-0.5">
-                            {item.category || prod?.category}
-                          </p>
-                        ) : (
-                          <p className="text-[12px] text-[#68716C] truncate mt-0.5">
-                            {formatCurrency(item.unitPrice)} each
-                          </p>
-                        )}
+                        <p className="text-[12.5px] font-medium text-[#8E9791] truncate mt-0.5">
+                          {subtitle}
+                        </p>
                       </div>
 
-                      {/* Bottom: Price & Quantity with Minus and Plus buttons */}
-                      <div className="flex items-center justify-between gap-x-2 pt-0.5 mt-auto">
+                      {/* Bottom: Total Line Price & Pill Quantity Stepper */}
+                      <div className="flex items-center justify-between gap-x-2 pt-1 mt-auto">
                         <div className="flex items-baseline gap-1.5 min-w-0 shrink-0">
-                          <span className="text-[15.5px] sm:text-[16.5px] font-bold text-[#202522] tabular-nums">
+                          <span className="text-[16px] sm:text-[17px] font-bold text-[#202522] tabular-nums">
                             {formatCurrency(item.quantity * item.unitPrice)}
                           </span>
                           {item.quantity > 1 && (
-                            <span className="text-[11px] text-[#68716C] tabular-nums hidden sm:inline">
+                            <span className="text-[11px] text-[#8E9791] tabular-nums hidden sm:inline">
                               ({formatCurrency(item.unitPrice)} ea)
                             </span>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="inline-flex items-center bg-[#F3F5F7] rounded-full p-1 gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => handleUpdateQuantity(item.productId, -1)}
-                            className="w-7 h-7 rounded-full bg-white border border-[#E1E6E2] shadow-2xs flex items-center justify-center text-[#202522] hover:bg-[#E8F3E8]/60 hover:border-[#2F7D32]/40 active:scale-95 transition-all cursor-pointer"
+                            className="w-7 h-7 rounded-full bg-white shadow-2xs flex items-center justify-center text-[#202522] hover:bg-gray-50 active:scale-95 transition-all cursor-pointer"
                             aria-label="Decrease quantity"
                           >
                             <Minus size={13} strokeWidth={2.2} />
                           </button>
 
-                          <span className="w-5 text-center text-[13px] sm:text-[13.5px] font-bold text-[#202522] tabular-nums">
+                          <span className="min-w-[20px] text-center text-[13.5px] font-bold text-[#202522] tabular-nums">
                             {item.quantity}
                           </span>
 
@@ -663,7 +679,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                             type="button"
                             onClick={() => handleUpdateQuantity(item.productId, 1)}
                             disabled={!prod || prod.stock <= 0 || item.quantity >= prod.stock}
-                            className="w-7 h-7 rounded-full bg-white border border-[#E1E6E2] shadow-2xs flex items-center justify-center text-[#202522] hover:bg-[#E8F3E8]/60 hover:border-[#2F7D32]/40 active:scale-95 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="w-7 h-7 rounded-full bg-[#202522] hover:bg-[#323835] text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                             aria-label="Increase quantity"
                           >
                             <Plus size={13} strokeWidth={2.2} />
@@ -680,21 +696,26 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
         {/* Subtotal, Total Due, Cash Received & Final CTA */}
         {cart.length > 0 && (
-          <div className="pt-5 border-t border-[#E1E6E2] space-y-5 mb-6">
-            {/* Subtotal & Total Due Section */}
-            <div className="space-y-3">
-              <div className="flex justify-between items-center text-[13.5px]">
-                <span className="text-[#68716C]">Subtotal</span>
-                <span className="text-[#202522] font-semibold tabular-nums">
+          <div className="space-y-5 mb-6">
+            {/* Subtotal & Total Due Container */}
+            <div
+              id="checkout-totals-card"
+              className="bg-white rounded-[20px] divide-y divide-[#F0F2F4] shadow-[0_2px_12px_rgba(32,37,34,0.03)] overflow-hidden"
+            >
+              <div className="px-5 py-4 flex items-center justify-between gap-3">
+                <span className="text-[14.5px] font-medium text-[#929A95]">
+                  Subtotal
+                </span>
+                <span className="text-[15px] font-semibold text-[#202522] tabular-nums">
                   {formatCurrency(subtotal)}
                 </span>
               </div>
 
-              <div className="flex justify-between items-center pt-2 border-t border-[#E1E6E2]">
-                <span className="text-[15px] font-bold text-[#202522]">
+              <div className="px-5 py-4 flex items-center justify-between gap-3">
+                <span className="text-[15px] font-semibold text-[#202522]">
                   Total Due
                 </span>
-                <span className="text-[15px] font-bold text-[#202522] tabular-nums">
+                <span className="text-[15.5px] font-bold text-[#2F7D32] tabular-nums">
                   {formatCurrency(total)}
                 </span>
               </div>

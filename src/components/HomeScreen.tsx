@@ -16,14 +16,14 @@ import quickSalesIcon from '../assets/images/quick-sales.webp';
 import quickGoalsIcon from '../assets/images/quick-goals.webp';
 import quickLoansIcon from '../assets/images/quick-loans.webp';
 import quickLowstockIcon from '../assets/images/quick-lowstock.webp';
-import { ExpenseEntry, NavTab, Product, SaleTransaction, UserProfile } from '../types';
+import { ExpenseEntry, NavTab, Product, SaleTransaction, StoreGoals, CustomGoal, UserProfile } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
-import { ReceiptTicketCard } from './ReceiptTicketCard';
 import { MostSoldProductsCarousel } from './MostSoldProductsCarousel';
 import { LowStockAlertsModal } from './StoreOverviewModals';
-import { SwipeDeck } from '@/components/ui/swipe-deck';
+import { TransactionDetailModal } from './TransactionDetailModal';
 import {
   calculatePHTSalesGrowth,
+  formatPHTDateOnly,
   getPHTParts,
   getPHTTodayMidnightEpoch,
   getTransactionTimestamp,
@@ -38,6 +38,12 @@ import {
   roundMoney,
   saveExpenses,
 } from '../utils/expenses';
+import {
+  getClosestGoalToFinish,
+  loadCustomGoals,
+  loadGoals,
+} from '../utils/goals';
+import { PASTEL_CARD_TEXT } from '../constants/pastelPalette';
 
 interface HomeScreenProps {
   products?: Product[];
@@ -112,26 +118,43 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState<boolean>(false);
   const [isLowStockModalOpen, setIsLowStockModalOpen] = useState<boolean>(false);
   const [expenses, setExpenses] = useState<ExpenseEntry[]>(loadExpenses);
+  const [storeGoals, setStoreGoals] = useState<StoreGoals>(loadGoals);
+  const [customGoals, setCustomGoals] = useState<CustomGoal[]>(loadCustomGoals);
   const [isExpensesModalOpen, setIsExpensesModalOpen] = useState<boolean>(false);
+  const [selectedTransaction, setSelectedTransaction] = useState<SaleTransaction | null>(null);
   const [expenseLabel, setExpenseLabel] = useState<string>('');
   const [expenseAmount, setExpenseAmount] = useState<string>('');
   const [expenseDate, setExpenseDate] = useState<string>(() => getPHTParts(new Date()).dateKey);
 
   useEffect(() => {
     setExpenses(loadExpenses());
+    setStoreGoals(loadGoals());
+    setCustomGoals(loadCustomGoals());
   }, [homeClickTrigger]);
 
   useEffect(() => {
-    const syncExpenses = () => setExpenses(loadExpenses());
-    window.addEventListener('focus', syncExpenses);
-    window.addEventListener('storage', syncExpenses);
+    const syncLocalData = () => {
+      setExpenses(loadExpenses());
+      setStoreGoals(loadGoals());
+      setCustomGoals(loadCustomGoals());
+    };
+    window.addEventListener('focus', syncLocalData);
+    window.addEventListener('storage', syncLocalData);
     return () => {
-      window.removeEventListener('focus', syncExpenses);
-      window.removeEventListener('storage', syncExpenses);
+      window.removeEventListener('focus', syncLocalData);
+      window.removeEventListener('storage', syncLocalData);
     };
   }, []);
 
   const completedSales = useMemo(() => sales.filter((s) => isCompletedSale(s)), [sales]);
+
+  const recentTransactions = useMemo(
+    () =>
+      [...completedSales]
+        .sort((a, b) => getTransactionTimestamp(b) - getTransactionTimestamp(a))
+        .slice(0, 7),
+    [completedSales]
+  );
 
   // Sales metrics (strictly exclude voided transactions)
   const totalSalesRevenue = useMemo(() => {
@@ -412,6 +435,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     })}`;
   };
   const currentBalanceHasCents = Math.abs(roundMoney(currentBalance) - Math.round(roundMoney(currentBalance))) >= 0.005;
+
+  const closestGoal = useMemo(
+    () => getClosestGoalToFinish(sales, storeGoals, customGoals, currencySymbol),
+    [sales, storeGoals, customGoals, currencySymbol]
+  );
 
   const getPeriodLabel = () => {
     switch (activeTimeframe) {
@@ -807,6 +835,99 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           onItemClick={() => onNavigate && onNavigate('store')}
         />
 
+        {/* Closest Goal to Completion */}
+        {closestGoal && (
+          <section aria-label="Goal" className="mb-6">
+            <div className="flex items-center justify-between mb-3.5 px-0.5">
+              <h2 className="text-[17px] font-bold text-[#202522]">
+                Goal
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate && onNavigate('goals')}
+                className="text-[13px] font-semibold text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
+              >
+                View all
+              </button>
+            </div>
+
+            <button
+              id="home-closest-goal-card"
+              type="button"
+              onClick={() => onNavigate && onNavigate('goals')}
+              className="w-full text-left rounded-[20px] overflow-hidden bg-[#EEF2F5] cursor-pointer active:scale-[0.99] transition-transform focus-visible:outline-none block"
+            >
+              <div
+                className="px-5 py-4 min-h-[76px] flex items-center"
+                style={{ backgroundColor: closestGoal.bannerColor }}
+              >
+                <h3
+                  className="text-[19px] sm:text-[21px] font-bold tracking-[-0.02em] leading-snug min-w-0"
+                  style={{ color: PASTEL_CARD_TEXT.title }}
+                >
+                  {closestGoal.title}
+                </h3>
+              </div>
+
+              <div className="px-5 pt-4 pb-5">
+                <p
+                  className={`text-[13px] font-semibold leading-snug ${
+                    typeof closestGoal.target === 'number' || closestGoal.pct === 100
+                      ? 'text-[#2F7D32]'
+                      : ''
+                  }`}
+                  style={
+                    typeof closestGoal.target !== 'number' && closestGoal.pct < 100
+                      ? { color: PASTEL_CARD_TEXT.subtitle }
+                      : undefined
+                  }
+                >
+                  {closestGoal.eyebrow}
+                </p>
+
+                {typeof closestGoal.current === 'number' &&
+                  typeof closestGoal.target === 'number' && (
+                    <div className="mt-2 flex items-baseline gap-1.5 min-w-0 flex-wrap">
+                      <span
+                        className="text-[22px] sm:text-[24px] font-bold tracking-[-0.025em] tabular-nums leading-tight"
+                        style={{ color: PASTEL_CARD_TEXT.title }}
+                      >
+                        {formatCurrency(closestGoal.current)}
+                      </span>
+                      <span
+                        className="text-[13px] sm:text-[14px] font-medium tabular-nums leading-tight"
+                        style={{ color: PASTEL_CARD_TEXT.subtitle }}
+                      >
+                        / {formatCurrency(closestGoal.target)}
+                      </span>
+                    </div>
+                  )}
+
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="flex-1 h-2 rounded-full bg-white overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#2F7D32] transition-all duration-500"
+                      style={{
+                        width: `${
+                          closestGoal.pct > 0
+                            ? Math.max(2.5, closestGoal.pct)
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                  <span
+                    className="text-[13px] font-semibold tabular-nums shrink-0"
+                    style={{ color: PASTEL_CARD_TEXT.subtitle }}
+                  >
+                    {closestGoal.pct}%
+                  </span>
+                </div>
+              </div>
+            </button>
+          </section>
+        )}
+
         {/* In-app PWA install prompt banner */}
         <div className="-mx-1 mb-5">
           <PWAInstallButton variant="banner" />
@@ -814,28 +935,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
         {/* Transaction Section */}
         <section aria-label="Transaction" className="mb-4">
-          <div className="flex items-center justify-between mb-3.5 px-0.5">
+          <div className="flex items-center justify-between mb-3 px-0.5">
             <h2 className="text-[17px] font-bold text-[#202522]">
               Transaction
             </h2>
-
-            <button
-              type="button"
-              onClick={() => onNavigate && onNavigate('sales')}
-              className="text-[13px] font-semibold text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
-            >
-              View all
-            </button>
           </div>
 
-          {completedSales.length === 0 ? (
+          {recentTransactions.length === 0 ? (
             <div className="py-8 text-center flex flex-col items-center my-1">
               <Receipt size={32} strokeWidth={1.5} className="text-[#68716C]/60 mb-2.5" />
               <p className="text-[14px] font-semibold text-[#202522] mb-1">
                 No transactions yet
               </p>
               <p className="text-[13px] text-[#68716C] mb-4 max-w-xs mx-auto">
-                Complete your first checkout to generate and browse receipts here.
+                Complete your first checkout to view your sales here.
               </p>
               <button
                 type="button"
@@ -846,36 +959,55 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </button>
             </div>
           ) : (
-            <div className="w-full pt-[50px] pb-1">
-              <SwipeDeck<SaleTransaction>
-                items={completedSales}
-                itemKey={(sale) => sale.id || sale.transactionNumber}
-                itemLabel={(sale) => `Receipt ${sale.transactionNumber || sale.id}`}
-                label="Transaction receipts deck"
-                emptyLabel="All transactions reviewed"
-                height="auto"
-                peek={3}
-                threshold={88}
-                stackPosition="top"
-                transformOrigin="bottom center"
-                cardClassName="absolute inset-x-2 top-0 select-none overflow-visible cursor-grab active:cursor-grabbing"
-                showBadges={false}
-                hideControls={true}
+            <div
+              id="home-transactions-list"
+              className="bg-white rounded-[14px] border border-[#E5E8E5] divide-y divide-[#EEF2EF] shadow-[0_2px_10px_rgba(32,37,34,0.02)] overflow-hidden"
+            >
+              {recentTransactions.map((sale) => {
+                const paymentLabel =
+                  sale.paymentMethod === 'gcash'
+                    ? 'GCash'
+                    : sale.paymentMethod === 'card'
+                    ? 'Card'
+                    : 'Cash';
+                return (
+                  <button
+                    key={sale.id || sale.transactionNumber}
+                    type="button"
+                    onClick={() => setSelectedTransaction(sale)}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer hover:bg-[#FAFBFB] active:bg-[#F3F5F4] transition-colors min-h-[54px]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-semibold text-[#202522] truncate">
+                        {sale.primaryItemName}
+                        {sale.items.length > 1 && (
+                          <span className="text-[12px] font-normal text-[#8E9791] ml-1.5">
+                            +{sale.items.length - 1} more
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[12px] text-[#68716C] truncate mt-0.5 tabular-nums">
+                        {sale.itemCount} {sale.itemCount === 1 ? 'unit' : 'units'} · {paymentLabel} · {formatPHTDateOnly(getTransactionTimestamp(sale))}
+                      </p>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span className="block text-[14px] font-semibold tabular-nums text-[#202522]">
+                        {formatCurrency(sale.total)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+
+              <button
+                id="home-transactions-see-more"
+                type="button"
+                onClick={() => onNavigate && onNavigate('sales')}
+                className="w-full py-3.5 px-4 text-center text-[13.5px] font-semibold text-[#2F7D32] hover:bg-[#FAFBFB] active:bg-[#F3F5F4] transition-colors cursor-pointer"
               >
-                {(sale, { active }) => (
-                  <div className="w-full select-none">
-                    <ReceiptTicketCard
-                      transaction={sale}
-                      storeName={userProfile?.storeName || sale.storeName}
-                      currencySymbol={currencySymbol}
-                      hideThankYou
-                      hideBrokenLine={!active}
-                      isPeekingShadow={!active}
-                      maxItems={2}
-                    />
-                  </div>
-                )}
-              </SwipeDeck>
+                See more
+              </button>
             </div>
           )}
         </section>
@@ -886,6 +1018,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onClose={() => setIsLowStockModalOpen(false)}
         products={products}
         onManageInventory={() => onNavigate && onNavigate('store')}
+      />
+
+      <TransactionDetailModal
+        isOpen={Boolean(selectedTransaction)}
+        transaction={selectedTransaction}
+        storeName={userProfile?.storeName}
+        tinNumber={userProfile?.tinNumber}
+        currencySymbol={currencySymbol}
+        onClose={() => setSelectedTransaction(null)}
       />
 
       {/* Expenses Slide-Up Sheet */}

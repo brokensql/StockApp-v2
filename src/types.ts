@@ -56,11 +56,17 @@ export interface StoreGoals {
   monthlyTarget: number | null;
 }
 
+export type GoalTrackingPeriod = 'day' | 'month' | 'since_created' | 'all';
+
 export interface CustomGoal {
   id: string;
   title: string;
   completed: boolean;
   createdAt: string;
+  bannerColor?: string;
+  targetAmount?: number;
+  period?: GoalTrackingPeriod;
+  createdTimestamp?: number;
 }
 
 export interface Shelf {

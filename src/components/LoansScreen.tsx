@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Check, Plus, Trash2, Search, X } from 'lucide-react';
+import { Check, Trash2, Search, X, Plus } from 'lucide-react';
 import { toast } from 'sonner';
+import loanPersonImg from '../assets/images/loan-person.webp';
 import { LoanEntry, LoanPayment } from '../types';
 import { LOANS_STORAGE_KEY } from '../utils/storageKeys';
 
@@ -47,7 +48,9 @@ interface LoansScreenProps {
   currencySymbol: string;
 }
 
-export const LoansScreen: React.FC<LoansScreenProps> = ({ currencySymbol }) => {
+export const LoansScreen: React.FC<LoansScreenProps> = ({
+  currencySymbol,
+}) => {
   const [loans, setLoans] = useState<LoanEntry[]>(loadLoans);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
@@ -55,7 +58,6 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({ currencySymbol }) => {
   const [customerName, setCustomerName] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'unpaid' | 'paid'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [loanToDelete, setLoanToDelete] = useState<LoanEntry | null>(null);
 
@@ -224,18 +226,13 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({ currencySymbol }) => {
 
   const filteredLoans = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    if (!q) return loans;
     return loans.filter((l) => {
-      const fullyPaid = isLoanFullyPaid(l);
-      if (filterStatus === 'unpaid' && fullyPaid) return false;
-      if (filterStatus === 'paid' && !fullyPaid) return false;
-      if (q) {
-        const matchName = l.customerName.toLowerCase().includes(q);
-        const matchNote = l.note?.toLowerCase().includes(q) ?? false;
-        return matchName || matchNote;
-      }
-      return true;
+      const matchName = l.customerName.toLowerCase().includes(q);
+      const matchNote = l.note?.toLowerCase().includes(q) ?? false;
+      return matchName || matchNote;
     });
-  }, [loans, filterStatus, searchQuery]);
+  }, [loans, searchQuery]);
 
   const formatMoney = (val: number) =>
     `${currencySymbol}${val.toLocaleString('en-PH', {
@@ -260,107 +257,89 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({ currencySymbol }) => {
       transition={{ duration: 0.2, ease: 'easeOut' }}
       className="w-full px-5 pt-3 flex flex-col gap-4"
       style={{
-        paddingBottom: 'calc(10rem + env(safe-area-inset-bottom, 8px))',
+        paddingBottom: 'calc(5.75rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
       }}
     >
-      {/* Combined Summary Container (Unpaid balance & Collected) */}
+      {/* Search Bar + Add Loan Button (matches Inventory layout) */}
+      <div className="flex items-center gap-2.5">
+        <div className="relative flex-1 min-w-0">
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#68716C]">
+            <Search size={19} strokeWidth={2} />
+          </div>
+          <input
+            id="loans-search-input"
+            type="text"
+            placeholder="Search borrower or note..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
+              aria-label="Clear search"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <button
+          id="btn-add-loan"
+          type="button"
+          onClick={() => setIsAddModalOpen(true)}
+          aria-label="Add loan"
+          title="Add loan"
+          className="h-12 sm:h-12.5 px-3.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0"
+        >
+          <Plus size={16} strokeWidth={2.4} className="shrink-0" />
+          <img
+            src={loanPersonImg}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            decoding="async"
+            className="w-[22px] h-[28px] object-contain pointer-events-none select-none shrink-0"
+          />
+        </button>
+      </div>
+
+      {/* Separate Summary Cards (Unpaid balance & Collected) */}
       <section
         id="loans-summary-card"
-        className="bg-white border border-[#E1E6E2] rounded-[22px] p-4 shadow-[0_2px_8px_rgba(32,37,34,0.02)] grid grid-cols-2 divide-x divide-[#E1E6E2]"
+        className="grid grid-cols-2 gap-3"
       >
-        <div className="pr-3 min-w-0">
-          <span className="block text-[12px] font-medium text-[#68716C] mb-1">
+        <div
+          id="loans-unpaid-card"
+          className="bg-white border border-[#E5E8E5] rounded-[14px] px-4 sm:px-5 py-4.5 sm:py-5 min-h-[104px] sm:min-h-[112px] shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col justify-between min-w-0"
+        >
+          <span className="block text-[12.5px] sm:text-[13px] font-medium text-[#68716C] leading-tight">
             Unpaid balance
           </span>
-          <span className="block text-[20px] sm:text-[22px] font-bold text-[#202522] tracking-[-0.02em] leading-tight tabular-nums truncate">
+          <span className="block text-[24px] sm:text-[26px] font-bold text-[#202522] tracking-[-0.025em] leading-tight tabular-nums truncate">
             {formatMoney(unpaidTotal)}
           </span>
         </div>
-        <div className="pl-4 min-w-0">
-          <span className="block text-[12px] font-medium text-[#68716C] mb-1">
+        <div
+          id="loans-collected-card"
+          className="bg-white border border-[#E5E8E5] rounded-[14px] px-4 sm:px-5 py-4.5 sm:py-5 min-h-[104px] sm:min-h-[112px] shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col justify-between min-w-0"
+        >
+          <span className="block text-[12.5px] sm:text-[13px] font-medium text-[#68716C] leading-tight">
             Collected
           </span>
-          <span className="block text-[20px] sm:text-[22px] font-bold text-[#2F7D32] tracking-[-0.02em] leading-tight tabular-nums truncate">
+          <span className="block text-[24px] sm:text-[26px] font-bold text-black tracking-[-0.025em] leading-tight tabular-nums truncate">
             {formatMoney(paidTotal)}
           </span>
         </div>
       </section>
 
       {/* Borrowers List Section */}
-      <section className="space-y-3.5">
-        {/* Sliding Green Pill Filter Container (matches Stats timeframe switch) */}
-        <div
-          id="loans-filter-bar"
-          className="bg-white border border-[#E1E6E2] rounded-full p-1.5 shadow-[0_2px_6px_rgba(32,37,34,0.02)] flex items-center justify-between gap-2 select-none"
-        >
-          <div className="flex items-center gap-0.5">
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: 'unpaid', label: 'Unpaid' },
-                { id: 'paid', label: 'Paid' },
-              ] as const
-            ).map((tab) => {
-              const isActive = filterStatus === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  id={`btn-loans-filter-${tab.id}`}
-                  type="button"
-                  onClick={() => setFilterStatus(tab.id)}
-                  className="relative px-3.5 sm:px-4 py-1.5 text-[13px] rounded-full transition-colors cursor-pointer select-none whitespace-nowrap"
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="loans-active-filter-pill"
-                      className="absolute inset-0 bg-[#2F7D32] rounded-full shadow-[0_2px_8px_rgba(47,125,50,0.25)]"
-                      transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                    />
-                  )}
-                  <span
-                    className={`relative z-10 transition-colors duration-200 ${
-                      isActive
-                        ? 'text-white font-semibold'
-                        : 'text-[#68716C] hover:text-[#202522] font-medium'
-                    }`}
-                  >
-                    {tab.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <span className="pr-3 text-[12px] font-medium text-[#68716C] tabular-nums whitespace-nowrap shrink-0">
-            {filteredLoans.length} {filteredLoans.length === 1 ? 'borrower' : 'borrowers'}
-          </span>
-        </div>
-
-        {/* Circular Search Bar (matches Inventory) */}
-        {loans.length > 0 && (
-          <div className="relative">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#68716C]">
-              <Search size={19} strokeWidth={2} />
-            </div>
-            <input
-              id="loans-search-input"
-              type="text"
-              placeholder="Search borrower or note..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
-                aria-label="Clear search"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
-        )}
+      <section className="space-y-3 pt-1">
+        <h2 className="text-[16.5px] font-bold text-[#202522]">
+          Borrowers
+        </h2>
 
         {/* Unboxed Empty State or Single Hairline-Divided List */}
         {filteredLoans.length === 0 ? (
@@ -371,11 +350,11 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({ currencySymbol }) => {
             <p className="text-[12.5px] text-[#68716C] mt-1 max-w-[260px] leading-relaxed">
               {loans.length === 0
                 ? 'Tap + to add a borrower.'
-                : 'Try clearing your search or switching tabs.'}
+                : 'Try clearing your search.'}
             </p>
           </div>
         ) : (
-          <div className="bg-white rounded-[22px] border border-[#E6ECE7] divide-y divide-[#EEF2EF] shadow-[0_1px_6px_rgba(32,37,34,0.025)]">
+          <div className="bg-white rounded-[14px] border border-[#E5E8E5] divide-y divide-[#EEF2EF] shadow-[0_2px_10px_rgba(32,37,34,0.02)]">
             {filteredLoans.map((loan) => {
               const paidAmt = getPaidAmount(loan);
               const remainingAmt = getRemainingAmount(loan);
@@ -401,7 +380,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({ currencySymbol }) => {
                     }
                   >
                     <span
-                      className={`w-[22px] h-[22px] rounded-full border-[1.5px] flex items-center justify-center transition-colors ${
+                      className={`w-[22px] h-[22px] rounded-[6px] border-[1.5px] flex items-center justify-center transition-colors ${
                         fullyPaid
                           ? 'bg-[#2F7D32] border-[#2F7D32] text-white'
                           : isPartial
@@ -412,7 +391,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({ currencySymbol }) => {
                       {fullyPaid ? (
                         <Check size={12.5} strokeWidth={2.75} />
                       ) : isPartial ? (
-                        <span className="w-2 h-2 rounded-full bg-[#2F7D32]" />
+                        <span className="w-2 h-2 rounded-[2px] bg-[#2F7D32]" />
                       ) : null}
                     </span>
                   </button>
@@ -481,38 +460,6 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({ currencySymbol }) => {
           </div>
         )}
       </section>
-
-      {/* Floating Add Loan Action Button (matches Inventory FAB) */}
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            id="loans-fab-portal-container"
-            className="fixed left-0 right-0 z-40 flex justify-center pointer-events-none"
-            style={{
-              bottom: 'calc(5.75rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
-            }}
-          >
-            <div className="w-full max-w-[430px] px-5 flex justify-end pointer-events-auto">
-              <motion.button
-                id="btn-add-loan-fab"
-                type="button"
-                initial={{ opacity: 0, scale: 0.85 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.85 }}
-                transition={{ duration: 0.15, ease: 'easeOut' }}
-                whileTap={{ scale: 0.92 }}
-                whileHover={{ scale: 1.05 }}
-                onClick={() => setIsAddModalOpen(true)}
-                className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white flex items-center justify-center shadow-[0_6px_22px_rgba(47,125,50,0.4)] transition-colors cursor-pointer border border-white/20 focus-visible:outline-none focus:ring-2 focus:ring-[#2F7D32] focus:ring-offset-2"
-                aria-label="Add loan"
-                title="Add loan"
-              >
-                <Plus size={26} strokeWidth={2.4} />
-              </motion.button>
-            </div>
-          </div>,
-          document.body
-        )}
 
       {/* Add Loan Bottom Sheet / Modal */}
       {typeof document !== 'undefined' &&

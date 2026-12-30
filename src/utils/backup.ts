@@ -14,6 +14,7 @@ import {
   LoanPayment,
   StoreGoals,
   CustomGoal,
+  GoalTrackingPeriod,
 } from '../types';
 import {
   getAllProducts,
@@ -157,12 +158,27 @@ function sanitizeCustomGoals(raw: unknown): CustomGoal[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-    .map((obj) => ({
-      id: typeof obj.id === 'string' ? obj.id.trim() : '',
-      title: typeof obj.title === 'string' ? obj.title.trim() : '',
-      completed: Boolean(obj.completed),
-      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : '',
-    }))
+    .map((obj) => {
+      const targetNum = Number(obj.targetAmount);
+      const createdTs = Number(obj.createdTimestamp);
+      const period: GoalTrackingPeriod | undefined =
+        obj.period === 'day' ||
+        obj.period === 'month' ||
+        obj.period === 'since_created' ||
+        obj.period === 'all'
+          ? obj.period
+          : undefined;
+      return {
+        id: typeof obj.id === 'string' ? obj.id.trim() : '',
+        title: typeof obj.title === 'string' ? obj.title.trim() : '',
+        completed: Boolean(obj.completed),
+        createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : '',
+        bannerColor: typeof obj.bannerColor === 'string' ? obj.bannerColor : undefined,
+        targetAmount: Number.isFinite(targetNum) && targetNum > 0 ? targetNum : undefined,
+        period,
+        createdTimestamp: Number.isFinite(createdTs) && createdTs > 0 ? createdTs : undefined,
+      };
+    })
     .filter((g) => g.id.length > 0 && g.title.length > 0);
 }
 

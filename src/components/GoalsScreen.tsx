@@ -1,52 +1,35 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Check, Plus, Trash2, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { CustomGoal, SaleTransaction, StoreGoals } from '../types';
-import { isCompletedSale, isTransactionInPHTPeriod } from '../utils/philippineDate';
+import { CustomGoal, GoalTrackingPeriod, SaleTransaction, StoreGoals } from '../types';
 import { GOALS_STORAGE_KEY, CUSTOM_GOALS_STORAGE_KEY } from '../utils/storageKeys';
 import { parseStrictCashAmount } from '../utils/currency';
+import {
+  UnifiedGoalCard,
+  buildUnifiedGoalCards,
+  formatGoalMoney,
+  getDefaultGoalTitle,
+  loadCustomGoals,
+  loadGoals,
+} from '../utils/goals';
+import {
+  PASTEL_CARD_TEXT,
+  getRandomPastelColor,
+} from '../constants/pastelPalette';
 
-function loadGoals(): StoreGoals {
-  try {
-    const raw = localStorage.getItem(GOALS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      const parseTarget = (val: unknown, fallback: number): number | null => {
-        if (val === null || val === '') return null;
-        const num = Number(val);
-        return Number.isFinite(num) && num > 0 ? num : fallback;
-      };
-      return {
-        dailyTarget:
-          parsed && 'dailyTarget' in parsed
-            ? parseTarget(parsed.dailyTarget, 1500)
-            : 1500,
-        monthlyTarget:
-          parsed && 'monthlyTarget' in parsed
-            ? parseTarget(parsed.monthlyTarget, 35000)
-            : 35000,
-      };
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return { dailyTarget: 1500, monthlyTarget: 35000 };
-}
+type GoalModalMode =
+  | { type: 'add' }
+  | { type: 'edit-daily' }
+  | { type: 'edit-monthly' }
+  | { type: 'edit-custom'; goalId: string };
 
-function loadCustomGoals(): CustomGoal[] {
-  try {
-    const raw = localStorage.getItem(CUSTOM_GOALS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return [];
-}
+const PERIOD_OPTIONS: Array<{ id: GoalTrackingPeriod; label: string }> = [
+  { id: 'day', label: 'Today' },
+  { id: 'month', label: 'This month' },
+  { id: 'since_created', label: 'Ongoing' },
+];
 
 interface GoalsScreenProps {
   sales: SaleTransaction[];
@@ -58,73 +41,27 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   currencySymbol,
 }) => {
   const [goals, setGoals] = useState<StoreGoals>(loadGoals);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [dailyInput, setDailyInput] = useState<string>(() =>
-    goals.dailyTarget !== null ? String(goals.dailyTarget) : ''
-  );
-  const [monthlyInput, setMonthlyInput] = useState<string>(() =>
-    goals.monthlyTarget !== null ? String(goals.monthlyTarget) : ''
-  );
   const [customGoals, setCustomGoals] = useState<CustomGoal[]>(loadCustomGoals);
-  const [newGoalTitle, setNewGoalTitle] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Unified Add / Edit Goal modal state
+  const [modalMode, setModalMode] = useState<GoalModalMode | null>(null);
+  const [titleInput, setTitleInput] = useState('');
+  const [amountInput, setAmountInput] = useState('');
+  const [periodInput, setPeriodInput] = useState<GoalTrackingPeriod>('day');
 
   useEffect(() => {
-    if (!isEditModalOpen) return;
+    if (!modalMode) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsEditModalOpen(false);
+      if (e.key === 'Escape') {
+        setModalMode(null);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isEditModalOpen]);
+  }, [modalMode]);
 
-  const openEditModal = () => {
-    setDailyInput(goals.dailyTarget !== null ? String(goals.dailyTarget) : '');
-    setMonthlyInput(goals.monthlyTarget !== null ? String(goals.monthlyTarget) : '');
-    setIsEditModalOpen(true);
-  };
-
-  const todayTotal = useMemo(
-    () =>
-      sales
-        .filter((s) => isCompletedSale(s) && isTransactionInPHTPeriod(s, 'day'))
-        .reduce((sum, s) => sum + (s.total || 0), 0),
-    [sales]
-  );
-
-  const monthTotal = useMemo(
-    () =>
-      sales
-        .filter((s) => isCompletedSale(s) && isTransactionInPHTPeriod(s, 'month'))
-        .reduce((sum, s) => sum + (s.total || 0), 0),
-    [sales]
-  );
-
-  const dailyPct =
-    goals.dailyTarget && goals.dailyTarget > 0
-      ? Math.min(100, Math.round((todayTotal / goals.dailyTarget) * 100))
-      : 0;
-  const monthlyPct =
-    goals.monthlyTarget && goals.monthlyTarget > 0
-      ? Math.min(100, Math.round((monthTotal / goals.monthlyTarget) * 100))
-      : 0;
-
-  const dailyRemaining =
-    goals.dailyTarget !== null ? Math.max(0, goals.dailyTarget - todayTotal) : 0;
-  const monthlyRemaining =
-    goals.monthlyTarget !== null ? Math.max(0, goals.monthlyTarget - monthTotal) : 0;
-
-  const completedMilestonesCount = useMemo(
-    () => customGoals.filter((g) => g.completed).length,
-    [customGoals]
-  );
-
-  const hasAnyTarget = goals.dailyTarget !== null || goals.monthlyTarget !== null;
-
-  const formatMoney = (val: number) =>
-    `${currencySymbol}${val.toLocaleString('en-PH', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
+  const formatMoney = (val: number) => formatGoalMoney(val, currencySymbol);
 
   const persistGoals = (updated: StoreGoals) => {
     setGoals(updated);
@@ -133,55 +70,6 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     } catch {
       // ignore storage errors
     }
-  };
-
-  const handleClearTarget = (targetType: 'daily' | 'monthly') => {
-    const updated: StoreGoals =
-      targetType === 'daily'
-        ? { ...goals, dailyTarget: null }
-        : { ...goals, monthlyTarget: null };
-    persistGoals(updated);
-    if (targetType === 'daily') {
-      setDailyInput('');
-      toast.success('Daily target cleared');
-    } else {
-      setMonthlyInput('');
-      toast.success('Monthly target cleared');
-    }
-  };
-
-  const handleSaveTargets = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const trimmedDaily = dailyInput.trim();
-    const trimmedMonthly = monthlyInput.trim();
-
-    let nextDaily: number | null = null;
-    if (trimmedDaily !== '') {
-      const parsedDaily = parseStrictCashAmount(trimmedDaily);
-      if (parsedDaily === null || parsedDaily <= 0) {
-        toast.error('Enter a valid daily target');
-        return;
-      }
-      nextDaily = parsedDaily;
-    }
-
-    let nextMonthly: number | null = null;
-    if (trimmedMonthly !== '') {
-      const parsedMonthly = parseStrictCashAmount(trimmedMonthly);
-      if (parsedMonthly === null || parsedMonthly <= 0) {
-        toast.error('Enter a valid monthly target');
-        return;
-      }
-      nextMonthly = parsedMonthly;
-    }
-
-    const updated: StoreGoals = { dailyTarget: nextDaily, monthlyTarget: nextMonthly };
-    persistGoals(updated);
-    setDailyInput(nextDaily !== null ? String(nextDaily) : '');
-    setMonthlyInput(nextMonthly !== null ? String(nextMonthly) : '');
-    setIsEditModalOpen(false);
-    toast.success('Sales targets updated');
   };
 
   const persistCustomGoals = (next: CustomGoal[]) => {
@@ -193,60 +81,161 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     }
   };
 
-  const handleAddCustomGoal = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newGoalTitle.trim();
-    if (!trimmed) return;
-    const item: CustomGoal = {
-      id: `goal-${Date.now()}`,
-      title: trimmed,
-      completed: false,
-      createdAt: new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }),
-    };
-    persistCustomGoals([item, ...customGoals]);
-    setNewGoalTitle('');
+  const openAddGoalModal = () => {
+    setTitleInput('');
+    setAmountInput('');
+    setPeriodInput(goals.dailyTarget === null ? 'day' : 'month');
+    setModalMode({ type: 'add' });
   };
 
-  const toggleCustomGoal = (id: string) => {
-    persistCustomGoals(
-      customGoals.map((g) => (g.id === id ? { ...g, completed: !g.completed } : g))
+  const openEditGoalModal = (card: UnifiedGoalCard) => {
+    if (card.source === 'daily') {
+      setTitleInput('');
+      setAmountInput(goals.dailyTarget !== null ? String(goals.dailyTarget) : '');
+      setPeriodInput('day');
+      setModalMode({ type: 'edit-daily' });
+      return;
+    }
+
+    if (card.source === 'monthly') {
+      setTitleInput('');
+      setAmountInput(goals.monthlyTarget !== null ? String(goals.monthlyTarget) : '');
+      setPeriodInput('month');
+      setModalMode({ type: 'edit-monthly' });
+      return;
+    }
+
+    const custom = card.customGoal;
+    setTitleInput(custom?.title ?? card.title);
+    setAmountInput(
+      typeof custom?.targetAmount === 'number' && custom.targetAmount > 0
+        ? String(custom.targetAmount)
+        : ''
     );
+    setPeriodInput(custom?.period ?? 'month');
+    setModalMode({ type: 'edit-custom', goalId: card.id });
   };
 
-  const deleteCustomGoal = (id: string) => {
-    persistCustomGoals(customGoals.filter((g) => g.id !== id));
-    toast.success('Milestone removed');
+  const closeModal = () => {
+    setModalMode(null);
   };
 
-  const targetRows = [
-    goals.dailyTarget !== null
-      ? {
-          id: 'daily' as const,
-          label: 'Today',
-          current: todayTotal,
-          target: goals.dailyTarget,
-          pct: dailyPct,
-          remaining: dailyRemaining,
-        }
-      : null,
-    goals.monthlyTarget !== null
-      ? {
-          id: 'monthly' as const,
-          label: 'This month',
-          current: monthTotal,
-          target: goals.monthlyTarget,
-          pct: monthlyPct,
-          remaining: monthlyRemaining,
-        }
-      : null,
-  ].filter(Boolean) as Array<{
-    id: 'daily' | 'monthly';
-    label: string;
-    current: number;
-    target: number;
-    pct: number;
-    remaining: number;
-  }>;
+  const handleSaveGoal = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalMode) return;
+
+    const parsedAmount = parseStrictCashAmount(amountInput.trim());
+    if (parsedAmount === null || parsedAmount <= 0) {
+      toast.error('Enter a valid target amount');
+      return;
+    }
+
+    if (modalMode.type === 'edit-daily') {
+      persistGoals({ ...goals, dailyTarget: parsedAmount });
+      closeModal();
+      toast.success('Goal updated');
+      return;
+    }
+
+    if (modalMode.type === 'edit-monthly') {
+      persistGoals({ ...goals, monthlyTarget: parsedAmount });
+      closeModal();
+      toast.success('Goal updated');
+      return;
+    }
+
+    const trimmedTitle = titleInput.trim();
+    const resolvedTitle =
+      trimmedTitle || getDefaultGoalTitle(parsedAmount, periodInput, currencySymbol);
+
+    if (modalMode.type === 'edit-custom') {
+      persistCustomGoals(
+        customGoals.map((g) =>
+          g.id === modalMode.goalId
+            ? {
+                ...g,
+                title: resolvedTitle,
+                targetAmount: parsedAmount,
+                period: periodInput,
+                createdTimestamp: g.createdTimestamp ?? Date.now(),
+              }
+            : g
+        )
+      );
+      closeModal();
+      toast.success('Goal updated');
+      return;
+    }
+
+    // Add mode: if setting a standard daily/monthly goal with no active one yet and no custom title,
+    // populate StoreGoals so Home, PDF reports, and backups stay seamlessly aligned.
+    if (!trimmedTitle && periodInput === 'day' && goals.dailyTarget === null) {
+      persistGoals({ ...goals, dailyTarget: parsedAmount });
+      closeModal();
+      toast.success('Goal added');
+      return;
+    }
+
+    if (!trimmedTitle && periodInput === 'month' && goals.monthlyTarget === null) {
+      persistGoals({ ...goals, monthlyTarget: parsedAmount });
+      closeModal();
+      toast.success('Goal added');
+      return;
+    }
+
+    const lastCardColor = allGoalCards[allGoalCards.length - 1]?.bannerColor;
+    const now = Date.now();
+    const newGoal: CustomGoal = {
+      id: `goal-${now}`,
+      title: resolvedTitle,
+      completed: false,
+      createdAt: new Date(now).toLocaleDateString('en-PH', {
+        month: 'short',
+        day: 'numeric',
+      }),
+      bannerColor: getRandomPastelColor(lastCardColor),
+      targetAmount: parsedAmount,
+      period: periodInput,
+      createdTimestamp: now,
+    };
+    persistCustomGoals([...customGoals, newGoal]);
+    closeModal();
+    toast.success('Goal added');
+  };
+
+  const handleDeleteCurrentGoal = () => {
+    if (!modalMode || modalMode.type === 'add') return;
+
+    if (modalMode.type === 'edit-daily') {
+      persistGoals({ ...goals, dailyTarget: null });
+    } else if (modalMode.type === 'edit-monthly') {
+      persistGoals({ ...goals, monthlyTarget: null });
+    } else if (modalMode.type === 'edit-custom') {
+      persistCustomGoals(customGoals.filter((g) => g.id !== modalMode.goalId));
+    }
+
+    closeModal();
+    toast.success('Goal removed');
+  };
+
+  const allGoalCards = useMemo(
+    () => buildUnifiedGoalCards(sales, goals, customGoals, currencySymbol),
+    [sales, goals, customGoals, currencySymbol]
+  );
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const visibleGoalCards = useMemo(() => {
+    if (!normalizedQuery) return allGoalCards;
+    return allGoalCards.filter(
+      (card) =>
+        card.title.toLowerCase().includes(normalizedQuery) ||
+        card.eyebrow.toLowerCase().includes(normalizedQuery)
+    );
+  }, [allGoalCards, normalizedQuery]);
+
+  const isBuiltinTargetEdit =
+    modalMode?.type === 'edit-daily' || modalMode?.type === 'edit-monthly';
 
   return (
     <motion.div
@@ -255,187 +244,158 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="w-full max-w-[430px] mx-auto px-5 pt-3 flex flex-col gap-6"
+      className="w-full max-w-[430px] mx-auto px-5 pt-3 flex flex-col gap-4"
       style={{
-        paddingBottom: 'calc(7rem + env(safe-area-inset-bottom, 8px))',
+        paddingBottom: 'calc(5.75rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
       }}
     >
-      {/* 1. Single Calm Sales Targets Container */}
-      <section
-        id="goals-targets-card"
-        aria-label="Sales targets"
-        className="bg-white border border-[#E1E6E2] rounded-[22px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
-      >
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <h2 className="text-[16px] font-bold text-[#202522]">Sales targets</h2>
-          <button
-            id="btn-edit-sales-targets"
-            type="button"
-            onClick={openEditModal}
-            className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer whitespace-nowrap min-h-[36px] flex items-center"
-          >
-            {hasAnyTarget ? 'Edit' : 'Set targets'}
-          </button>
-        </div>
-
-        {targetRows.length === 0 ? (
-          <div className="py-5 text-center">
-            <p className="text-[14px] font-medium text-[#202522]">No active sales targets</p>
-            <p className="text-[12.5px] text-[#68716C] mt-1">
-              Set a daily or monthly target to track your pace.
-            </p>
+      {/* Top Row: Search Bar + Add Goal Plus Button */}
+      <div className="flex items-center gap-2.5">
+        <div className="relative flex-1 min-w-0">
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#68716C]">
+            <Search size={19} strokeWidth={2} />
           </div>
-        ) : (
-          <div className="divide-y divide-[#EEF2EF]">
-            {targetRows.map((row, index) => {
-              const reached = row.remaining === 0;
-              return (
-                <div
-                  key={row.id}
-                  id={`goal-progress-${row.id}`}
-                  className={index === 0 ? (targetRows.length > 1 ? 'pb-5' : '') : 'pt-5'}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-medium text-[#68716C]">
-                      {row.label}
-                    </span>
-                    <span
-                      className={`text-[12.5px] font-semibold tabular-nums ${
-                        reached ? 'text-[#2F7D32]' : 'text-[#68716C]'
-                      }`}
-                    >
-                      {reached ? 'Goal reached' : `${row.pct}%`}
-                    </span>
-                  </div>
-
-                  <div className="flex items-baseline gap-1.5 mt-1.5 min-w-0 flex-wrap">
-                    <span className="text-[24px] sm:text-[26px] font-bold tracking-[-0.025em] text-[#202522] leading-tight tabular-nums">
-                      {formatMoney(row.current)}
-                    </span>
-                    <span className="text-[13px] font-medium text-[#8E9791] tabular-nums">
-                      / {formatMoney(row.target)}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 h-1.5 w-full rounded-full bg-[#EEF2EF] overflow-hidden">
-                    <motion.div
-                      initial={{ scaleX: 0 }}
-                      animate={{ scaleX: Math.max(row.current > 0 ? 0.02 : 0, row.pct / 100) }}
-                      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                      className="h-full w-full rounded-full bg-[#2F7D32] origin-left"
-                    />
-                  </div>
-
-                  <p className="mt-2 text-[12px] text-[#8E9791] tabular-nums">
-                    {reached ? `${formatMoney(row.current - row.target)} over target` : `${formatMoney(row.remaining)} left`}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 2. Open Milestones Checklist (single hairline-divided list, no per-item cards) */}
-      <section aria-label="Milestones" className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2 px-0.5">
-          <h2 className="text-[16px] font-bold text-[#202522]">Milestones</h2>
-          {customGoals.length > 0 && (
-            <span className="text-[12.5px] font-medium text-[#8E9791] tabular-nums">
-              {completedMilestonesCount} of {customGoals.length} done
-            </span>
+          <input
+            id="goals-search-input"
+            type="text"
+            placeholder="Search goals..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
+              aria-label="Clear search"
+            >
+              <X size={14} />
+            </button>
           )}
         </div>
 
-        <form onSubmit={handleAddCustomGoal} className="relative flex items-center">
-          <input
-            id="milestone-title-input"
-            type="text"
-            placeholder="Add a store milestone..."
-            value={newGoalTitle}
-            onChange={(e) => setNewGoalTitle(e.target.value)}
-            className="w-full h-12 pl-4 pr-12 bg-white border border-[#E1E6E2] rounded-full text-[14px] text-[#202522] placeholder:text-[#8E9791] focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/20 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
-          />
-          <button
-            id="btn-add-milestone"
-            type="submit"
-            disabled={!newGoalTitle.trim()}
-            aria-label="Add milestone"
-            className="absolute right-1.5 w-9 h-9 rounded-full bg-[#2F7D32] hover:bg-[#256B29] disabled:bg-[#E8ECE9] disabled:text-[#9AA49E] text-white flex items-center justify-center cursor-pointer disabled:cursor-not-allowed active:scale-95 transition-all shrink-0"
-          >
-            <Plus size={18} strokeWidth={2.4} />
-          </button>
-        </form>
+        <button
+          id="btn-add-goal"
+          type="button"
+          onClick={openAddGoalModal}
+          aria-label="Add goal"
+          title="Add goal"
+          className="h-12 w-12 sm:h-12.5 sm:w-12.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center justify-center cursor-pointer transition-all shrink-0"
+        >
+          <Plus size={20} strokeWidth={2.3} />
+        </button>
+      </div>
 
-        {customGoals.length === 0 ? (
-          <div className="py-10 px-4 text-center">
-            <p className="text-[14px] font-semibold text-[#202522]">No milestones yet</p>
-            <p className="text-[12.5px] text-[#68716C] mt-1">
-              Keep track of quick store reminders or personal goals above.
-            </p>
-          </div>
-        ) : (
-          <div className="bg-white rounded-[22px] border border-[#E1E6E2] divide-y divide-[#EEF2EF] shadow-[0_2px_8px_rgba(32,37,34,0.02)]">
-            {customGoals.map((goal) => (
-              <div
-                key={goal.id}
-                className="flex items-center px-4 py-2.5 gap-2"
+      {/* Empty State */}
+      {visibleGoalCards.length === 0 ? (
+        <div className="py-16 px-4 text-center flex flex-col items-center">
+          <p className="text-[14.5px] font-semibold text-[#202522]">
+            {allGoalCards.length > 0 ? 'No matching goals' : 'No goals yet'}
+          </p>
+          <p className="text-[12.5px] text-[#68716C] mt-1 max-w-[260px] leading-relaxed">
+            {allGoalCards.length > 0
+              ? 'Try clearing your search.'
+              : 'Tap + to add a sales goal.'}
+          </p>
+          {!normalizedQuery && (
+            <button
+              type="button"
+              onClick={openAddGoalModal}
+              className="mt-4 h-9 px-4 rounded-[14px] bg-[#2F7D32] hover:bg-[#256B29] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
+            >
+              Add goal
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3.5">
+          {visibleGoalCards.map((card) => (
+            <article
+              key={card.id}
+              id={`goal-progress-${card.id}`}
+              className="w-full rounded-[20px] overflow-hidden bg-[#EEF2F5]"
+            >
+              <button
+                id={card.source === 'daily' ? 'btn-edit-sales-targets' : `btn-edit-${card.id}`}
+                type="button"
+                onClick={() => openEditGoalModal(card)}
+                aria-label={`Edit ${card.title}`}
+                className="w-full text-left block cursor-pointer active:scale-[0.99] transition-transform focus-visible:outline-none"
               >
-                <button
-                  type="button"
-                  onClick={() => toggleCustomGoal(goal.id)}
-                  className="flex items-center gap-3 text-left flex-1 min-w-0 min-h-[44px] -ml-1 pl-1 cursor-pointer"
-                  aria-label={
-                    goal.completed
-                      ? `Mark "${goal.title}" as incomplete`
-                      : `Mark "${goal.title}" as complete`
-                  }
+                {/* Pastel Top Banner with Goal Title */}
+                <div
+                  className="relative min-h-[82px] sm:min-h-[88px] px-5 py-4 flex items-center"
+                  style={{ backgroundColor: card.bannerColor }}
                 >
-                  <span
-                    className={`w-[22px] h-[22px] rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors ${
-                      goal.completed
-                        ? 'bg-[#2F7D32] border-[#2F7D32] text-white'
-                        : 'border-[#C6D0C8] bg-white text-transparent'
-                    }`}
+                  <h3
+                    className="text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] leading-snug min-w-0"
+                    style={{ color: PASTEL_CARD_TEXT.title }}
                   >
-                    <Check size={12.5} strokeWidth={2.75} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-[14px] font-semibold truncate transition-colors ${
-                        goal.completed ? 'line-through text-[#8E9791]' : 'text-[#202522]'
-                      }`}
-                    >
-                      {goal.title}
-                    </p>
-                    <p className="text-[12px] text-[#8E9791] mt-0.5">{goal.createdAt}</p>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => deleteCustomGoal(goal.id)}
-                  className="w-9 h-10 -mr-1.5 rounded-xl hover:bg-red-50 text-[#9AA49E] hover:text-[#D94841] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-                  aria-label={`Delete goal ${goal.title}`}
-                >
-                  <Trash2 size={15.5} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+                    {card.title}
+                  </h3>
+                </div>
 
-      {/* Edit Sales Targets Bottom Sheet */}
+                {/* Flat Lower Body: remaining status + current / target + progress bar */}
+                <div className="px-5 pt-4 pb-5">
+                  <p className="text-[13px] font-semibold text-[#2F7D32] leading-snug">
+                    {card.eyebrow}
+                  </p>
+
+                  {typeof card.current === 'number' && typeof card.target === 'number' && (
+                    <div className="mt-2 flex items-baseline gap-1.5 min-w-0 flex-wrap">
+                      <span
+                        className="text-[22px] sm:text-[24px] font-bold tracking-[-0.025em] tabular-nums leading-tight"
+                        style={{ color: PASTEL_CARD_TEXT.title }}
+                      >
+                        {formatMoney(card.current)}
+                      </span>
+                      <span
+                        className="text-[13px] sm:text-[14px] font-medium tabular-nums leading-tight"
+                        style={{ color: PASTEL_CARD_TEXT.subtitle }}
+                      >
+                        / {formatMoney(card.target)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex items-center gap-3">
+                    <div className="flex-1 h-2 rounded-full bg-white overflow-hidden">
+                      <motion.div
+                        initial={{ scaleX: 0 }}
+                        animate={{
+                          scaleX:
+                            card.pct > 0 ? Math.max(0.025, card.pct / 100) : 0,
+                        }}
+                        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                        className="h-full w-full rounded-full bg-[#2F7D32] origin-left"
+                      />
+                    </div>
+                    <span
+                      className="text-[13px] font-semibold tabular-nums shrink-0"
+                      style={{ color: PASTEL_CARD_TEXT.subtitle }}
+                    >
+                      {card.pct}%
+                    </span>
+                  </div>
+                </div>
+              </button>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {/* Unified Add / Edit Goal Bottom Sheet */}
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
-            {isEditModalOpen && (
+            {modalMode && (
               <div
-                id="edit-targets-modal-backdrop"
+                id="goal-modal-backdrop"
                 className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#252825]/40 backdrop-blur-xs p-0 sm:p-4"
                 role="dialog"
                 aria-modal="true"
-                aria-labelledby="edit-targets-modal-title"
+                aria-labelledby="goal-modal-title"
               >
                 <motion.div
                   initial={{ opacity: 0 }}
@@ -443,12 +403,12 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.18 }}
                   className="absolute inset-0"
-                  onClick={() => setIsEditModalOpen(false)}
+                  onClick={closeModal}
                   aria-hidden="true"
                 />
 
                 <motion.div
-                  id="edit-targets-modal-sheet"
+                  id="goal-modal-sheet"
                   initial={{ opacity: 0, y: 40 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 40 }}
@@ -463,89 +423,114 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
 
                   <div className="flex items-center justify-between mb-5">
                     <h2
-                      id="edit-targets-modal-title"
+                      id="goal-modal-title"
                       className="text-[17px] font-bold text-[#202522]"
                     >
-                      Sales targets
+                      {modalMode.type === 'add' ? 'New goal' : 'Edit goal'}
                     </h2>
-                    <button
-                      type="button"
-                      onClick={() => setIsEditModalOpen(false)}
-                      className="w-9 h-9 -mr-1.5 rounded-full hover:bg-[#F1F4F2] text-[#68716C] hover:text-[#202522] flex items-center justify-center cursor-pointer transition-colors"
-                      aria-label="Close"
-                    >
-                      <X size={18} />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {modalMode.type !== 'add' && (
+                        <button
+                          id="btn-delete-goal"
+                          type="button"
+                          onClick={handleDeleteCurrentGoal}
+                          className="text-[12.5px] font-medium text-[#D94841] hover:underline px-1.5 py-1 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={closeModal}
+                        className="w-9 h-9 -mr-1.5 rounded-full hover:bg-[#F1F4F2] text-[#68716C] hover:text-[#202522] flex items-center justify-center cursor-pointer transition-colors"
+                        aria-label="Close"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
                   </div>
 
-                  <form onSubmit={handleSaveTargets} className="space-y-4">
+                  <form onSubmit={handleSaveGoal} className="space-y-4">
                     <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label
-                          htmlFor="daily-goal-input"
-                          className="text-[12.5px] font-medium text-[#68716C]"
-                        >
-                          Daily target ({currencySymbol})
-                        </label>
-                        {goals.dailyTarget !== null && (
-                          <button
-                            id="btn-delete-daily-goal"
-                            type="button"
-                            onClick={() => handleClearTarget('daily')}
-                            className="text-[12px] font-medium text-[#D94841] hover:underline cursor-pointer"
-                          >
-                            Clear
-                          </button>
-                        )}
-                      </div>
+                      <label
+                        htmlFor="goal-amount-input"
+                        className="block text-[12.5px] font-medium text-[#68716C] mb-1.5"
+                      >
+                        Target sales ({currencySymbol})
+                      </label>
                       <input
-                        id="daily-goal-input"
+                        id="goal-amount-input"
                         type="text"
                         inputMode="decimal"
                         autoComplete="off"
-                        placeholder="Not set"
-                        value={dailyInput}
-                        onChange={(e) => setDailyInput(e.target.value)}
+                        autoFocus
+                        placeholder="e.g. 5000"
+                        value={amountInput}
+                        onChange={(e) => setAmountInput(e.target.value)}
                         className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[15px] font-semibold text-[#202522] placeholder:font-normal placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#2F7D32]/25"
                       />
                     </div>
 
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label
-                          htmlFor="monthly-goal-input"
-                          className="text-[12.5px] font-medium text-[#68716C]"
-                        >
-                          Monthly target ({currencySymbol})
-                        </label>
-                        {goals.monthlyTarget !== null && (
-                          <button
-                            id="btn-delete-monthly-goal"
-                            type="button"
-                            onClick={() => handleClearTarget('monthly')}
-                            className="text-[12px] font-medium text-[#D94841] hover:underline cursor-pointer"
+                    {!isBuiltinTargetEdit && (
+                      <>
+                        <div>
+                          <span className="block text-[12.5px] font-medium text-[#68716C] mb-1.5">
+                            Period
+                          </span>
+                          <div className="grid grid-cols-3 gap-2">
+                            {PERIOD_OPTIONS.map((option) => {
+                              const isSelected = periodInput === option.id;
+                              return (
+                                <button
+                                  key={option.id}
+                                  type="button"
+                                  onClick={() => setPeriodInput(option.id)}
+                                  className={`h-10 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-[#2F7D32] text-white'
+                                      : 'bg-[#F4F6F5] text-[#68716C] hover:text-[#202522]'
+                                  }`}
+                                >
+                                  {option.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="goal-title-input"
+                            className="block text-[12.5px] font-medium text-[#68716C] mb-1.5"
                           >
-                            Clear
-                          </button>
-                        )}
-                      </div>
-                      <input
-                        id="monthly-goal-input"
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        placeholder="Not set"
-                        value={monthlyInput}
-                        onChange={(e) => setMonthlyInput(e.target.value)}
-                        className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[15px] font-semibold text-[#202522] placeholder:font-normal placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#2F7D32]/25"
-                      />
-                    </div>
+                            Goal name (optional)
+                          </label>
+                          <input
+                            id="goal-title-input"
+                            type="text"
+                            placeholder={
+                              parseStrictCashAmount(amountInput.trim())
+                                ? getDefaultGoalTitle(
+                                    parseStrictCashAmount(amountInput.trim())!,
+                                    periodInput,
+                                    currencySymbol
+                                  )
+                                : 'e.g. Weekend sales boost'
+                            }
+                            value={titleInput}
+                            onChange={(e) => setTitleInput(e.target.value)}
+                            className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[15px] font-medium text-[#202522] placeholder:font-normal placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#2F7D32]/25"
+                          />
+                        </div>
+                      </>
+                    )}
 
                     <button
+                      id="btn-save-goal"
                       type="submit"
                       className="w-full h-12 mt-2 rounded-2xl bg-[#2F7D32] hover:bg-[#256B29] active:scale-[0.99] text-white text-[14.5px] font-semibold cursor-pointer transition-all"
                     >
-                      Save targets
+                      {modalMode.type === 'add' ? 'Add goal' : 'Save goal'}
                     </button>
                   </form>
                 </motion.div>
