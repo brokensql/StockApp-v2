@@ -13,3 +13,4 @@ export const RECEIPT_SEQUENCE_KEY = 'sage_last_receipt_seq';
 export const LOANS_STORAGE_KEY = 'sage_store_loans_v1';
 export const GOALS_STORAGE_KEY = 'sage_store_goals_v1';
 export const CUSTOM_GOALS_STORAGE_KEY = 'sage_custom_goals_v1';
+export const NOTES_STORAGE_KEY = 'sage_store_notes_v1';

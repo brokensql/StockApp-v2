@@ -720,6 +720,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       {(pendingRestore.expenseCount || 0) > 0
                         ? ` · ${pendingRestore.expenseCount} expenses`
                         : ''}
+                      {(pendingRestore.noteCount || 0) > 0
+                        ? ` · ${pendingRestore.noteCount} notes`
+                        : ''}
                     </p>
                   </div>
                 </div>

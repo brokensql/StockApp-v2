@@ -182,7 +182,7 @@ export async function compressImage(
       resolve(canvas.toDataURL('image/jpeg', quality));
     };
 
-    img.onerror = (err) => {
+    img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
       reject(new Error('Failed to decode image file'));
     };

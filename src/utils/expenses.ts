@@ -1,13 +1,13 @@
 import { ExpenseEntry, Product, SaleTransaction } from '../types';
 import { getPHTParts } from './philippineDate';
 
+import { roundMoney } from './currency';
+
+export { roundMoney };
+
 export const EXPENSES_STORAGE_KEY = 'sage_store_expenses_v1';
 
 export type IncomeTimeframe = 'day' | 'week' | 'month' | 'year';
-
-export function roundMoney(value: number): number {
-  return Math.round(value * 100) / 100;
-}
 
 export function loadExpenses(): ExpenseEntry[] {
   try {

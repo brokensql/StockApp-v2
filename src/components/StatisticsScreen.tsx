@@ -1,17 +1,8 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
-import { BarChart2, FileText, Download, X, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
-import { ExpenseEntry, Product, SaleTransaction } from '../types';
-import { getPHTParts, isCompletedSale, isTransactionInPHTPeriod, PHILIPPINES_TIMEZONE } from '../utils/philippineDate';
-import {
-  loadExpenses,
-  saveExpenses,
-  isEpochInPHTPeriod,
-  calculateGrossIncome,
-  roundMoney,
-} from '../utils/expenses';
+import React, { useState, useMemo } from 'react';
+import { motion } from 'motion/react';
+import { BarChart2, FileText, Download } from 'lucide-react';
+import { Product, SaleTransaction } from '../types';
+import { isCompletedSale, isTransactionInPHTPeriod } from '../utils/philippineDate';
 import { RevenueStatisticsChart, RevenueTimeframe } from './RevenueStatisticsChart';
 
 interface StatisticsScreenProps {
@@ -32,20 +23,6 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
   onTimeframeChange,
 }) => {
   const [timeframe, setTimeframe] = useState<RevenueTimeframe>('day');
-  const [expenses, setExpenses] = useState<ExpenseEntry[]>(loadExpenses);
-  const [isExpensesModalOpen, setIsExpensesModalOpen] = useState(false);
-  const [expenseLabel, setExpenseLabel] = useState('');
-  const [expenseAmount, setExpenseAmount] = useState('');
-  const [expenseDate, setExpenseDate] = useState(() => getPHTParts(new Date()).dateKey);
-
-  useEffect(() => {
-    if (!isExpensesModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsExpensesModalOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isExpensesModalOpen]);
 
   const handleTimeframeChange = (tf: RevenueTimeframe) => {
     setTimeframe(tf);
@@ -58,11 +35,6 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
     if (completedSales.length === 0) return [];
     return completedSales.filter((s) => isTransactionInPHTPeriod(s, timeframe));
   }, [completedSales, timeframe]);
-
-  const totalRevenue = useMemo(
-    () => filteredSales.reduce((acc, s) => acc + (s.total || 0), 0),
-    [filteredSales]
-  );
 
   const totalTransactionsCount = filteredSales.length;
 
@@ -77,8 +49,76 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
     [filteredSales]
   );
 
-  const averageOrderValue =
-    totalTransactionsCount > 0 ? totalRevenue / totalTransactionsCount : 0;
+  const totalInventoryUnits = useMemo(
+    () => products.reduce((sum, p) => sum + Math.max(0, p.stock || 0), 0),
+    [products]
+  );
+
+  const ITEMS_SOLD_BAR_SEGMENTS = 18;
+  const sellThroughRatio =
+    totalItemsSold + totalInventoryUnits > 0
+      ? totalItemsSold / (totalItemsSold + totalInventoryUnits)
+      : 0;
+  const filledItemsSoldBars =
+    totalItemsSold <= 0
+      ? 0
+      : Math.max(1, Math.min(ITEMS_SOLD_BAR_SEGMENTS, Math.round(sellThroughRatio * ITEMS_SOLD_BAR_SEGMENTS)));
+
+  const ORDER_RING_SEGMENTS = 18;
+  const orderMilestone = useMemo(() => {
+    const steps = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000];
+    for (const step of steps) {
+      if (totalTransactionsCount <= step) return step;
+    }
+    return Math.ceil(totalTransactionsCount / 5000) * 5000;
+  }, [totalTransactionsCount]);
+
+  const filledOrderSegments =
+    totalTransactionsCount <= 0
+      ? 0
+      : Math.max(
+          1,
+          Math.min(
+            ORDER_RING_SEGMENTS,
+            Math.round((totalTransactionsCount / orderMilestone) * ORDER_RING_SEGMENTS)
+          )
+        );
+
+  const orderRingPaths = useMemo(() => {
+    const cx = 60;
+    const cy = 60;
+    const outerR = 56;
+    const innerR = 39;
+    const stepDeg = 360 / ORDER_RING_SEGMENTS;
+    const gapDeg = 2.6;
+    const startOffset = -90; // 12 o'clock
+
+    const polarToCartesian = (r: number, deg: number) => {
+      const rad = (deg * Math.PI) / 180;
+      return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+    };
+
+    return Array.from({ length: ORDER_RING_SEGMENTS }).map((_, idx) => {
+      const a0 = startOffset + idx * stepDeg + gapDeg / 2;
+      const a1 = startOffset + (idx + 1) * stepDeg - gapDeg / 2;
+      const p0 = polarToCartesian(outerR, a0);
+      const p1 = polarToCartesian(outerR, a1);
+      const p2 = polarToCartesian(innerR, a1);
+      const p3 = polarToCartesian(innerR, a0);
+      return `M ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${outerR} ${outerR} 0 0 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} L ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} A ${innerR} ${innerR} 0 0 0 ${p3.x.toFixed(2)} ${p3.y.toFixed(2)} Z`;
+    });
+  }, []);
+
+  const getOrderSegmentFill = (idx: number): string => {
+    if (idx >= filledOrderSegments) return '#F0F3F1';
+    if (filledOrderSegments <= 1) return '#2F7D32';
+    // Smooth gradient from soft sage (#CFE6D0) to brand green (#2F7D32)
+    const t = idx / (filledOrderSegments - 1);
+    const r = Math.round(207 + (47 - 207) * t);
+    const g = Math.round(230 + (125 - 230) * t);
+    const b = Math.round(208 + (50 - 208) * t);
+    return `rgb(${r}, ${g}, ${b})`;
+  };
 
   // Top Selling Products Leaderboard (single clean product breakdown; duplicate donut removed)
   const topProducts = useMemo(() => {
@@ -146,86 +186,6 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
     };
   }, [products]);
 
-  const filteredExpenses = useMemo(
-    () =>
-      expenses
-        .filter((entry) => isEpochInPHTPeriod(entry.createdAt, timeframe))
-        .sort((a, b) => b.createdAt - a.createdAt),
-    [expenses, timeframe]
-  );
-
-  const totalExpenses = useMemo(
-    () => roundMoney(filteredExpenses.reduce((sum, entry) => sum + entry.amount, 0)),
-    [filteredExpenses]
-  );
-
-  const grossIncomeData = useMemo(
-    () => calculateGrossIncome(filteredSales, products),
-    [filteredSales, products]
-  );
-
-  const hasIncomeBasis = grossIncomeData.hasTrackedItems || totalExpenses > 0;
-  const netIncome = roundMoney(grossIncomeData.grossIncome - totalExpenses);
-  const grossMarginPct =
-    grossIncomeData.trackedRevenue > 0
-      ? Math.round((grossIncomeData.grossIncome / grossIncomeData.trackedRevenue) * 100)
-      : 0;
-
-  const handleAddExpense = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = expenseLabel.trim();
-    const numAmount = roundMoney(Number(expenseAmount));
-    if (!trimmed) {
-      toast.error('Enter an expense name');
-      return;
-    }
-    if (isNaN(numAmount) || numAmount <= 0) {
-      toast.error('Enter a valid amount');
-      return;
-    }
-
-    const todayKey = getPHTParts(new Date()).dateKey;
-    const chosenKey = /^\d{4}-\d{2}-\d{2}$/.test(expenseDate) ? expenseDate : todayKey;
-    let createdAt = Date.now();
-    if (chosenKey !== todayKey) {
-      const [y, m, d] = chosenKey.split('-').map(Number);
-      // Midday in PHT (UTC+8) guarantees the stored timestamp stays on the chosen calendar day
-      createdAt = Date.UTC(y, m - 1, d, 12, 0, 0) - 8 * 60 * 60 * 1000;
-    }
-
-    const entryDateParts = getPHTParts(createdAt);
-    const todayParts = getPHTParts(new Date());
-    const dateLabel = new Intl.DateTimeFormat('en-PH', {
-      timeZone: PHILIPPINES_TIMEZONE,
-      month: 'short',
-      day: 'numeric',
-      year: entryDateParts.year !== todayParts.year ? 'numeric' : undefined,
-    }).format(new Date(createdAt));
-
-    const entry: ExpenseEntry = {
-      id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      label: trimmed,
-      amount: numAmount,
-      createdAt,
-      dateLabel,
-    };
-
-    const next = [entry, ...expenses];
-    setExpenses(next);
-    saveExpenses(next);
-    setExpenseLabel('');
-    setExpenseAmount('');
-    setExpenseDate(todayKey);
-    toast.success('Expense recorded');
-  };
-
-  const handleDeleteExpense = (id: string) => {
-    const next = expenses.filter((entry) => entry.id !== id);
-    setExpenses(next);
-    saveExpenses(next);
-    toast.success('Expense removed');
-  };
-
   const formatCurrency = (val?: number | null) => {
     const num = typeof val === 'number' && !isNaN(val) ? val : 0;
     const sign = num < 0 ? '-' : '';
@@ -261,99 +221,63 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
         transition={{ duration: 0.2, ease: 'easeOut' }}
         className="flex flex-col gap-4"
       >
-        {/* 2. Unified Income & Activity Summary Card */}
-        <section aria-label="Income and Activity Summary" className="select-none">
+        {/* 2. Symmetrical Activity Cards: Equal Square Items sold & Orders */}
+        <section
+          aria-label="Sales Activity Summary"
+          className="select-none grid grid-cols-2 gap-3"
+        >
           <div
-            id="income-metrics-container"
-            className="bg-white border border-[#E1E6E2] rounded-[22px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
+            id="stats-items-sold-card"
+            className="aspect-square bg-white border border-[#E5E8E5] rounded-[22px] p-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] min-w-0 flex flex-col justify-between"
           >
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-[16px] font-bold text-[#202522]">Income</h2>
-              <button
-                id="btn-open-expenses-modal"
-                type="button"
-                onClick={() => setIsExpensesModalOpen(true)}
-                className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer whitespace-nowrap"
-              >
-                Expenses →
-              </button>
+            <span className="text-[13.5px] font-medium text-[#68716C] block shrink-0">
+              Items sold
+            </span>
+            <div className="flex-1 flex items-center justify-start min-h-0">
+              <span className="text-[34px] sm:text-[38px] font-bold text-black tracking-[-0.04em] tabular-nums leading-none truncate">
+                {totalItemsSold.toLocaleString('en-PH')}
+              </span>
             </div>
-
-            {/* Primary 2-column row: Gross income | Net income */}
-            <div className="grid grid-cols-2 divide-x divide-[#E1E6E2]">
-              <div className="pr-3.5 min-w-0">
-                <span className="text-[12px] font-medium text-[#68716C] block">
-                  Gross income
-                </span>
+            <div
+              aria-hidden="true"
+              className="flex items-center gap-[3px] w-full shrink-0"
+            >
+              {Array.from({ length: ITEMS_SOLD_BAR_SEGMENTS }).map((_, idx) => (
                 <span
-                  className={`text-[20px] sm:text-[22px] font-bold tabular-nums mt-1 block tracking-[-0.02em] leading-tight truncate ${
-                    !grossIncomeData.hasTrackedItems
-                      ? 'text-[#8E9791]'
-                      : grossIncomeData.grossIncome >= 0
-                      ? 'text-[#202522]'
-                      : 'text-[#D94841]'
+                  key={idx}
+                  className={`flex-1 h-3.5 rounded-full transition-colors duration-300 ${
+                    idx < filledItemsSoldBars ? 'bg-[#2F7D32]' : 'bg-[#E6EBE7]'
                   }`}
-                >
-                  {grossIncomeData.hasTrackedItems
-                    ? formatCurrency(grossIncomeData.grossIncome)
-                    : '—'}
-                </span>
-                <span className="text-[11.5px] text-[#8E9791] mt-1 block leading-tight truncate">
-                  {!grossIncomeData.hasTrackedItems
-                    ? 'Add original price'
-                    : grossIncomeData.trackedUnits < grossIncomeData.totalUnits
-                    ? `${grossIncomeData.trackedUnits} of ${grossIncomeData.totalUnits} items`
-                    : `${grossMarginPct}% margin`}
-                </span>
-              </div>
-
-              <div className="pl-4 min-w-0">
-                <span className="text-[12px] font-medium text-[#68716C] block">
-                  Net income
-                </span>
-                <span
-                  className={`text-[20px] sm:text-[22px] font-bold tabular-nums mt-1 block tracking-[-0.02em] leading-tight truncate ${
-                    !hasIncomeBasis
-                      ? 'text-[#8E9791]'
-                      : netIncome >= 0
-                      ? 'text-[#2F7D32]'
-                      : 'text-[#D94841]'
-                  }`}
-                >
-                  {hasIncomeBasis ? formatCurrency(netIncome) : '—'}
-                </span>
-                <span className="text-[11.5px] text-[#8E9791] mt-1 block leading-tight truncate tabular-nums">
-                  {totalExpenses > 0
-                    ? `${formatCurrency(totalExpenses)} expenses`
-                    : 'No expenses yet'}
-                </span>
-              </div>
+                />
+              ))}
             </div>
+          </div>
 
-            {/* Quiet 3-column activity strip (non-redundant metrics only) */}
-            <div className="grid grid-cols-3 gap-2 border-t border-[#EEF2EF] mt-4 pt-3.5">
-              <div className="min-w-0">
-                <span className="block text-[11px] font-medium text-[#8E9791]">
-                  Items sold
-                </span>
-                <span className="block text-[14.5px] font-semibold text-[#202522] tabular-nums mt-0.5 truncate">
-                  {totalItemsSold}
-                </span>
-              </div>
-              <div className="min-w-0">
-                <span className="block text-[11px] font-medium text-[#8E9791]">
-                  Orders
-                </span>
-                <span className="block text-[14.5px] font-semibold text-[#202522] tabular-nums mt-0.5 truncate">
-                  {totalTransactionsCount}
-                </span>
-              </div>
-              <div className="min-w-0 text-right">
-                <span className="block text-[11px] font-medium text-[#8E9791]">
-                  Avg. order
-                </span>
-                <span className="block text-[14.5px] font-semibold text-[#202522] tabular-nums mt-0.5 truncate">
-                  {formatCurrency(averageOrderValue)}
+          <div
+            id="stats-orders-card"
+            className="aspect-square bg-white border border-[#E5E8E5] rounded-[22px] p-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] min-w-0 flex flex-col justify-between"
+          >
+            <span className="text-[13.5px] font-medium text-[#68716C] block shrink-0">
+              Orders
+            </span>
+            <div className="flex-1 flex items-center justify-center min-h-0">
+              <div className="relative h-[86%] max-h-[126px] aspect-square flex items-center justify-center">
+                <svg
+                  viewBox="0 0 120 120"
+                  className="w-full h-full block"
+                  aria-hidden="true"
+                >
+                  {orderRingPaths.map((d, idx) => (
+                    <path
+                      key={idx}
+                      d={d}
+                      fill={getOrderSegmentFill(idx)}
+                      className="transition-colors duration-300"
+                    />
+                  ))}
+                </svg>
+                <span className="absolute inset-0 flex items-center justify-center px-3 text-[32px] sm:text-[34px] font-bold text-black tracking-[-0.04em] tabular-nums leading-none truncate">
+                  {totalTransactionsCount.toLocaleString('en-PH')}
                 </span>
               </div>
             </div>
@@ -526,151 +450,6 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
           </section>
         )}
       </motion.div>
-
-      {/* Expenses Slide-Up Sheet */}
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <AnimatePresence>
-            {isExpensesModalOpen && (
-              <div
-                id="expenses-modal-backdrop"
-                className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#252825]/40 backdrop-blur-xs p-0 sm:p-4"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="expenses-modal-title"
-              >
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.18 }}
-                  className="absolute inset-0"
-                  onClick={() => setIsExpensesModalOpen(false)}
-                  aria-hidden="true"
-                />
-
-                <motion.div
-                  id="expenses-modal-sheet"
-                  initial={{ opacity: 0, y: 40 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 40 }}
-                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  className="relative w-full max-w-[430px] max-h-[85vh] flex flex-col bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl px-5 pt-3"
-                  style={{
-                    paddingBottom:
-                      'calc(1.5rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
-                  }}
-                >
-                  <div className="w-10 h-1 rounded-full bg-[#DCE2DE] mx-auto mb-3 sm:hidden shrink-0" />
-
-                  <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
-                    <h2
-                      id="expenses-modal-title"
-                      className="text-[17px] font-bold text-[#202522]"
-                    >
-                      Expenses
-                    </h2>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[14px] font-semibold text-[#68716C] tabular-nums">
-                        {formatCurrency(totalExpenses)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsExpensesModalOpen(false)}
-                        className="w-9 h-9 -mr-1.5 rounded-full hover:bg-[#F1F4F2] text-[#68716C] hover:text-[#202522] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                        aria-label="Close"
-                      >
-                        <X size={18} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="overflow-y-auto space-y-5 px-1 -mx-1 pb-1">
-                    <form onSubmit={handleAddExpense} className="space-y-2.5">
-                      <input
-                        id="expense-label-input"
-                        type="text"
-                        placeholder="Expense name (e.g. Electricity, delivery)"
-                        value={expenseLabel}
-                        onChange={(e) => setExpenseLabel(e.target.value)}
-                        className="w-full h-11.5 px-4 rounded-xl bg-[#F4F6F5] text-[14px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          id="expense-amount-input"
-                          type="number"
-                          inputMode="decimal"
-                          min="0.01"
-                          step="any"
-                          placeholder={`Amount (${currencySymbol})`}
-                          value={expenseAmount}
-                          onChange={(e) => setExpenseAmount(e.target.value)}
-                          onWheel={(e) => e.currentTarget.blur()}
-                          className="w-full min-w-0 h-11.5 px-4 rounded-xl bg-[#F4F6F5] text-[14px] text-[#202522] placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
-                        />
-                        <input
-                          id="expense-date-input"
-                          type="date"
-                          max={getPHTParts(new Date()).dateKey}
-                          value={expenseDate}
-                          onChange={(e) => setExpenseDate(e.target.value)}
-                          aria-label="Expense date"
-                          className="w-full min-w-0 h-11.5 px-3 rounded-xl bg-[#F4F6F5] text-[13.5px] text-[#202522] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        className="w-full h-11.5 rounded-xl bg-[#2F7D32] hover:bg-[#256B29] active:scale-[0.99] text-white text-[14px] font-semibold cursor-pointer transition-all"
-                      >
-                        Add expense
-                      </button>
-                    </form>
-
-                    <div>
-                      {filteredExpenses.length === 0 ? (
-                        <p className="text-[13px] text-[#8E9791] py-4 border-t border-[#EEF2EF] text-center">
-                          No expenses yet.
-                        </p>
-                      ) : (
-                        <div className="divide-y divide-[#EEF2EF] border-t border-b border-[#EEF2EF]">
-                          {filteredExpenses.map((entry) => (
-                            <div
-                              key={entry.id}
-                              className="flex items-center justify-between py-2.5 gap-2"
-                            >
-                              <div className="min-w-0">
-                                <p className="text-[13.5px] font-medium text-[#202522] truncate">
-                                  {entry.label}
-                                </p>
-                                <p className="text-[11.5px] text-[#68716C]">
-                                  {entry.dateLabel}
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="text-[13.5px] font-semibold text-[#D94841] tabular-nums">
-                                  -{formatCurrency(entry.amount)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteExpense(entry.id)}
-                                  className="w-8 h-8 -mr-1.5 rounded-lg hover:bg-red-50 text-[#9AA49E] hover:text-[#D94841] flex items-center justify-center cursor-pointer transition-colors"
-                                  aria-label={`Remove expense ${entry.label}`}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </motion.div>
-              </div>
-            )}
-          </AnimatePresence>,
-          document.body
-        )}
     </motion.div>
   );
 };

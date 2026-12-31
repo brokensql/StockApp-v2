@@ -28,7 +28,7 @@ const InventoryCardImage: React.FC<{ src?: string | null; alt: string }> = ({ sr
 
   if (!src || error) {
     return (
-      <div className="absolute inset-0 w-full h-full bg-[#FAFBFB] flex items-center justify-center text-[#8E948F]">
+      <div className="absolute inset-0 w-full h-full bg-[#EEF2F5] flex items-center justify-center text-[#8E948F]">
         <Package size={26} strokeWidth={1.5} />
       </div>
     );
@@ -561,7 +561,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   aria-hidden="true"
                   draggable={false}
                   decoding="async"
-                  className="w-[26px] h-[20px] object-contain pointer-events-none select-none shrink-0"
+                  className="w-[28px] h-[22px] object-contain pointer-events-none select-none shrink-0"
                 />
               </button>
             )}
@@ -810,13 +810,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   const isLowStock =
                     product.stock > 0 && product.stock <= product.lowStockThreshold;
                   const isOutOfStock = product.stock === 0;
+                  const subtitle = product.unit?.trim() || product.category;
 
                   return (
                     <div
                       key={product.id}
                       id={`product-card-${product.id}`}
                       onClick={() => handleOpenEditModal(product)}
-                      className="group bg-white rounded-2xl border border-[#E1E6E2] hover:border-[#2F7D32]/50 shadow-2xs hover:shadow-xs transition-all cursor-pointer overflow-hidden flex items-stretch h-[104px] sm:h-[112px] active:scale-[0.995]"
+                      className="group bg-white rounded-[20px] p-1.5 pr-3 sm:p-1.5 sm:pr-3.5 shadow-[0_2px_12px_rgba(32,37,34,0.03)] transition-all cursor-pointer flex items-stretch gap-3 sm:gap-3.5 active:scale-[0.995]"
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => {
@@ -826,28 +827,28 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       }}
                       aria-label={`View or edit ${product.name}`}
                     >
-                      <div className="w-24 sm:w-28 h-full min-w-[96px] sm:min-w-[112px] max-w-[96px] sm:max-w-[112px] bg-[#FAFBFB] relative overflow-hidden flex-shrink-0 flex items-center justify-center border-r border-[#E1E6E2]/70">
+                      <div className="w-[100px] h-[100px] sm:w-[108px] sm:h-[108px] rounded-[16px] bg-[#EEF2F5] relative overflow-hidden flex-shrink-0 flex items-center justify-center">
                         <InventoryCardImage
                           src={product.imageUrl || images[product.id]}
                           alt={product.name}
                         />
                       </div>
 
-                      <div className="p-3 sm:p-3.5 flex flex-col justify-between flex-1 min-w-0 h-full overflow-hidden">
+                      <div className="py-1.5 flex flex-col justify-between flex-1 min-w-0">
                         <div className="min-w-0">
                           <h3
-                            className="text-[14.5px] sm:text-[15.5px] font-semibold text-[#202522] leading-snug truncate"
+                            className="text-[15.5px] sm:text-[16px] font-bold text-[#202522] leading-snug truncate"
                             title={product.name}
                           >
                             {product.name}
                           </h3>
-                          {product.category ? (
-                            <p className="text-[12px] text-[#68716C] truncate mt-0.5">
-                              {product.category}
+                          {subtitle ? (
+                            <p className="text-[12.5px] font-medium text-[#8E9791] truncate mt-0.5">
+                              {subtitle}
                             </p>
                           ) : (
                             <p
-                              className="text-[12px] text-transparent select-none mt-0.5"
+                              className="text-[12.5px] text-transparent select-none mt-0.5"
                               aria-hidden="true"
                             >
                               &nbsp;
@@ -856,21 +857,21 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                         </div>
 
                         <div className="flex items-baseline justify-between gap-x-2 pt-1 mt-auto">
-                          <span className="text-[15.5px] sm:text-[17px] font-bold text-[#202522] tabular-nums shrink-0">
+                          <span className="text-[16px] sm:text-[17px] font-bold text-[#202522] tabular-nums shrink-0">
                             {formatCurrency(product.price)}
                           </span>
 
                           <div className="flex items-center gap-1.5 shrink-0">
-                            <span className="text-[11.5px] sm:text-[12px] text-[#68716C] tabular-nums font-medium">
+                            <span className="text-[12px] text-[#8E9791] tabular-nums font-medium">
                               {product.stock} {product.stock === 1 ? 'unit' : 'units'}
                             </span>
 
                             {isOutOfStock ? (
-                              <span className="text-[10.5px] font-semibold text-[#D94841]">
+                              <span className="text-[11px] font-semibold text-[#D94841]">
                                 · Out
                               </span>
                             ) : isLowStock ? (
-                              <span className="text-[10.5px] font-semibold text-[#B87A1B]">
+                              <span className="text-[11px] font-semibold text-[#B87A1B]">
                                 · Low
                               </span>
                             ) : null}
@@ -886,8 +887,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
         </section>
       )}
 
-      {/* Floating Add Action Button (always adds a product; pre-fills active shelf when inside one) */}
+      {/* Floating Add Action Button (shown in All view and inside an open box, hidden on Box grid) */}
       {typeof document !== 'undefined' &&
+        !isShelvesGrid &&
         createPortal(
           <div
             id="inventory-fab-portal-container"

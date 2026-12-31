@@ -24,8 +24,6 @@ interface SalesScreenProps {
     reason: string,
     restoreStock?: boolean
   ) => boolean | Promise<boolean> | void;
-  onClearSales?: (saleIds: string[]) => void;
-  onBack?: () => void;
   onStartNewSale?: () => void;
   isStartingSaleImmediately?: boolean;
   storeName?: string;
@@ -39,8 +37,6 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
   sales,
   onCompleteSale,
   onVoidSale,
-  onClearSales,
-  onBack,
   onStartNewSale,
   isStartingSaleImmediately = false,
   storeName,
@@ -242,10 +238,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
       {/* Search and Filters */}
       {visibleSales.length > 0 && (
         <section aria-label="Search and filter sales" className="mb-4">
-          {/* Rounded Search Bar */}
+          {/* Rounded Search Bar matching Inventory (no plus button) */}
           <div className="relative mb-2.5">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#929A95]">
-              <Search size={17} strokeWidth={2} />
+            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#68716C]">
+              <Search size={19} strokeWidth={2} />
             </div>
             <input
               id="sales-search-input"
@@ -253,16 +249,16 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search product or receipt #..."
-              className="w-full h-11 pl-11 pr-10 bg-white border border-[#E1E6E2] rounded-full text-[14px] text-[#202522] placeholder:text-[#929A95] focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
+              className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#929A95] hover:text-[#202522] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
                 aria-label="Clear search"
               >
-                <X size={15} />
+                <X size={14} />
               </button>
             )}
           </div>
@@ -315,10 +311,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
       {/* Sales Transactions List */}
       <section aria-label="Sales transactions list" className="pt-1">
         {visibleSales.length > 0 && (
-          <div className="flex items-center justify-between pb-2 px-0.5">
+          <div className="flex items-center justify-between mb-3 px-0.5">
             <h2
               id="recent-sales-heading"
-              className="text-[13.5px] font-semibold text-[#202522]"
+              className="text-[17px] font-bold text-[#202522]"
             >
               Sales history
             </h2>
@@ -411,42 +407,40 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
         ) : (
           <div
             id="recent-sales-list-container"
-            className="space-y-2.5 pb-2"
+            className="bg-white rounded-[14px] border border-[#E5E8E5] divide-y divide-[#EEF2EF] shadow-[0_2px_10px_rgba(32,37,34,0.02)] overflow-hidden"
           >
             {filteredSales.map((sale) => {
               const isVoided = sale.status === 'voided';
+              const paymentLabel =
+                sale.paymentMethod === 'gcash'
+                  ? 'GCash'
+                  : sale.paymentMethod === 'card'
+                  ? 'Card'
+                  : 'Cash';
               return (
-                <div
-                  key={sale.id}
+                <button
+                  key={sale.id || sale.transactionNumber}
                   id={`sale-row-${sale.id}`}
+                  type="button"
                   onClick={() => setSelectedTransaction(sale)}
-                  className={`w-full rounded-2xl border p-4 sm:p-4.5 shadow-[0_2px_8px_rgba(32,37,34,0.04)] hover:shadow-[0_4px_14px_rgba(47,125,50,0.08)] flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all group select-none ${
+                  className={`w-full flex items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer transition-colors min-h-[54px] ${
                     isVoided
-                      ? 'bg-[#FAFBFB] border-[#F0D9D7] hover:border-[#D94841]/50'
-                      : 'bg-white border-[#E1E6E2] hover:border-[#2F7D32]/60'
+                      ? 'bg-[#FAFBFB]/70 hover:bg-[#F5F7F6] active:bg-[#EEF1F0]'
+                      : 'hover:bg-[#FAFBFB] active:bg-[#F3F5F4]'
                   }`}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      setSelectedTransaction(sale);
-                    }
-                  }}
                   aria-label={`View receipt for transaction ${sale.transactionNumber}${isVoided ? ' (Voided)' : ''}`}
                 >
                   {/* Left: Product & Transaction Details */}
-                  <div className="min-w-0 pr-3 flex-1">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <p
-                        className={`text-[14px] sm:text-[14.5px] font-medium truncate transition-colors leading-snug ${
-                          isVoided
-                            ? 'text-[#68716C]'
-                            : 'text-[#202522] group-hover:text-[#2F7D32]'
+                        className={`text-[14px] font-semibold truncate ${
+                          isVoided ? 'text-[#68716C]' : 'text-[#202522]'
                         }`}
                       >
                         {sale.primaryItemName}
                         {sale.items.length > 1 && (
-                          <span className="text-[12px] font-normal text-[#929A95] ml-1.5">
+                          <span className="text-[12px] font-normal text-[#8E9791] ml-1.5">
                             +{sale.items.length - 1} more
                           </span>
                         )}
@@ -457,10 +451,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                         </span>
                       )}
                     </div>
-                    <p className="text-[11.5px] sm:text-[12px] text-[#68716C] mt-0.5 tabular-nums leading-tight">
-                      {sale.itemCount} {sale.itemCount === 1 ? 'unit' : 'units'}
-                      <span className="mx-1 text-[#C3C9C4]">·</span>
-                      <span className="capitalize">{sale.paymentMethod}</span>
+                    <p className="text-[12px] text-[#68716C] truncate mt-0.5 tabular-nums">
+                      {sale.itemCount} {sale.itemCount === 1 ? 'unit' : 'units'} · {paymentLabel} · {formatPHTDateOnly(getTransactionTimestamp(sale))}
                     </p>
                     {isVoided && sale.voidReason && (
                       <p className="text-[11px] text-[#D94841] mt-0.5 truncate leading-tight">
@@ -469,25 +461,17 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                     )}
                   </div>
 
-                  {/* Right: Amount & Date & TIN */}
-                  <div className="text-right flex-shrink-0">
-                    <p
-                      className={`text-[14.5px] sm:text-[15px] font-bold tabular-nums leading-snug ${
+                  {/* Right: Amount */}
+                  <div className="text-right shrink-0">
+                    <span
+                      className={`block text-[14px] font-semibold tabular-nums ${
                         isVoided ? 'text-[#929A95] line-through' : 'text-[#202522]'
                       }`}
                     >
                       {formatCurrency(sale.total)}
-                    </p>
-                    <p className="text-[11px] text-[#929A95] tabular-nums mt-0.5 leading-tight">
-                      {formatPHTDateOnly(getTransactionTimestamp(sale))}
-                    </p>
-                    {(sale.tinNumber || effectiveTIN) && (
-                      <p className="text-[10px] text-[#68716C] font-mono mt-0.5 leading-tight">
-                        TIN: {sale.tinNumber || effectiveTIN}
-                      </p>
-                    )}
+                    </span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>

@@ -15,12 +15,12 @@ import { toast } from 'sonner';
 import quickSalesIcon from '../assets/images/quick-sales.webp';
 import quickGoalsIcon from '../assets/images/quick-goals.webp';
 import quickLoansIcon from '../assets/images/quick-loans.webp';
-import quickLowstockIcon from '../assets/images/quick-lowstock.webp';
+import quickNotesIcon from '../assets/images/quick-notes.webp';
 import { ExpenseEntry, NavTab, Product, SaleTransaction, StoreGoals, CustomGoal, UserProfile } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { MostSoldProductsCarousel } from './MostSoldProductsCarousel';
-import { LowStockAlertsModal } from './StoreOverviewModals';
 import { TransactionDetailModal } from './TransactionDetailModal';
+import { GoalTargetLottie, getGoalLottieVariant } from './GoalTargetLottie';
 import {
   calculatePHTSalesGrowth,
   formatPHTDateOnly,
@@ -39,7 +39,8 @@ import {
   saveExpenses,
 } from '../utils/expenses';
 import {
-  getClosestGoalToFinish,
+  buildUnifiedGoalCards,
+  pickClosestGoal,
   loadCustomGoals,
   loadGoals,
 } from '../utils/goals';
@@ -116,7 +117,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [isPriceHidden, setIsPriceHidden] = useState<boolean>(false);
   const [activeTimeframe, setActiveTimeframe] = useState<TimeframeFilter>('today');
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState<boolean>(false);
-  const [isLowStockModalOpen, setIsLowStockModalOpen] = useState<boolean>(false);
   const [expenses, setExpenses] = useState<ExpenseEntry[]>(loadExpenses);
   const [storeGoals, setStoreGoals] = useState<StoreGoals>(loadGoals);
   const [customGoals, setCustomGoals] = useState<CustomGoal[]>(loadCustomGoals);
@@ -436,10 +436,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
   const currentBalanceHasCents = Math.abs(roundMoney(currentBalance) - Math.round(roundMoney(currentBalance))) >= 0.005;
 
-  const closestGoal = useMemo(
-    () => getClosestGoalToFinish(sales, storeGoals, customGoals, currencySymbol),
-    [sales, storeGoals, customGoals, currencySymbol]
-  );
+  const { closestGoal, closestGoalLottieVariant } = useMemo(() => {
+    const allCards = buildUnifiedGoalCards(
+      sales,
+      storeGoals,
+      customGoals,
+      currencySymbol
+    );
+    const closest = pickClosestGoal(allCards);
+    if (!closest) {
+      return { closestGoal: null, closestGoalLottieVariant: 'target' as const };
+    }
+    const idx = allCards.findIndex((card) => card.id === closest.id);
+    return {
+      closestGoal: closest,
+      closestGoalLottieVariant: getGoalLottieVariant(idx >= 0 ? idx : 0),
+    };
+  }, [sales, storeGoals, customGoals, currencySymbol]);
 
   const getPeriodLabel = () => {
     switch (activeTimeframe) {
@@ -796,11 +809,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onClick: () => onNavigate && onNavigate('loans'),
             },
             {
-              id: 'home-low-stock-card',
-              label: 'Low stock',
-              ariaLabel: 'Low stock',
-              iconSrc: quickLowstockIcon,
-              onClick: () => setIsLowStockModalOpen(true),
+              id: 'home-notes-card',
+              label: 'Notes',
+              ariaLabel: 'Notes',
+              iconSrc: quickNotesIcon,
+              onClick: () => onNavigate && onNavigate('notes'),
             },
           ].map(({ id, label, ariaLabel, iconSrc, onClick }) => (
             <button
@@ -858,11 +871,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="w-full text-left rounded-[20px] overflow-hidden bg-[#EEF2F5] cursor-pointer active:scale-[0.99] transition-transform focus-visible:outline-none block"
             >
               <div
-                className="px-5 py-4 min-h-[76px] flex items-center"
+                className="relative overflow-hidden px-5 py-4 min-h-[82px] sm:min-h-[88px] flex items-center"
                 style={{ backgroundColor: closestGoal.bannerColor }}
               >
+                <GoalTargetLottie variant={closestGoalLottieVariant} />
                 <h3
-                  className="text-[19px] sm:text-[21px] font-bold tracking-[-0.02em] leading-snug min-w-0"
+                  className="relative z-10 pr-[76px] text-[19px] sm:text-[21px] font-bold tracking-[-0.02em] leading-snug min-w-0"
                   style={{ color: PASTEL_CARD_TEXT.title }}
                 >
                   {closestGoal.title}
@@ -1012,13 +1026,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           )}
         </section>
       </div>
-
-      <LowStockAlertsModal
-        isOpen={isLowStockModalOpen}
-        onClose={() => setIsLowStockModalOpen(false)}
-        products={products}
-        onManageInventory={() => onNavigate && onNavigate('store')}
-      />
 
       <TransactionDetailModal
         isOpen={Boolean(selectedTransaction)}

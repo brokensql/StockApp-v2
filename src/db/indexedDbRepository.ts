@@ -2121,8 +2121,7 @@ export async function restoreAllDataInIDB(
     profile?: UserProfile | null;
     receiptSequence?: number;
   },
-  overrideDb?: IDBDatabase,
-  options?: ProductWriteOptions
+  overrideDb?: IDBDatabase
 ): Promise<ProductMutationResult> {
   let db: IDBDatabase;
   try {

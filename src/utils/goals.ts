@@ -227,13 +227,7 @@ export function buildUnifiedGoalCards(
   }));
 }
 
-export function getClosestGoalToFinish(
-  sales: SaleTransaction[],
-  goals: StoreGoals,
-  customGoals: CustomGoal[],
-  currencySymbol: string
-): UnifiedGoalCard | null {
-  const allCards = buildUnifiedGoalCards(sales, goals, customGoals, currencySymbol);
+export function pickClosestGoal(allCards: UnifiedGoalCard[]): UnifiedGoalCard | null {
   if (allCards.length === 0) return null;
 
   const unfinishedNumeric = allCards.filter(
@@ -251,4 +245,15 @@ export function getClosestGoalToFinish(
   if (firstUnfinished) return firstUnfinished;
 
   return allCards[0];
+}
+
+export function getClosestGoalToFinish(
+  sales: SaleTransaction[],
+  goals: StoreGoals,
+  customGoals: CustomGoal[],
+  currencySymbol: string
+): UnifiedGoalCard | null {
+  return pickClosestGoal(
+    buildUnifiedGoalCards(sales, goals, customGoals, currencySymbol)
+  );
 }

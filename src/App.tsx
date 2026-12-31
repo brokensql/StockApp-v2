@@ -15,6 +15,7 @@ import { ProfileScreen } from './components/ProfileScreen';
 import { ActiveSaleScreen } from './components/ActiveSaleScreen';
 import { GoalsScreen } from './components/GoalsScreen';
 import { LoansScreen } from './components/LoansScreen';
+import { NotesScreen } from './components/NotesScreen';
 import { SalesReportModal } from './components/SalesReportModal';
 import { BottomNav } from './components/BottomNav';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -64,6 +65,7 @@ import {
   LOANS_STORAGE_KEY,
   GOALS_STORAGE_KEY,
   CUSTOM_GOALS_STORAGE_KEY,
+  NOTES_STORAGE_KEY,
 } from './utils/storageKeys';
 
 function getInitialOnboarded(): boolean {
@@ -304,6 +306,7 @@ export default function App() {
       localStorage.removeItem(LOANS_STORAGE_KEY);
       localStorage.removeItem(GOALS_STORAGE_KEY);
       localStorage.removeItem(CUSTOM_GOALS_STORAGE_KEY);
+      localStorage.removeItem(NOTES_STORAGE_KEY);
       clearExpenses();
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(defaultProfile));
       localStorage.setItem(PROFILE_BACKUP_KEY, JSON.stringify(defaultProfile));
@@ -637,6 +640,8 @@ export default function App() {
         return 'Goals';
       case 'loans':
         return 'Loans';
+      case 'notes':
+        return 'Notes';
       case 'statistics':
         return 'Stats';
       case 'profile':
@@ -722,7 +727,7 @@ export default function App() {
                 paddingTop: 'var(--safe-area-top, env(safe-area-inset-top, 0px))',
               }}
             >
-              {activeTab === 'sales' || activeTab === 'goals' || activeTab === 'loans' ? (
+              {activeTab === 'sales' || activeTab === 'goals' || activeTab === 'loans' || activeTab === 'notes' ? (
                 <div className="h-16 sm:h-[68px] px-5 flex items-center justify-between gap-2 relative">
                   <div className="flex items-center gap-2 min-w-0">
                     <button
@@ -807,7 +812,6 @@ export default function App() {
                 currencySymbol={currencySymbol}
                 onCompleteSale={handleCompleteSale}
                 onVoidSale={handleVoidSale}
-                onBack={() => setActiveTab('home')}
                 onStartNewSale={handleQuickNewSale}
               />
             )}
@@ -823,6 +827,10 @@ export default function App() {
               <LoansScreen
                 currencySymbol={currencySymbol}
               />
+            )}
+
+            {activeTab === 'notes' && (
+              <NotesScreen />
             )}
 
             {activeTab === 'statistics' && (

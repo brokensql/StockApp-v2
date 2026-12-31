@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Trash2, AlertCircle, Camera, Check, ChevronDown, ScanLine, Loader2, Upload, Plus } from 'lucide-react';
-import { Product, Shelf, StockMovement, StockMovementReason } from '../types';
+import { Product, Shelf } from '../types';
 import { toast } from 'sonner';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
 import {
@@ -12,18 +12,7 @@ import {
   compressImage,
 } from '../utils/imageStorage';
 import { generateEntityId } from '../utils/idGenerator';
-import { getStockMovementsByProduct } from '../services/storageService';
-import { formatPHTTimestamp } from '../utils/philippineDate';
 import { parseStrictCashAmount, roundMoney } from '../utils/currency';
-
-const MOVEMENT_REASON_LABELS: Record<StockMovementReason, string> = {
-  initial: 'Initial stock',
-  restock: 'Restock',
-  adjustment: 'Adjustment',
-  sale: 'Sale',
-  void: 'Void restore',
-  product_deleted: 'Deleted',
-};
 
 interface ProductDetailModalProps {
   isOpen: boolean;
@@ -69,8 +58,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const [hasImageChanged, setHasImageChanged] = useState<boolean>(false);
   const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
   const [isCompressingImage, setIsCompressingImage] = useState<boolean>(false);
-  const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
-  const [isLoadingMovements, setIsLoadingMovements] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const productRef = useRef<Product | null>(product);
@@ -199,38 +186,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isConfirmDeleteOpen]);
-
-  // Load newest-first stock movement history when editing an existing product
-  useEffect(() => {
-    if (!isOpen || !product?.id) {
-      setStockMovements([]);
-      setIsLoadingMovements(false);
-      return;
-    }
-
-    let cancelled = false;
-    setIsLoadingMovements(true);
-    getStockMovementsByProduct(product.id)
-      .then((items) => {
-        if (!cancelled) {
-          setStockMovements(items);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStockMovements([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoadingMovements(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, product?.id]);
 
   // Open native camera outside the app
   const triggerCamera = () => {
@@ -939,86 +894,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       Saving will update this product instead of creating a duplicate.
                     </p>
                   </div>
-                </div>
-              )}
-
-              {/* Minimal Stock History list when editing an existing product */}
-              {isEditing && product && (
-                <div id="product-stock-history-section" className="pt-1">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[13px] font-medium text-[#202522]">
-                      Stock history
-                    </span>
-                    {stockMovements.length > 0 && (
-                      <span className="text-[11.5px] text-[#68716C] tabular-nums">
-                        {stockMovements.length}{' '}
-                        {stockMovements.length === 1 ? 'entry' : 'entries'}
-                      </span>
-                    )}
-                  </div>
-
-                  {isLoadingMovements ? (
-                    <div className="px-3.5 py-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl text-[12.5px] text-[#68716C]">
-                      Loading history...
-                    </div>
-                  ) : stockMovements.length === 0 ? (
-                    <div className="px-3.5 py-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl text-[12.5px] text-[#68716C]">
-                      No stock movements recorded yet.
-                    </div>
-                  ) : (
-                    <ul
-                      id="product-stock-history-list"
-                      className="max-h-44 overflow-y-auto divide-y divide-[#E1E6E2]/70 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl"
-                    >
-                      {stockMovements.map((movement) => {
-                        const isPositive = movement.delta > 0;
-                        const isNegative = movement.delta < 0;
-                        const deltaText = isPositive
-                          ? `+${movement.delta}`
-                          : String(movement.delta);
-                        const reasonLabel =
-                          MOVEMENT_REASON_LABELS[movement.reason] || movement.reason;
-                        const subtitle = movement.note
-                          ? `${formatPHTTimestamp(new Date(movement.createdAt))} · ${movement.note}`
-                          : formatPHTTimestamp(new Date(movement.createdAt));
-
-                        return (
-                          <li
-                            key={movement.id}
-                            className="px-3.5 py-2.5 flex items-center justify-between gap-3"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[13px] font-medium text-[#202522] truncate">
-                                {reasonLabel}
-                              </p>
-                              <p
-                                className="text-[11.5px] text-[#68716C] truncate mt-0.5"
-                                title={subtitle}
-                              >
-                                {subtitle}
-                              </p>
-                            </div>
-                            <div className="text-right shrink-0 tabular-nums">
-                              <p
-                                className={`text-[13.5px] font-semibold ${
-                                  isPositive
-                                    ? 'text-[#2F7D32]'
-                                    : isNegative
-                                    ? 'text-[#D94841]'
-                                    : 'text-[#68716C]'
-                                }`}
-                              >
-                                {deltaText}
-                              </p>
-                              <p className="text-[11px] text-[#68716C]">
-                                Bal: {movement.stockAfter}
-                              </p>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
                 </div>
               )}
 

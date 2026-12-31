@@ -853,7 +853,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           const controls = await codeReader.decodeFromStream(
             stream,
             videoEl,
-            (result, err) => {
+            (result) => {
               if (!isMounted || !isScanningActiveRef.current) return;
               if (result) {
                 const text = result.getText();

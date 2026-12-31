@@ -429,7 +429,7 @@ describe('Durable IndexedDB Repository - ACID Sales, Versioned Schema, Migration
     localStorage.removeItem(CLEAN_SLATE_KEY);
 
     // Run migration/check
-    const result = await migrateFromLocalStorage(db);
+    await migrateFromLocalStorage(db);
 
     // The repository MUST NOT wipe or drop existing products!
     const existingProducts = await getAllProducts(db);

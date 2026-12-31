@@ -15,6 +15,8 @@ import {
   StoreGoals,
   CustomGoal,
   GoalTrackingPeriod,
+  NoteEntry,
+  NoteChecklistItem,
 } from '../types';
 import {
   getAllProducts,
@@ -54,6 +56,7 @@ import {
   LOANS_STORAGE_KEY,
   GOALS_STORAGE_KEY,
   CUSTOM_GOALS_STORAGE_KEY,
+  NOTES_STORAGE_KEY,
 } from './storageKeys';
 import { EXPENSES_STORAGE_KEY } from './expenses';
 
@@ -69,6 +72,7 @@ export interface BackupPayload {
   expenses?: ExpenseEntry[];
   goals?: StoreGoals;
   customGoals?: CustomGoal[];
+  notes?: NoteEntry[];
   profile: UserProfile;
   images: Record<string, string>;
   profileImage?: string | null;
@@ -180,6 +184,49 @@ function sanitizeCustomGoals(raw: unknown): CustomGoal[] {
       };
     })
     .filter((g) => g.id.length > 0 && g.title.length > 0);
+}
+
+function sanitizeNoteRecords(raw: unknown): NoteEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: NoteEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    if (typeof obj.id !== 'string' || !obj.id.trim()) continue;
+    const createdAt = Number(obj.createdAt);
+    if (!Number.isFinite(createdAt)) continue;
+    const updatedAt = Number(obj.updatedAt);
+    const checklist: NoteChecklistItem[] = Array.isArray(obj.checklist)
+      ? obj.checklist
+          .filter(
+            (c): c is Record<string, unknown> =>
+              Boolean(c && typeof c === 'object') &&
+              typeof (c as Record<string, unknown>).id === 'string' &&
+              Boolean(((c as Record<string, unknown>).id as string).trim()) &&
+              typeof (c as Record<string, unknown>).text === 'string'
+          )
+          .map((c) => ({
+            id: (c.id as string).trim(),
+            text: c.text as string,
+            checked: Boolean(c.checked),
+          }))
+      : [];
+    const color =
+      typeof obj.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.color)
+        ? obj.color
+        : '#EEF2F5';
+    valid.push({
+      id: obj.id.trim(),
+      title: typeof obj.title === 'string' ? obj.title : '',
+      body: typeof obj.body === 'string' ? obj.body : '',
+      checklist,
+      pinned: Boolean(obj.pinned),
+      color,
+      createdAt,
+      updatedAt: Number.isFinite(updatedAt) ? updatedAt : createdAt,
+    });
+  }
+  return valid;
 }
 
 /**
@@ -327,6 +374,7 @@ export async function buildBackupPayload(overrideDb?: IDBDatabase): Promise<stri
   const expenses = sanitizeExpenseRecords(readLocalJson(EXPENSES_STORAGE_KEY));
   const goals = sanitizeStoreGoals(readLocalJson(GOALS_STORAGE_KEY));
   const customGoals = sanitizeCustomGoals(readLocalJson(CUSTOM_GOALS_STORAGE_KEY));
+  const notes = sanitizeNoteRecords(readLocalJson(NOTES_STORAGE_KEY));
 
   const payload: BackupPayload = {
     schemaVersion: 2,
@@ -340,6 +388,7 @@ export async function buildBackupPayload(overrideDb?: IDBDatabase): Promise<stri
     expenses,
     ...(goals ? { goals } : {}),
     customGoals,
+    notes,
     profile,
     images,
     profileImage,
@@ -599,6 +648,7 @@ export async function restoreBackupFromFile(file: File): Promise<BackupSummary> 
   const customGoalCount = Array.isArray(data.customGoals)
     ? sanitizeCustomGoals(data.customGoals).length
     : 0;
+  const noteCount = Array.isArray(data.notes) ? sanitizeNoteRecords(data.notes).length : 0;
 
   const images = (data.images && typeof data.images === 'object') ? (data.images as Record<string, string>) : {};
   let imageCount = Object.keys(images).length;
@@ -633,6 +683,7 @@ export async function restoreBackupFromFile(file: File): Promise<BackupSummary> 
     loanCount,
     expenseCount,
     customGoalCount,
+    noteCount,
     backupData: data,
   };
 }
@@ -702,6 +753,7 @@ export async function applyRestorePayload(
         [EXPENSES_STORAGE_KEY]: localStorage.getItem(EXPENSES_STORAGE_KEY),
         [GOALS_STORAGE_KEY]: localStorage.getItem(GOALS_STORAGE_KEY),
         [CUSTOM_GOALS_STORAGE_KEY]: localStorage.getItem(CUSTOM_GOALS_STORAGE_KEY),
+        [NOTES_STORAGE_KEY]: localStorage.getItem(NOTES_STORAGE_KEY),
       }
     : {};
 
@@ -907,6 +959,9 @@ export async function applyRestorePayload(
           CUSTOM_GOALS_STORAGE_KEY,
           JSON.stringify(sanitizeCustomGoals(payload.customGoals))
         );
+      }
+      if (Array.isArray(payload.notes)) {
+        localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(sanitizeNoteRecords(payload.notes)));
       }
     } catch (err) {
       console.error('Failed to commit metadata during restore, rolling back all stores:', err);

@@ -110,7 +110,7 @@ const KraftBoxArt: React.FC<KraftBoxArtProps> = memo(
       <div className="relative w-full aspect-[4/3] transition-transform duration-200 ease-out group-hover:-translate-y-0.5">
         {/* Soft grounded studio contact shadow using radial gradient (no blur filter cost) */}
         <div
-          className="absolute inset-x-[15%] -bottom-[2px] h-3.5 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(59,42,26,0.22)_0%,transparent_70%)] pointer-events-none"
+          className="absolute inset-x-[17%] -bottom-[1px] h-3.5 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(59,42,26,0.22)_0%,transparent_70%)] pointer-events-none"
           aria-hidden="true"
         />
 
@@ -128,7 +128,7 @@ const KraftBoxArt: React.FC<KraftBoxArtProps> = memo(
 
         {/* Peeking product cards rising out of the wide-open box mouth */}
         {items.length > 0 && (
-          <div className="absolute inset-x-0 -top-[18%] bottom-[52%] flex items-end justify-center pointer-events-none z-10">
+          <div className="absolute inset-x-0 -top-[16%] bottom-[63%] flex items-end justify-center pointer-events-none z-10">
             {items.map((item, idx) => (
               <div
                 key={item.id}

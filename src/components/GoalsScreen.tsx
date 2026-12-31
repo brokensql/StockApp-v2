@@ -18,6 +18,7 @@ import {
   PASTEL_CARD_TEXT,
   getRandomPastelColor,
 } from '../constants/pastelPalette';
+import quickGoalsIcon from '../assets/images/quick-goals.webp';
 
 type GoalModalMode =
   | { type: 'add' }
@@ -237,20 +238,25 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   const isBuiltinTargetEdit =
     modalMode?.type === 'edit-daily' || modalMode?.type === 'edit-monthly';
 
+  const parsedInputAmount = parseStrictCashAmount(amountInput.trim());
+
   return (
     <motion.div
       id="goals-screen-view"
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="w-full max-w-[430px] mx-auto px-5 pt-3 flex flex-col gap-4"
+      className="w-full max-w-[430px] mx-auto px-5 pt-0 flex flex-col gap-4"
       style={{
         paddingBottom: 'calc(5.75rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
       }}
     >
-      {/* Top Row: Search Bar + Add Goal Plus Button */}
-      <div className="flex items-center gap-2.5">
+      {/* Top Row: Search Bar + Add Goal Plus Button (pinned beneath header while scrolling) */}
+      <div
+        className="sticky top-[calc(4rem+var(--safe-area-top,env(safe-area-inset-top,0px)))] sm:top-[calc(68px+var(--safe-area-top,env(safe-area-inset-top,0px)))] z-20 -mx-5 px-5 pt-3 pb-2 -mb-2 bg-[#F7F9FB]/85 backdrop-blur-md flex items-center gap-2.5"
+        style={{ WebkitBackdropFilter: 'blur(12px)' }}
+      >
         <div className="relative flex-1 min-w-0">
           <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#68716C]">
             <Search size={19} strokeWidth={2} />
@@ -281,9 +287,17 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
           onClick={openAddGoalModal}
           aria-label="Add goal"
           title="Add goal"
-          className="h-12 w-12 sm:h-12.5 sm:w-12.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center justify-center cursor-pointer transition-all shrink-0"
+          className="h-12 sm:h-12.5 px-3.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0"
         >
-          <Plus size={20} strokeWidth={2.3} />
+          <Plus size={16} strokeWidth={2.4} className="shrink-0" />
+          <img
+            src={quickGoalsIcon}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            decoding="async"
+            className="w-[24px] h-[24px] object-contain pointer-events-none select-none shrink-0"
+          />
         </button>
       </div>
 
@@ -325,11 +339,11 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
               >
                 {/* Pastel Top Banner with Goal Title */}
                 <div
-                  className="relative min-h-[82px] sm:min-h-[88px] px-5 py-4 flex items-center"
+                  className="relative overflow-hidden min-h-[82px] sm:min-h-[88px] px-5 py-4 flex items-center"
                   style={{ backgroundColor: card.bannerColor }}
                 >
                   <h3
-                    className="text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] leading-snug min-w-0"
+                    className="relative z-10 text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] leading-snug min-w-0"
                     style={{ color: PASTEL_CARD_TEXT.title }}
                   >
                     {card.title}
@@ -509,9 +523,9 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                             id="goal-title-input"
                             type="text"
                             placeholder={
-                              parseStrictCashAmount(amountInput.trim())
+                              parsedInputAmount
                                 ? getDefaultGoalTitle(
-                                    parseStrictCashAmount(amountInput.trim())!,
+                                    parsedInputAmount,
                                     periodInput,
                                     currencySymbol
                                   )

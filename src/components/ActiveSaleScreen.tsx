@@ -10,9 +10,6 @@ import {
   Package,
   Download,
   Loader2,
-  Banknote,
-  Smartphone,
-  CreditCard,
   ShoppingCart,
   X,
 } from 'lucide-react';
@@ -32,6 +29,9 @@ import { getStoredTIN } from '../utils/storeProfile';
 import { BarcodeScannerModal, ScannerOriginContext } from './BarcodeScannerModal';
 import { ReceiptTicketCard } from './ReceiptTicketCard';
 import { useProductImages } from '../hooks/useProductImages';
+import paymentCashImg from '../assets/images/payment-cash.webp';
+import paymentGcashImg from '../assets/images/payment-gcash.webp';
+import paymentCardImg from '../assets/images/payment-card.webp';
 
 
 const CheckoutCardImage: React.FC<{ src?: string | null; alt: string }> = ({ src, alt }) => {
@@ -69,6 +69,8 @@ interface ActiveSaleScreenProps {
   currencySymbol?: string;
 }
 
+const EMPTY_ITEMS: SaleItem[] = [];
+
 const DEFAULT_SCANNER_CONTEXT: ScannerOriginContext = {
   inputMethod: 'key',
   productViewMode: 'shelves',
@@ -80,14 +82,14 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   shelves = [],
   onCompleteSale,
   onCancelSale,
-  initialItems = [],
+  initialItems = EMPTY_ITEMS,
   initialScannerContext,
   storeName,
   tinNumber,
   currencySymbol = '₱',
 }) => {
   const [cart, setCart] = useState<SaleItem[]>(() =>
-    sanitizeCartStock(initialItems || [], products)
+    sanitizeCartStock(initialItems, products)
   );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [cashTendered, setCashTendered] = useState<string>('');
@@ -105,8 +107,32 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   const proceededFromScannerRef = useRef(false);
   const [itemToDelete, setItemToDelete] = useState<{ id: string; name: string } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const receiptContainerRef = useRef<HTMLDivElement>(null);
+  const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevInitialItemsRef = useRef<SaleItem[]>(initialItems);
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
   const { images } = useProductImages();
+
+  const showWarning = (message: string, durationMs = 3000) => {
+    if (warningTimerRef.current) {
+      clearTimeout(warningTimerRef.current);
+    }
+    setStockWarning(message);
+    warningTimerRef.current = setTimeout(() => {
+      setStockWarning(null);
+      warningTimerRef.current = null;
+    }, durationMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (warningTimerRef.current) {
+        clearTimeout(warningTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleDownloadReceipt = async () => {
     if (!completedTx || isDownloading) return;
@@ -116,11 +142,13 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
         (receiptContainerRef.current?.querySelector('#receipt-ticket-card') as HTMLElement) ||
         receiptContainerRef.current;
       const effectiveTin = (tinNumber?.trim() || completedTx.tinNumber?.trim() || getStoredTIN())?.trim();
+      const txCashTendered = completedTx.cashTendered ?? (parsedTendered !== null ? parsedTendered : undefined);
+      const txChangeAmount = completedTx.changeAmount ?? changeAmount;
       const result = await downloadReceiptTicket(
         cardEl,
         completedTx,
-        parsedTendered !== null ? String(parsedTendered) : '',
-        changeAmount,
+        txCashTendered !== undefined ? String(txCashTendered) : '',
+        txChangeAmount,
         storeName || completedTx.storeName,
         effectiveTin,
         currencySymbol
@@ -138,17 +166,16 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
     }
   };
 
-  // Sync initialItems when prop changes from parent (e.g. from fresh barcode scan)
+  // Sync cart only when parent explicitly supplies a new initialItems array reference
   useEffect(() => {
-    if (initialItems) {
-      const sanitized = sanitizeCartStock(initialItems, products);
-      setCart(sanitized);
-      if (initialItems.length > 0 && sanitized.length < initialItems.length) {
-        setStockWarning('Some items were excluded because they are out of stock.');
-        setTimeout(() => setStockWarning(null), 3500);
-      }
+    if (initialItems === prevInitialItemsRef.current) return;
+    prevInitialItemsRef.current = initialItems;
+    const sanitized = sanitizeCartStock(initialItems, productsRef.current);
+    setCart(sanitized);
+    if (initialItems.length > 0 && sanitized.length < initialItems.length) {
+      showWarning('Some items were excluded because they are out of stock.', 3500);
     }
-  }, [initialItems, products]);
+  }, [initialItems]);
 
   // Keep return context synced if parent supplies a new origin context
   useEffect(() => {
@@ -189,15 +216,13 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   const handleAddToCart = (product: Product) => {
     const prod = products.find((p) => p.id === product.id) || product;
     if (prod.stock <= 0) {
-      setStockWarning(`"${prod.name}" is out of stock (0 available).`);
-      setTimeout(() => setStockWarning(null), 3000);
+      showWarning(`"${prod.name}" is out of stock (0 available).`, 3000);
       return;
     }
 
     const remainingStock = getProductRemainingStock(prod.id);
     if (remainingStock <= 0) {
-      setStockWarning(`Only ${prod.stock} units available for "${prod.name}".`);
-      setTimeout(() => setStockWarning(null), 3000);
+      showWarning(`Only ${prod.stock} units available for "${prod.name}".`, 3000);
       return;
     }
 
@@ -239,13 +264,11 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
     if (delta > 0) {
       if (!prod || prod.stock <= 0) {
-        setStockWarning(`"${existing.name}" is out of stock.`);
-        setTimeout(() => setStockWarning(null), 3000);
+        showWarning(`"${existing.name}" is out of stock.`, 3000);
         return;
       }
       if (existing.quantity >= prod.stock) {
-        setStockWarning(`Only ${prod.stock} units available for ${prod.name}.`);
-        setTimeout(() => setStockWarning(null), 3000);
+        showWarning(`Only ${prod.stock} units available for ${prod.name}.`, 3000);
         return;
       }
       setStockWarning(null);
@@ -302,7 +325,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   const changeAmount =
     parsedTendered !== null ? roundMoney(Math.max(0, parsedTendered - total)) : 0;
   const isShortCash =
-    paymentMethod === 'cash' && parsedTendered !== null && parsedTendered < total;
+    paymentMethod === 'cash' && parsedTendered !== null && roundMoney(parsedTendered) < total;
 
   // Format currency using selected store currency symbol
   const formatCurrency = (val?: number | null) => {
@@ -315,29 +338,27 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
   // Handle finalize sale
   const handleFinalizeSale = async () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || isSubmitting) return;
 
     const freshValidation = validateCartStock(cart, products);
     if (!freshValidation.isValid) {
       const names = freshValidation.invalidItems.map((i) => `"${i.name}"`).join(', ');
-      setStockWarning(
+      showWarning(
         `Cannot complete sale: ${names} ${
           freshValidation.invalidItems.length === 1 ? 'is' : 'are'
-        } out of stock or exceed inventory.`
+        } out of stock or exceed inventory.`,
+        4000
       );
-      setTimeout(() => setStockWarning(null), 4000);
       return;
     }
 
     if (isInvalidCash) {
-      setStockWarning('Please enter a valid cash amount (non-negative, up to 2 decimal places).');
-      setTimeout(() => setStockWarning(null), 3000);
+      showWarning('Please enter a valid cash amount (non-negative, up to 2 decimal places).', 3000);
       return;
     }
 
     if (isShortCash) {
-      setStockWarning('Cash received is less than total amount due.');
-      setTimeout(() => setStockWarning(null), 3000);
+      showWarning('Cash received is less than total amount due.', 3000);
       return;
     }
 
@@ -368,9 +389,14 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
           : undefined,
     };
 
-    const result = await onCompleteSale(draftTransaction);
-    if (result.success && result.transaction) {
-      setCompletedTx(result.transaction);
+    setIsSubmitting(true);
+    try {
+      const result = await onCompleteSale(draftTransaction);
+      if (result.success && result.transaction) {
+        setCompletedTx(result.transaction);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -387,24 +413,14 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
     if (matched) {
       if (matched.stock <= 0) {
-        setStockWarning(`"${matched.name}" is out of stock (0 available).`);
-        setTimeout(() => setStockWarning(null), 3000);
+        showWarning(`"${matched.name}" is out of stock (0 available).`, 3000);
         return;
       }
       handleAddToCart(matched);
     } else {
-      setStockWarning(`No product found matching "${cleanCode}".`);
-      setTimeout(() => setStockWarning(null), 3000);
+      showWarning(`No product found matching "${cleanCode}".`, 3000);
     }
   };
-
-  // Cash quick presets
-  const cashPresets = useMemo(() => {
-    const base = [50, 100, 200, 500, 1000];
-    const roundedTotal = Math.ceil(total);
-    const presets = base.filter((b) => b >= roundedTotal);
-    return presets.length > 0 ? presets.slice(0, 4) : [roundedTotal];
-  }, [total]);
 
   // FULL PAGE DIGITAL RECEIPT VIEW UPON COMPLETION
   if (completedTx) {
@@ -446,8 +462,8 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
           <div ref={receiptContainerRef} className="w-full flex-1 flex flex-col justify-start pb-2">
             <ReceiptTicketCard
               transaction={completedTx}
-              cashTendered={parsedTendered !== null ? parsedTendered : undefined}
-              changeAmount={changeAmount}
+              cashTendered={completedTx.cashTendered}
+              changeAmount={completedTx.changeAmount ?? 0}
               storeName={storeName || completedTx.storeName}
               tinNumber={tinNumber || completedTx.tinNumber}
               currencySymbol={currencySymbol}
@@ -543,9 +559,9 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
       </header>
 
       <div
-        className="px-5 pt-3 flex-1 flex flex-col justify-between"
+        className="px-5 pt-3 flex-1 flex flex-col"
         style={{
-          paddingBottom: 'calc(7rem + env(safe-area-inset-bottom, 0px))',
+          paddingBottom: 'calc(1.25rem + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)))',
         }}
       >
         {/* Stock Warning Banner */}
@@ -592,14 +608,14 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                   <div
                     key={item.productId}
                     id={`cart-item-${item.productId}`}
-                    className={`group rounded-[20px] p-3 sm:p-3.5 transition-all flex items-stretch gap-3.5 ${
+                    className={`group rounded-[20px] p-1.5 pr-3 sm:p-1.5 sm:pr-3.5 transition-all flex items-stretch gap-3 sm:gap-3.5 ${
                       isOutOfStock
                         ? 'bg-red-50/40 ring-1 ring-red-200'
                         : 'bg-white shadow-[0_2px_12px_rgba(32,37,34,0.03)]'
                     }`}
                   >
                     {/* Left: Inset Rounded Product Thumbnail */}
-                    <div className="w-[84px] h-[84px] sm:w-[92px] sm:h-[92px] rounded-[14px] bg-[#EEF2F5] relative overflow-hidden flex-shrink-0 flex items-center justify-center">
+                    <div className="w-[100px] h-[100px] sm:w-[108px] sm:h-[108px] rounded-[16px] bg-[#EEF2F5] relative overflow-hidden flex-shrink-0 flex items-center justify-center">
                       <CheckoutCardImage
                         src={prod?.imageUrl || images[item.productId]}
                         alt={item.name}
@@ -607,7 +623,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                     </div>
 
                     {/* Right: Name, Subtitle, Top-Right X, Price & Pill Stepper */}
-                    <div className="flex flex-col justify-between flex-1 min-w-0 py-0.5">
+                    <div className="flex flex-col justify-between flex-1 min-w-0 py-1.5">
                       {/* Top: Product Name, Subtitle & Top-Right X */}
                       <div className="min-w-0">
                         <div className="flex items-start justify-between gap-2">
@@ -679,7 +695,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                             type="button"
                             onClick={() => handleUpdateQuantity(item.productId, 1)}
                             disabled={!prod || prod.stock <= 0 || item.quantity >= prod.stock}
-                            className="w-7 h-7 rounded-full bg-[#202522] hover:bg-[#323835] text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="w-7 h-7 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                             aria-label="Increase quantity"
                           >
                             <Plus size={13} strokeWidth={2.2} />
@@ -696,26 +712,26 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
         {/* Subtotal, Total Due, Cash Received & Final CTA */}
         {cart.length > 0 && (
-          <div className="space-y-5 mb-6">
+          <div className="flex-1 flex flex-col gap-5">
             {/* Subtotal & Total Due Container */}
             <div
               id="checkout-totals-card"
-              className="bg-white rounded-[20px] divide-y divide-[#F0F2F4] shadow-[0_2px_12px_rgba(32,37,34,0.03)] overflow-hidden"
+              className="bg-white rounded-[12px] divide-y divide-[#F0F2F4] shadow-[0_2px_12px_rgba(32,37,34,0.03)] overflow-hidden"
             >
-              <div className="px-5 py-4 flex items-center justify-between gap-3">
-                <span className="text-[14.5px] font-medium text-[#929A95]">
+              <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                <span className="text-[13px] font-medium text-[#929A95]">
                   Subtotal
                 </span>
-                <span className="text-[15px] font-semibold text-[#202522] tabular-nums">
+                <span className="text-[13.5px] font-semibold text-[#202522] tabular-nums">
                   {formatCurrency(subtotal)}
                 </span>
               </div>
 
-              <div className="px-5 py-4 flex items-center justify-between gap-3">
-                <span className="text-[15px] font-semibold text-[#202522]">
+              <div className="px-4 py-2.5 flex items-center justify-between gap-3">
+                <span className="text-[13.5px] font-semibold text-[#202522]">
                   Total Due
                 </span>
-                <span className="text-[15.5px] font-bold text-[#2F7D32] tabular-nums">
+                <span className="text-[14px] font-bold text-[#2F7D32] tabular-nums">
                   {formatCurrency(total)}
                 </span>
               </div>
@@ -723,212 +739,171 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
             {/* Payment Method Selector */}
             <div className="pt-2 space-y-2.5">
-              <label className="block text-[13px] font-bold text-[#202522]">
+              <h2 className="text-[17px] font-bold text-[#202522]">
                 Payment Method
-              </label>
+              </h2>
 
-              <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+              <div className="flex flex-col gap-2.5">
                 {[
                   {
                     id: 'cash' as PaymentMethod,
                     label: 'Cash',
                     subtitle: 'Bills & coins',
-                    icon: Banknote,
-                    activeIconBg: 'bg-[#E8F3E8]',
-                    activeIconColor: 'text-[#2F7D32]',
+                    image: paymentCashImg,
                   },
                   {
                     id: 'gcash' as PaymentMethod,
                     label: 'GCash',
                     subtitle: 'E-Wallet QR',
-                    icon: Smartphone,
-                    activeIconBg: 'bg-[#E0F2FE]',
-                    activeIconColor: 'text-[#0284C7]',
+                    image: paymentGcashImg,
                   },
                   {
                     id: 'card' as PaymentMethod,
                     label: 'Cards',
                     subtitle: 'Debit / Credit',
-                    icon: CreditCard,
-                    activeIconBg: 'bg-[#F3E8FF]',
-                    activeIconColor: 'text-[#7E22CE]',
+                    image: paymentCardImg,
                   },
                 ].map((method) => {
                   const isSelected = paymentMethod === method.id;
-                  const IconComp = method.icon;
+                  const isCash = method.id === 'cash';
                   return (
-                    <motion.button
-                      key={method.id}
-                      type="button"
-                      id={`payment-method-${method.id}`}
-                      whileTap={{ scale: 0.96 }}
-                      onClick={() => {
-                        setPaymentMethod(method.id);
-                        if (method.id !== 'cash') {
-                          setCashTendered('');
-                        }
-                      }}
-                      className={`relative p-2.5 sm:p-3 rounded-2xl border transition-colors duration-200 cursor-pointer flex flex-col items-center text-center gap-1.5 select-none focus:outline-none ${
-                        isSelected
-                          ? 'bg-[#E8F3E8] border-[#2F7D32] shadow-2xs ring-1 ring-[#2F7D32]'
-                          : 'bg-white border-[#E1E6E2] hover:border-[#D0D7D2] hover:bg-[#FAFBFB]'
-                      }`}
-                    >
-                      {/* Curated color shade icon container */}
-                      <motion.div
-                        layout
-                        transition={{ duration: 0.2 }}
-                        className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center transition-colors duration-200 ${
-                          isSelected
-                            ? `${method.activeIconBg} ${method.activeIconColor}`
-                            : 'bg-[#F4F6F4] text-[#68716C]'
-                        }`}
+                    <div key={method.id} className="relative">
+                      <motion.button
+                        type="button"
+                        id={`payment-method-${method.id}`}
+                        aria-pressed={isSelected}
+                        whileTap={{ scale: 0.985 }}
+                        onClick={() => {
+                          setPaymentMethod(method.id);
+                          if (method.id !== 'cash') {
+                            setCashTendered('');
+                          }
+                        }}
+                        className="relative z-20 w-full px-4 py-2.5 rounded-[8px] bg-white shadow-[0_2px_12px_rgba(32,37,34,0.03)] hover:bg-[#FAFBFB] flex items-center justify-between gap-3.5 text-left transition-colors duration-150 cursor-pointer select-none focus:outline-none focus:ring-0"
                       >
-                        <IconComp size={19} strokeWidth={2.2} />
-                      </motion.div>
+                        <img
+                          src={method.image}
+                          alt={method.label}
+                          className="w-[52px] h-[38px] object-contain shrink-0 pointer-events-none select-none"
+                        />
 
-                      <div className="min-w-0 w-full">
-                        <p
-                          className={`text-[12.5px] sm:text-[13px] font-bold truncate transition-colors duration-200 ${
-                            isSelected ? 'text-[#202522]' : 'text-[#68716C]'
-                          }`}
-                        >
-                          {method.label}
-                        </p>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[15px] font-bold text-[#202522] leading-tight truncate">
+                            {method.label}
+                          </p>
+                          <p className="text-[12px] font-medium leading-tight mt-0.5 truncate text-[#8E9791]">
+                            {method.subtitle}
+                          </p>
+                        </div>
+
                         <span
-                          className={`text-[10px] sm:text-[10.5px] font-medium block truncate transition-colors duration-200 ${
-                            isSelected ? 'text-[#2F7D32]' : 'text-[#8E948F]'
+                          aria-hidden="true"
+                          className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center transition-colors duration-150 ${
+                            isSelected
+                              ? 'bg-[#2F7D32] text-white'
+                              : 'bg-white border-[1.75px] border-[#C6D0C8]'
                           }`}
                         >
-                          {method.subtitle}
+                          {isSelected && <Check size={13} strokeWidth={3} />}
                         </span>
-                      </div>
+                      </motion.button>
 
-                      {/* Selected check pill with micro spring animation */}
-                      <AnimatePresence>
-                        {isSelected && (
+                      {/* Attached Gray Continuation Tray for Cash Received (Maya-style layered footer) */}
+                      <AnimatePresence initial={false}>
+                        {isCash && isSelected && (
                           <motion.div
-                            initial={{ scale: 0, rotate: -30, opacity: 0 }}
-                            animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                            exit={{ scale: 0, rotate: 30, opacity: 0 }}
-                            transition={{ type: 'spring', stiffness: 500, damping: 28 }}
-                            className="absolute top-1.5 right-1.5 w-3.5 h-3.5 rounded-full bg-[#2F7D32] text-white flex items-center justify-center shadow-2xs"
+                            key="cash-tray"
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                            className="relative z-10 overflow-hidden -mt-[8px]"
                           >
-                            <Check size={9} strokeWidth={3} />
+                            <div
+                              id="cash-received-tray"
+                              className="w-full bg-[#EEF2F5] rounded-b-[8px] pt-[18px] pb-3.5 px-4 space-y-2.5"
+                            >
+                              <label
+                                htmlFor="cash-tendered-input"
+                                className="block text-[12.5px] font-semibold text-[#555F59]"
+                              >
+                                Cash received
+                              </label>
+
+                              <div
+                                className={`flex items-center gap-1.5 pb-1.5 border-b transition-colors ${
+                                  isInvalidCash
+                                    ? 'border-[#D94841] focus-within:border-[#D94841]'
+                                    : 'border-[#CFD7D2] focus-within:border-[#202522]'
+                                }`}
+                              >
+                                <span className="text-[15px] font-bold text-[#202522]">{currencySymbol}</span>
+                                <input
+                                  id="cash-tendered-input"
+                                  type="text"
+                                  inputMode="decimal"
+                                  autoComplete="off"
+                                  aria-invalid={isInvalidCash}
+                                  aria-describedby={isInvalidCash ? 'cash-tendered-error' : undefined}
+                                  placeholder={total.toFixed(2)}
+                                  value={cashTendered}
+                                  onChange={(e) => setCashTendered(e.target.value)}
+                                  className={`w-full text-[15px] font-bold bg-transparent focus:outline-none placeholder:text-[#68716C]/45 ${
+                                    isInvalidCash ? 'text-[#D94841]' : 'text-[#202522]'
+                                  }`}
+                                />
+                              </div>
+
+                              {isInvalidCash && (
+                                <p id="cash-tendered-error" className="text-[12px] font-medium text-[#D94841]">
+                                  Enter a valid amount (non-negative, up to 2 decimal places).
+                                </p>
+                              )}
+
+                              {/* Real-time Change Due / Short Info */}
+                              {parsedTendered !== null && (parsedTendered > 0 || isShortCash) && (
+                                <div className="pt-0.5 flex items-center justify-between text-[13px]">
+                                  <span
+                                    className={
+                                      isShortCash
+                                        ? 'text-[#D94841] font-medium'
+                                        : 'text-[#555F59] font-semibold'
+                                    }
+                                  >
+                                    {isShortCash ? 'Short by:' : 'Change due:'}
+                                  </span>
+                                  <span
+                                    className={`tabular-nums font-bold text-[14.5px] ${
+                                      isShortCash ? 'text-[#D94841]' : 'text-[#2F7D32]'
+                                    }`}
+                                  >
+                                    {isShortCash
+                                      ? formatCurrency(roundMoney(total - parsedTendered))
+                                      : formatCurrency(changeAmount)}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
                           </motion.div>
                         )}
                       </AnimatePresence>
-                    </motion.button>
+                    </div>
                   );
                 })}
               </div>
             </div>
 
-            {/* Method Specific Details (Cash Tendered only; no popups for GCash/Cards) */}
-            {paymentMethod === 'cash' && (
-              <div className="overflow-hidden">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key="cash"
-                    initial={{ opacity: 0, y: 8, filter: 'blur(3px)' }}
-                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                    exit={{ opacity: 0, y: -8, filter: 'blur(3px)' }}
-                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    {/* Cash Received Stacked Section */}
-                    <div className="pt-1 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <label
-                          htmlFor="cash-tendered-input"
-                          className="block text-[13px] font-bold text-[#202522]"
-                        >
-                          Cash received
-                        </label>
-                        {cashPresets.length > 0 && (
-                          <div className="flex items-center gap-1.5">
-                            {cashPresets.map((preset) => (
-                              <button
-                                key={preset}
-                                type="button"
-                                onClick={() => setCashTendered(preset.toString())}
-                                className="px-2 py-0.5 rounded-md bg-[#F4F6F4] hover:bg-[#EAEAEA] active:scale-95 text-[11px] font-bold text-[#202522] transition-all cursor-pointer border border-[#E1E6E2]"
-                              >
-                                {currencySymbol}{preset}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <div
-                        className={`flex items-center gap-1.5 pb-2 border-b transition-colors ${
-                          isInvalidCash
-                            ? 'border-[#D94841] focus-within:border-[#D94841]'
-                            : 'border-[#E1E6E2] focus-within:border-[#202522]'
-                        }`}
-                      >
-                        <span className="text-[15px] font-bold text-[#202522]">{currencySymbol}</span>
-                        <input
-                          id="cash-tendered-input"
-                          type="text"
-                          inputMode="decimal"
-                          autoComplete="off"
-                          aria-invalid={isInvalidCash}
-                          aria-describedby={isInvalidCash ? 'cash-tendered-error' : undefined}
-                          placeholder={total.toFixed(2)}
-                          value={cashTendered}
-                          onChange={(e) => setCashTendered(e.target.value)}
-                          className={`w-full text-[15px] font-bold bg-transparent focus:outline-none placeholder:text-[#68716C]/40 ${
-                            isInvalidCash ? 'text-[#D94841]' : 'text-[#202522]'
-                          }`}
-                        />
-                      </div>
-
-                      {isInvalidCash && (
-                        <p id="cash-tendered-error" className="text-[12px] font-medium text-[#D94841]">
-                          Enter a valid amount (non-negative, up to 2 decimal places).
-                        </p>
-                      )}
-
-                      {/* Real-time Change Due / Short Info */}
-                      {parsedTendered !== null && (parsedTendered > 0 || isShortCash) && (
-                        <div className="pt-1 flex items-center justify-between text-[13.5px]">
-                          <span
-                            className={
-                              isShortCash
-                                ? 'text-[#D94841] font-medium'
-                                : 'text-[#202522] font-semibold'
-                            }
-                          >
-                            {isShortCash ? 'Short by:' : 'Change due:'}
-                          </span>
-                          <span
-                            className={`tabular-nums font-bold text-[15px] ${
-                              isShortCash ? 'text-[#D94841]' : 'text-[#202522]'
-                            }`}
-                          >
-                            {isShortCash
-                              ? formatCurrency(total - parsedTendered)
-                              : formatCurrency(changeAmount)}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            )}
-
             {/* Complete Sale CTA */}
-            <div className="pt-2">
+            <div className="mt-auto pt-2">
               <button
                 id="btn-complete-sale"
                 type="button"
                 onClick={handleFinalizeSale}
-                disabled={isInvalidCash || isShortCash || hasInvalidStock || cart.length === 0}
-                className="w-full h-12 bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-bold rounded-full flex items-center justify-center cursor-pointer shadow-sm transition-all"
+                disabled={isSubmitting || isInvalidCash || isShortCash || hasInvalidStock || cart.length === 0}
+                className="w-full h-12 bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-bold rounded-full flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all"
               >
-                <span>Complete Sale</span>
+                {isSubmitting && <Loader2 size={17} className="animate-spin" />}
+                <span>{isSubmitting ? 'Completing...' : 'Complete Sale'}</span>
               </button>
             </div>
           </div>
@@ -964,8 +939,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
           const sanitized = sanitizeCartStock(items || [], products);
           setCart(sanitized);
           if (items && items.length > 0 && sanitized.length < items.length) {
-            setStockWarning('Some items were excluded because they are out of stock.');
-            setTimeout(() => setStockWarning(null), 3500);
+            showWarning('Some items were excluded because they are out of stock.', 3500);
           }
         }}
         title="Scan Barcode"

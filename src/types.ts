@@ -1,4 +1,4 @@
-export type NavTab = 'home' | 'store' | 'statistics' | 'profile' | 'inventory' | 'sales' | 'goals' | 'loans';
+export type NavTab = 'home' | 'store' | 'statistics' | 'profile' | 'inventory' | 'sales' | 'goals' | 'loans' | 'notes';
 
 export interface UserProfile {
   ownerName: string;
@@ -67,6 +67,23 @@ export interface CustomGoal {
   targetAmount?: number;
   period?: GoalTrackingPeriod;
   createdTimestamp?: number;
+}
+
+export interface NoteChecklistItem {
+  id: string;
+  text: string;
+  checked: boolean;
+}
+
+export interface NoteEntry {
+  id: string;
+  title: string;
+  body: string;
+  checklist: NoteChecklistItem[];
+  pinned?: boolean;
+  color?: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface Shelf {
@@ -150,6 +167,7 @@ export interface BackupSummary {
   loanCount?: number;
   expenseCount?: number;
   customGoalCount?: number;
+  noteCount?: number;
   backupData?: unknown;
 }
 
