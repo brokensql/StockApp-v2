@@ -210,48 +210,31 @@ interface DeleteShelfModalProps {
   isOpen: boolean;
   shelf: Shelf | null;
   productCount: number;
-  otherShelves: Shelf[];
+  otherShelves?: Shelf[];
   onClose: () => void;
-  onConfirmDelete: (shelfId: string, moveProductsTo: string) => Promise<boolean> | boolean;
+  onConfirmDelete: (shelfId: string, moveProductsTo?: string) => Promise<boolean> | boolean;
 }
 
 export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
   isOpen,
   shelf,
   productCount,
-  otherShelves,
   onClose,
   onConfirmDelete,
 }) => {
-  const [targetShelf, setTargetShelf] = useState('General');
   const [submitting, setSubmitting] = useState(false);
-
-  const destinationOptions = useMemo(() => {
-    const names = otherShelves.map((s) => s.name);
-    const hasGeneral = names.some((n) => n.toLowerCase() === 'general');
-    const isDeletingGeneral = shelf?.name.trim().toLowerCase() === 'general';
-    if (!hasGeneral && !isDeletingGeneral) {
-      return ['General', ...names];
-    }
-    return names.length > 0 ? names : ['General'];
-  }, [otherShelves, shelf]);
 
   useEffect(() => {
     if (isOpen) {
-      const preferred =
-        destinationOptions.find((n) => n.toLowerCase() === 'general') ||
-        destinationOptions[0] ||
-        'General';
-      setTargetShelf(preferred);
       setSubmitting(false);
     }
-  }, [isOpen, destinationOptions]);
+  }, [isOpen]);
 
   const handleConfirm = async () => {
     if (!shelf) return;
     setSubmitting(true);
     try {
-      const ok = await onConfirmDelete(shelf.id, targetShelf);
+      const ok = await onConfirmDelete(shelf.id);
       if (ok) {
         onClose();
       }
@@ -288,7 +271,7 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
                   <p className="text-[12px] text-[#68716C] mt-0.5">
                     {productCount === 0
                       ? 'This box is empty.'
-                      : `${productCount} ${productCount === 1 ? 'product' : 'products'} will be kept safely.`}
+                      : `${productCount} ${productCount === 1 ? 'product' : 'products'} will be deleted permanently.`}
                   </p>
                 </div>
               </div>
@@ -304,30 +287,12 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
             </div>
 
             {productCount > 0 ? (
-              <div className="space-y-3 mb-5">
-                <p className="text-[13.5px] leading-relaxed text-[#68716C]">
-                  Deleting this box will <strong className="text-[#202522]">not</strong> delete your products. Choose where to move them:
+              <div className="mb-5 rounded-2xl bg-[#FDF0EE] border border-[#F5C6C3] p-3.5 flex items-start gap-2.5">
+                <AlertTriangle size={17} strokeWidth={2.2} className="text-[#D94841] shrink-0 mt-0.5" />
+                <p className="text-[13px] leading-relaxed text-[#7F231E]">
+                  Deleting this box will <strong className="font-semibold">permanently delete</strong> all{' '}
+                  {productCount} {productCount === 1 ? 'product' : 'products'} inside it. This action cannot be undone.
                 </p>
-                <div>
-                  <label
-                    htmlFor="select-move-shelf-target"
-                    className="block text-[12.5px] font-medium text-[#202522] mb-1.5"
-                  >
-                    Move products to
-                  </label>
-                  <select
-                    id="select-move-shelf-target"
-                    value={targetShelf}
-                    onChange={(e) => setTargetShelf(e.target.value)}
-                    className="w-full h-11 px-3 bg-white border border-[#E1E6E2] rounded-xl text-[14.5px] text-[#202522] focus:outline-none focus:border-[#00A652]"
-                  >
-                    {destinationOptions.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
               </div>
             ) : (
               <p className="text-[13.5px] leading-relaxed text-[#68716C] mb-5">
@@ -351,7 +316,7 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
                 onClick={handleConfirm}
                 className="flex-1 h-11 rounded-xl bg-[#D94841] hover:bg-[#B83832] disabled:opacity-60 text-white text-[14px] font-semibold cursor-pointer transition-colors"
               >
-                {productCount > 0 ? 'Move & delete' : 'Delete box'}
+                {productCount > 0 ? 'Delete permanently' : 'Delete box'}
               </button>
             </div>
           </motion.div>

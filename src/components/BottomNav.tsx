@@ -271,20 +271,20 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             aria-hidden="true"
             className="absolute inset-x-0 bottom-0 flex flex-col filter-[drop-shadow(0_-4px_18px_rgba(32,37,34,0.06))]"
           >
-            <div className="flex items-stretch h-[64px]">
+            <div className="flex items-stretch h-[74px]">
               {/* Left Rounded Slab */}
               <div className="flex-1 bg-white border-l border-t border-[#E1E6E2] rounded-tl-[24px] sm:rounded-tl-[28px] -mr-px" />
 
-              {/* Center Notched Cradle (108x64, exact 6px gap around 58px circle centered at 54, 9.5) */}
+              {/* Center Notched Cradle (108x74, exact 6px gap around 58px circle centered at 54, 9.5) */}
               <svg
                 width="108"
-                height="64"
-                viewBox="0 0 108 64"
+                height="74"
+                viewBox="0 0 108 74"
                 fill="none"
-                className="block w-[108px] h-[64px] flex-shrink-0 relative z-[1]"
+                className="block w-[108px] h-[74px] flex-shrink-0 relative z-[1]"
               >
                 <path
-                  d="M 0 0.5 L 11.01 0.5 A 8 8 0 0 1 19.01 8.69 A 35 35 0 1 0 88.99 8.69 A 8 8 0 0 1 96.99 0.5 L 108 0.5 L 108 64 L 0 64 Z"
+                  d="M 0 0.5 L 11.01 0.5 A 8 8 0 0 1 19.01 8.69 A 35 35 0 1 0 88.99 8.69 A 8 8 0 0 1 96.99 0.5 L 108 0.5 L 108 74 L 0 74 Z"
                   fill="#FFFFFF"
                 />
                 <path
@@ -309,7 +309,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           {/* Interactive Foreground Row */}
           <div
             id="bottom-nav-bar"
-            className="relative z-40 px-2 h-[64px] flex items-center justify-between"
+            className="relative z-40 px-2 h-[74px] flex items-center justify-between"
             style={{
               marginBottom: 'var(--safe-area-bottom, env(safe-area-inset-bottom, 0px))',
             }}

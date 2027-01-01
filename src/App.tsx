@@ -35,7 +35,7 @@ import {
   deleteProduct,
   putShelf,
   renameShelfInIDB,
-  deleteShelfInIDB,
+  deleteShelfAndProductsInIDB,
   clearAllBusinessDataInIDB,
   completeSaleTransaction,
   voidSaleTransaction,
@@ -525,11 +525,8 @@ export default function App() {
     return true;
   };
 
-  const handleDeleteShelf = async (
-    shelfId: string,
-    moveProductsTo = 'General'
-  ): Promise<boolean> => {
-    const result = await deleteShelfInIDB(shelfId, moveProductsTo);
+  const handleDeleteShelf = async (shelfId: string): Promise<boolean> => {
+    const result = await deleteShelfAndProductsInIDB(shelfId);
     if (!result.success) {
       toast.error(result.error || 'Failed to delete box.');
       return false;
@@ -541,19 +538,19 @@ export default function App() {
       setShelves((prev) => prev.filter((s) => s.id !== shelfId));
     }
 
-    if (result.updatedProducts && result.updatedProducts.length > 0) {
-      const updatedMap = new Map(result.updatedProducts.map((p) => [p.id, p]));
-      setProducts((prev) =>
-        prev.map((p) => {
-          const updated = updatedMap.get(p.id);
-          if (!updated) return p;
-          return p.imageUrl ? { ...updated, imageUrl: p.imageUrl } : updated;
-        })
-      );
+    const deletedIds = result.deletedProductIds || [];
+    if (deletedIds.length > 0) {
+      const deletedSet = new Set(deletedIds);
+      setProducts((prev) => prev.filter((p) => !deletedSet.has(p.id)));
+      for (const productId of deletedIds) {
+        deleteProductImage(productId).catch((err) =>
+          console.error('Failed to delete product image from IDB:', err)
+        );
+      }
       toast.success(
-        `Box deleted · moved ${result.updatedProducts.length} ${
-          result.updatedProducts.length === 1 ? 'product' : 'products'
-        } to ${moveProductsTo}`
+        `Box deleted · removed ${deletedIds.length} ${
+          deletedIds.length === 1 ? 'product' : 'products'
+        }`
       );
     } else {
       toast.success('Box deleted');

@@ -3044,6 +3044,7 @@ export interface ShelfMutationResult {
   isQuotaError?: boolean;
   shelf?: Shelf;
   updatedProducts?: Product[];
+  deletedProductIds?: string[];
   shelves?: Shelf[];
 }
 
@@ -3519,6 +3520,147 @@ export async function deleteShelfInIDB(
               productsStore.put(movedProd);
               updatedProducts.push(movedProd);
             }
+          }
+
+          shelvesStore.delete(shelfId);
+        };
+      };
+    } catch (err: any) {
+      safeResolve({
+        success: false,
+        isQuotaError: isQuotaExceededError(err),
+        error: err?.message || 'Database write error: shelf was not deleted.',
+      });
+    }
+  });
+}
+
+/**
+ * Deletes a shelf AND permanently deletes all products assigned to it
+ * in ONE atomic IndexedDB transaction.
+ */
+export async function deleteShelfAndProductsInIDB(
+  shelfId: string,
+  overrideDb?: IDBDatabase
+): Promise<ShelfMutationResult> {
+  if (!shelfId) {
+    return {
+      success: false,
+      error: 'Invalid shelf ID.',
+    };
+  }
+
+  let db: IDBDatabase;
+  try {
+    db = overrideDb || (await openRepositoryDB());
+  } catch (err: any) {
+    return {
+      success: false,
+      isQuotaError: isQuotaExceededError(err),
+      error: err?.message || 'Failed to open IndexedDB repository.',
+    };
+  }
+
+  return new Promise<ShelfMutationResult>((resolve) => {
+    let settled = false;
+    const safeResolve = (res: ShelfMutationResult) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
+    try {
+      if (
+        !db.objectStoreNames.contains(STORE_SHELVES) ||
+        !db.objectStoreNames.contains(STORE_PRODUCTS)
+      ) {
+        return safeResolve({
+          success: false,
+          error: 'Required IndexedDB stores are missing.',
+        });
+      }
+
+      const tx = db.transaction([STORE_SHELVES, STORE_PRODUCTS], 'readwrite');
+      const shelvesStore = tx.objectStore(STORE_SHELVES);
+      const productsStore = tx.objectStore(STORE_PRODUCTS);
+
+      const deletedProductIds: string[] = [];
+      const resultingShelvesMap = new Map<string, Shelf>();
+      let pendingAbort: ShelfMutationResult | null = null;
+
+      const abortWith = (res: ShelfMutationResult) => {
+        if (!pendingAbort) pendingAbort = res;
+        try {
+          tx.abort();
+        } catch {
+          safeResolve(pendingAbort);
+        }
+      };
+
+      tx.oncomplete = () => {
+        const shelves = Array.from(resultingShelvesMap.values()).sort((a, b) =>
+          a.name.localeCompare(b.name)
+        );
+        safeResolve({
+          success: true,
+          shelves,
+          deletedProductIds,
+        });
+      };
+
+      tx.onabort = (event) => {
+        if (pendingAbort) {
+          safeResolve(pendingAbort);
+          return;
+        }
+        const txError = tx.error || (event.target as IDBTransaction)?.error;
+        safeResolve({
+          success: false,
+          isQuotaError: isQuotaExceededError(txError),
+          error: txError?.message || 'Transaction aborted: shelf was not deleted.',
+        });
+      };
+
+      tx.onerror = (event) => {
+        if (pendingAbort) return;
+        const reqError = (event.target as IDBRequest)?.error || tx.error;
+        abortWith({
+          success: false,
+          isQuotaError: isQuotaExceededError(reqError),
+          error: reqError?.message || 'Failed to delete shelf.',
+        });
+      };
+
+      const allShelvesReq = shelvesStore.getAll();
+      allShelvesReq.onsuccess = () => {
+        const allShelves = (allShelvesReq.result || []) as Shelf[];
+        const target = allShelves.find((s) => s.id === shelfId);
+        if (!target) {
+          abortWith({
+            success: false,
+            error: 'Shelf not found.',
+          });
+          return;
+        }
+
+        const oldLower = target.name.trim().toLowerCase();
+        for (const s of allShelves) {
+          if (s.id !== shelfId) {
+            resultingShelvesMap.set(s.id, s);
+          }
+        }
+
+        const allProdsReq = productsStore.getAll();
+        allProdsReq.onsuccess = () => {
+          const allProds = (allProdsReq.result || []) as Product[];
+          const matchingProds = allProds.filter(
+            (p) => (p.category || '').trim().toLowerCase() === oldLower
+          );
+
+          for (const p of matchingProds) {
+            productsStore.delete(p.id);
+            deletedProductIds.push(p.id);
           }
 
           shelvesStore.delete(shelfId);

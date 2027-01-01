@@ -44,6 +44,7 @@ import {
   putShelf,
   renameShelfInIDB,
   deleteShelfInIDB,
+  deleteShelfAndProductsInIDB,
   voidSaleTransactionInIDB,
   migrateFromLocalStorage,
   getProfileFromIDB,
@@ -1903,6 +1904,48 @@ describe('Durable IndexedDB Repository - ACID Sales, Versioned Schema, Migration
     expect(productsAfter).toHaveLength(1);
     expect(productsAfter[0].id).toBe('del_sh_p1');
     expect(productsAfter[0].category).toBe('General');
+  });
+
+  it('34b. deleteShelfAndProductsInIDB permanently deletes the shelf and its products without touching other shelves', async () => {
+    const targetShelf = await putShelf('Snacks Box', db);
+    const keepShelf = await putShelf('Drinks Box', db);
+    expect(targetShelf.success).toBe(true);
+    expect(keepShelf.success).toBe(true);
+
+    await putProduct(
+      {
+        id: 'del_with_box_1',
+        name: 'Chips',
+        category: 'Snacks Box',
+        price: 20,
+        stock: 5,
+        lowStockThreshold: 2,
+      },
+      db
+    );
+    await putProduct(
+      {
+        id: 'keep_other_box_1',
+        name: 'Water',
+        category: 'Drinks Box',
+        price: 15,
+        stock: 10,
+        lowStockThreshold: 2,
+      },
+      db
+    );
+
+    const res = await deleteShelfAndProductsInIDB(targetShelf.shelf!.id, db);
+    expect(res.success).toBe(true);
+    expect(res.deletedProductIds).toEqual(['del_with_box_1']);
+
+    const shelvesAfter = await getAllShelves(db);
+    expect(shelvesAfter.some((s) => s.id === targetShelf.shelf!.id)).toBe(false);
+    expect(shelvesAfter.some((s) => s.id === keepShelf.shelf!.id)).toBe(true);
+
+    const productsAfter = await getAllProducts(db);
+    expect(productsAfter.some((p) => p.id === 'del_with_box_1')).toBe(false);
+    expect(productsAfter.some((p) => p.id === 'keep_other_box_1')).toBe(true);
   });
 
   it('35. putProduct and putProducts auto-create missing shelf records in the same transaction', async () => {
