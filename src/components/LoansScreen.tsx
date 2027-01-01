@@ -272,7 +272,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
             placeholder="Search borrower or note..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
+            className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-inset focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
           />
           {searchQuery && (
             <button
@@ -382,16 +382,16 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                     <span
                       className={`w-[22px] h-[22px] rounded-[6px] border-[1.5px] flex items-center justify-center transition-colors ${
                         fullyPaid
-                          ? 'bg-[#2F7D32] border-[#2F7D32] text-white'
+                          ? 'bg-[#00A652] border-[#00A652] text-white'
                           : isPartial
-                          ? 'border-[#2F7D32] bg-[#E8F3E8] text-transparent'
+                          ? 'border-[#00A652] bg-[#E6F6EE] text-transparent'
                           : 'border-[#C6D0C8] bg-white text-transparent'
                       }`}
                     >
                       {fullyPaid ? (
                         <Check size={12.5} strokeWidth={2.75} />
                       ) : isPartial ? (
-                        <span className="w-2 h-2 rounded-[2px] bg-[#2F7D32]" />
+                        <span className="w-2 h-2 rounded-[2px] bg-[#00A652]" />
                       ) : null}
                     </span>
                   </button>
@@ -423,7 +423,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       {isPartial && (
                         <div className="mt-1.5 h-[2.5px] w-full max-w-[140px] rounded-full bg-[#EAEFEA] overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-[#2F7D32] transition-all duration-300"
+                            className="h-full rounded-full bg-[#00A652] transition-all duration-300"
                             style={{ width: `${progressPct}%` }}
                           />
                         </div>
@@ -529,7 +529,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                         placeholder="e.g. Maria Santos"
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
-                        className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#2F7D32]/25"
+                        className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#00A652]/25"
                       />
                     </div>
 
@@ -550,7 +550,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
                         onWheel={(e) => e.currentTarget.blur()}
-                        className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#2F7D32]/25"
+                        className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#00A652]/25"
                       />
                     </div>
 
@@ -567,13 +567,13 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                         placeholder="e.g. 2kg rice, canned goods"
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
-                        className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#2F7D32]/25"
+                        className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#00A652]/25"
                       />
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full h-12 mt-2 rounded-2xl bg-[#2F7D32] hover:bg-[#256B29] active:scale-[0.99] text-white text-[14.5px] font-semibold cursor-pointer transition-all"
+                      className="w-full h-12 mt-2 rounded-2xl bg-[#00A652] hover:bg-[#008E46] active:scale-[0.99] text-white text-[14.5px] font-semibold cursor-pointer transition-all"
                     >
                       Save loan
                     </button>
@@ -654,7 +654,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       <div className="flex items-baseline justify-between gap-3">
                         <span
                           className={`text-[30px] font-bold tracking-[-0.03em] leading-none tabular-nums ${
-                            selectedIsFullyPaid ? 'text-[#2F7D32]' : 'text-[#202522]'
+                            selectedIsFullyPaid ? 'text-[#00A652]' : 'text-[#202522]'
                           }`}
                         >
                           {selectedIsFullyPaid ? 'Paid in full' : formatMoney(selectedRemaining)}
@@ -665,7 +665,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       </div>
                       <div className="mt-3 h-1.5 w-full rounded-full bg-[#EDF1EE] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#2F7D32] transition-all duration-300"
+                          className="h-full rounded-full bg-[#00A652] transition-all duration-300"
                           style={{ width: `${selectedProgress}%` }}
                         />
                       </div>
@@ -694,11 +694,11 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                             value={partialAmount}
                             onChange={(e) => setPartialAmount(e.target.value)}
                             onWheel={(e) => e.currentTarget.blur()}
-                            className="flex-1 min-w-0 h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/30"
+                            className="flex-1 min-w-0 h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#00A652]/30"
                           />
                           <button
                             type="submit"
-                            className="h-12 px-5 rounded-xl bg-[#2F7D32] hover:bg-[#256B29] active:scale-[0.98] text-white text-[14px] font-semibold cursor-pointer shrink-0 transition-all"
+                            className="h-12 px-5 rounded-xl bg-[#00A652] hover:bg-[#008E46] active:scale-[0.98] text-white text-[14px] font-semibold cursor-pointer shrink-0 transition-all"
                           >
                             Save
                           </button>
@@ -706,7 +706,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => handleMarkPaidInFull(selectedLoan)}
-                          className="w-full h-11 rounded-xl bg-[#E8F3E8] hover:bg-[#81B783]/35 active:scale-[0.99] text-[#2F7D32] text-[13.5px] font-semibold cursor-pointer transition-all"
+                          className="w-full h-11 rounded-xl bg-[#E6F6EE] hover:bg-[#66CA97]/35 active:scale-[0.99] text-[#00A652] text-[13.5px] font-semibold cursor-pointer transition-all"
                         >
                           Mark paid in full ({formatMoney(selectedRemaining)})
                         </button>
@@ -730,7 +730,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                                 {payment.paidAt}
                               </span>
                               <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-[13.5px] font-semibold text-[#2F7D32] tabular-nums">
+                                <span className="text-[13.5px] font-semibold text-[#00A652] tabular-nums">
                                   +{formatMoney(payment.amount)}
                                 </span>
                                 <button
@@ -753,7 +753,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                           <button
                             type="button"
                             onClick={() => reopenLegacyPaidLoan(selectedLoan.id)}
-                            className="text-[12.5px] font-semibold text-[#2F7D32] hover:underline cursor-pointer"
+                            className="text-[12.5px] font-semibold text-[#00A652] hover:underline cursor-pointer"
                           >
                             Undo
                           </button>

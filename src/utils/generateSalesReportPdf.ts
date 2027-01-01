@@ -98,11 +98,11 @@ function formatPhpCompactPdf(amount: number, currencyCode: 'PHP' | 'USD' = 'PHP'
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return [47, 125, 50];
+  if (clean.length !== 6) return [0, 166, 82];
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
-  if (isNaN(r) || isNaN(g) || isNaN(b)) return [47, 125, 50];
+  if (isNaN(r) || isNaN(g) || isNaN(b)) return [0, 166, 82];
   return [r, g, b];
 }
 
@@ -694,7 +694,7 @@ export async function generateAndDownloadSalesReportPdf(
     const ensureSpace = (neededMm: number, repeatHeader?: () => void) => {
       if (y + neededMm > pageH - 18) {
         doc.addPage();
-        doc.setFillColor(47, 125, 50);
+        doc.setFillColor(0, 166, 82);
         doc.rect(0, 0, pageW, 2.2, 'F');
         y = 14;
         if (repeatHeader) repeatHeader();
@@ -704,7 +704,7 @@ export async function generateAndDownloadSalesReportPdf(
     // =========================================================================
     // 1. TOP ACCENT BAR & REPORT HEADER
     // =========================================================================
-    doc.setFillColor(47, 125, 50); // #2F7D32
+    doc.setFillColor(0, 166, 82); // #00A652
     doc.rect(0, 0, pageW, 3.2, 'F');
 
     let y = 13;
@@ -735,7 +735,7 @@ export async function generateAndDownloadSalesReportPdf(
     // Right: Report Title & Period Meta
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
-    doc.setTextColor(47, 125, 50);
+    doc.setTextColor(0, 166, 82);
     doc.text('SALES & FINANCIAL REPORT', pageW - margin, y, { align: 'right' });
 
     doc.setFont('helvetica', 'bold');
@@ -814,7 +814,7 @@ export async function generateAndDownloadSalesReportPdf(
     kpis.forEach((kpi, idx) => {
       const kx = margin + idx * (kpiW + kpiGap);
       if (kpi.tone === 'green') {
-        doc.setFillColor(232, 243, 232); // #E8F3E8
+        doc.setFillColor(232, 243, 232); // #E6F6EE
         doc.setDrawColor(183, 221, 179);
       } else if (kpi.tone === 'red') {
         doc.setFillColor(253, 238, 236);
@@ -828,7 +828,7 @@ export async function generateAndDownloadSalesReportPdf(
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(6.8);
       if (kpi.tone === 'green') {
-        doc.setTextColor(47, 125, 50);
+        doc.setTextColor(0, 166, 82);
       } else if (kpi.tone === 'red') {
         doc.setTextColor(217, 72, 65);
       } else {
@@ -960,7 +960,7 @@ export async function generateAndDownloadSalesReportPdf(
         doc.line(plotX, gy, plotX + plotW, gy);
       }
 
-      doc.setDrawColor(47, 125, 50);
+      doc.setDrawColor(0, 166, 82);
       doc.setLineWidth(0.65);
       for (let i = 0; i < coords.length - 1; i++) {
         doc.line(coords[i].x, coords[i].y, coords[i + 1].x, coords[i + 1].y);
@@ -969,7 +969,7 @@ export async function generateAndDownloadSalesReportPdf(
       const showAllDots = coords.length <= 13;
       coords.forEach((c) => {
         if (showAllDots || c.val > 0) {
-          doc.setFillColor(47, 125, 50);
+          doc.setFillColor(0, 166, 82);
           doc.circle(c.x, c.y, coords.length > 15 ? 0.65 : 0.9, 'F');
         }
         if (c.label) {
@@ -1091,7 +1091,7 @@ export async function generateAndDownloadSalesReportPdf(
 
     const totalInv = Math.max(1, data.totalProductsCount);
     const healthBars: { label: string; count: number; color: [number, number, number] }[] = [
-      { label: 'In Stock', count: data.inStockCount, color: [47, 125, 50] },
+      { label: 'In Stock', count: data.inStockCount, color: [0, 166, 82] },
       { label: 'Low Stock', count: data.lowStockCount, color: [229, 160, 32] },
       { label: 'Out of Stock', count: data.outOfStockCount, color: [217, 72, 65] },
     ];
@@ -1214,7 +1214,7 @@ export async function generateAndDownloadSalesReportPdf(
         doc.setFillColor(241, 243, 241);
         doc.roundedRect(margin + 4.5, gY + 1.8, barW, 2.5, 1.25, 1.25, 'F');
         if (pct > 0) {
-          doc.setFillColor(47, 125, 50);
+          doc.setFillColor(0, 166, 82);
           doc.roundedRect(margin + 4.5, gY + 1.8, Math.max(2.5, (pct / 100) * barW), 2.5, 1.25, 1.25, 'F');
         }
       } else {
@@ -1285,7 +1285,7 @@ export async function generateAndDownloadSalesReportPdf(
       if (lr.tone === 'amber') {
         doc.setTextColor(194, 120, 12);
       } else if (lr.tone === 'green') {
-        doc.setTextColor(47, 125, 50);
+        doc.setTextColor(0, 166, 82);
       } else {
         doc.setTextColor(32, 37, 34);
       }
@@ -1361,7 +1361,7 @@ export async function generateAndDownloadSalesReportPdf(
           if (prod.profit < 0) {
             doc.setTextColor(217, 72, 65);
           } else {
-            doc.setTextColor(47, 125, 50);
+            doc.setTextColor(0, 166, 82);
           }
           doc.text(formatPhpPdf(prod.profit, currencyCode), margin + 163, y + 3.5, {
             align: 'right',

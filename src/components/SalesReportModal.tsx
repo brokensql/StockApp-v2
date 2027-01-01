@@ -106,7 +106,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
     ? 'text-[#68716C]'
     : preview.netIncome < 0
     ? 'text-[#D94841]'
-    : 'text-[#2F7D32]';
+    : 'text-[#00A652]';
 
   const grossValueClass = !preview.hasTrackedIncome
     ? 'text-[#68716C]'
@@ -144,7 +144,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
             {/* Header */}
             <div className="px-5 pt-5 pb-3.5 flex items-center justify-between border-b border-[#F1F3F0]">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-full bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shrink-0">
                   <FileText size={18} strokeWidth={2.2} />
                 </div>
                 <div className="min-w-0">
@@ -188,7 +188,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                         onClick={() => setSelectedPeriod(opt.id)}
                         className={`h-8 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
                           isActive
-                            ? 'bg-[#2F7D32] text-white shadow-xs'
+                            ? 'bg-[#00A652] text-white shadow-xs'
                             : 'text-[#68716C] hover:text-[#202522]'
                         }`}
                       >
@@ -213,7 +213,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                     )}
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="block text-[11px] font-bold text-[#2F7D32] uppercase tracking-wide">
+                    <span className="block text-[11px] font-bold text-[#00A652] uppercase tracking-wide">
                       {preview.periodLabel}
                     </span>
                     <span className="block text-[11px] text-[#68716C] mt-0.5">
@@ -288,7 +288,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                       </strong>
                     </span>
                     <span className="shrink-0 tabular-nums">
-                      Stock: <strong className="text-[#2F7D32]">{preview.inStockCount}</strong> /{' '}
+                      Stock: <strong className="text-[#00A652]">{preview.inStockCount}</strong> /{' '}
                       <strong className="text-[#E5A020]">{preview.lowStockCount}</strong> /{' '}
                       <strong className="text-[#D94841]">{preview.outOfStockCount}</strong>
                     </span>
@@ -329,7 +329,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                     'Transactions & voids',
                   ].map((item) => (
                     <div key={item} className="flex items-center gap-1.5">
-                      <Check size={12.5} strokeWidth={2.5} className="text-[#2F7D32] shrink-0" />
+                      <Check size={12.5} strokeWidth={2.5} className="text-[#00A652] shrink-0" />
                       <span className="truncate">{item}</span>
                     </div>
                   ))}
@@ -347,7 +347,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                 id="btn-download-sales-pdf"
                 onClick={handleDownload}
                 disabled={isGenerating}
-                className="w-full h-12 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] active:scale-[0.99] text-white font-semibold text-[14.5px] flex items-center justify-center gap-2 shadow-[0_4px_14px_rgba(47,125,50,0.25)] transition-all cursor-pointer disabled:opacity-60"
+                className="w-full h-12 rounded-full bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] active:scale-[0.99] text-white font-semibold text-[14.5px] flex items-center justify-center gap-2 shadow-[0_4px_14px_rgba(0,166,82,0.25)] transition-all cursor-pointer disabled:opacity-60"
               >
                 {isGenerating ? (
                   <>

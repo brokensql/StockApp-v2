@@ -11,7 +11,6 @@ import {
   ZoomOut,
   ScanLine,
   AlertCircle,
-  ShoppingCart,
   Undo2,
   Redo2,
   Plus,
@@ -1232,7 +1231,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                   <div
                     className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
                       scanToast.type === 'success'
-                        ? 'text-[#81B783]'
+                        ? 'text-[#66CA97]'
                         : scanToast.type === 'warning'
                         ? 'text-[#FBBF24]'
                         : 'text-[#38BDF8]'
@@ -1296,22 +1295,22 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                               setActiveShelfName(null);
                               setSearchQuery('');
                             }}
-                            className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] flex items-center justify-center transition-colors cursor-pointer shrink-0 rounded-full hover:bg-black/5"
+                            className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 flex items-center justify-center transition-all cursor-pointer shrink-0 rounded-full hover:bg-black/5"
                             aria-label="Back to boxes"
                           >
-                            <ArrowLeft size={21} strokeWidth={2.2} />
+                            <ArrowLeft size={24} strokeWidth={2.2} />
                           </button>
-                          <h2 className="text-[22px] sm:text-[24px] font-bold text-[#252825] tracking-tight text-left leading-tight truncate">
+                          <h2 className="text-[24px] sm:text-[26px] font-bold text-[#202522] tracking-[-0.02em] text-left leading-tight truncate">
                             {activeShelfName}
                           </h2>
                         </div>
                         <button
                           type="button"
                           onClick={onClose}
-                          className="p-1 text-[#202522] hover:text-[#68716C] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                          className="p-1 -mr-1 text-[#202522] hover:text-[#68716C] active:scale-95 flex items-center justify-center transition-all cursor-pointer shrink-0 rounded-full hover:bg-black/5"
                           aria-label="Close"
                         >
-                          <X size={20} strokeWidth={2} />
+                          <X size={24} strokeWidth={2.2} />
                         </button>
                       </div>
                     ) : (
@@ -1320,12 +1319,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                           <button
                             type="button"
                             onClick={onClose}
-                            className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 flex items-center justify-center transition-all cursor-pointer shrink-0 rounded-full hover:bg-black/5"
                             aria-label="Close"
                           >
-                            <X size={20} strokeWidth={2} />
+                            <X size={24} strokeWidth={2.2} />
                           </button>
-                          <h2 className="text-[20px] sm:text-[22px] font-bold text-[#252825] tracking-tight text-left leading-tight truncate">
+                          <h2 className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] text-left leading-tight truncate">
                             {isInventoryMode ? 'Select Product' : 'Products'}
                           </h2>
                         </div>
@@ -1353,7 +1352,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                 {isActive && (
                                   <motion.span
                                     layoutId="scanner-view-active-bg"
-                                    className="absolute inset-0 bg-[#2F7D32] rounded-[6px] shadow-2xs"
+                                    className="absolute inset-0 bg-[#00A652] rounded-[6px] shadow-2xs"
                                     transition={{
                                       type: 'tween',
                                       ease: [0.25, 0.1, 0.25, 1],
@@ -1388,7 +1387,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                             ? `Search in ${activeShelfName}...`
                             : 'Search products, barcodes, box...'
                         }
-                        className="w-full h-12 pl-11.5 pr-11 bg-white border border-[#DEE3DE] rounded-full text-[14px] text-[#252825] placeholder:text-[#8E948F] focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-[#2F7D32]/25 transition-all shadow-2xs"
+                        className="w-full h-12 pl-11.5 pr-11 bg-white border border-[#DEE3DE] rounded-full text-[14px] text-[#252825] placeholder:text-[#8E948F] focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-[#00A652]/25 transition-all shadow-2xs"
                       />
                       {searchQuery.length > 0 && (
                         <button
@@ -1494,8 +1493,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                               isOutOfStock
                                 ? 'opacity-60 border-[#DEE3DE] cursor-not-allowed bg-gray-50/40'
                                 : qty > 0
-                                ? 'border-[#2F7D32] shadow-xs ring-1 ring-[#2F7D32] cursor-pointer'
-                                : 'border-[#DEE3DE] hover:border-[#2F7D32]/50 shadow-2xs hover:shadow-xs active:scale-[0.99] cursor-pointer'
+                                ? 'border-[#00A652] shadow-xs ring-1 ring-[#00A652] cursor-pointer'
+                                : 'border-[#DEE3DE] hover:border-[#00A652]/50 shadow-2xs hover:shadow-xs active:scale-[0.99] cursor-pointer'
                             }`}
                           >
                             {/* Top Product Photo Container (prominent picture centered on clean white canvas) */}
@@ -1517,7 +1516,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
                               {/* Cart Quantity Badge (Pop-up number with green container & crisp white ring) */}
                               {qty > 0 && (
-                                <span className="absolute top-2 right-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#2F7D32] text-white text-[11px] font-bold flex items-center justify-center shadow-sm ring-2 ring-white animate-in zoom-in-75 duration-150">
+                                <span className="absolute top-2 right-2 min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#00A652] text-white text-[11px] font-bold flex items-center justify-center shadow-sm ring-2 ring-white animate-in zoom-in-75 duration-150">
                                   {qty}
                                 </span>
                               )}
@@ -1573,7 +1572,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                         type="button"
                                         onClick={() => handleAddProductToCart(p)}
                                         disabled={isMaxReached}
-                                        className="w-6 h-6 rounded-full bg-[#2F7D32] hover:bg-[#256B29] disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center cursor-pointer transition-colors active:scale-95 shadow-2xs"
+                                        className="w-6 h-6 rounded-full bg-[#00A652] hover:bg-[#008E46] disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center cursor-pointer transition-colors active:scale-95 shadow-2xs"
                                         aria-label={`Increase ${p.name}`}
                                       >
                                         <Plus size={11} strokeWidth={2.5} />
@@ -1584,7 +1583,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                       type="button"
                                       onClick={() => handleAddProductToCart(p)}
                                       disabled={isOutOfStock}
-                                      className="w-7 h-7 rounded-full bg-[#2F7D32] hover:bg-[#256B29] disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
+                                      className="w-7 h-7 rounded-full bg-[#00A652] hover:bg-[#008E46] disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
                                       aria-label={`Add ${p.name}`}
                                     >
                                       <Plus size={14} strokeWidth={2.5} />
@@ -1594,7 +1593,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleAddProductToCart(p)}
-                                    className="w-7 h-7 rounded-full bg-[#2F7D32] hover:bg-[#256B29] text-white flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
+                                    className="w-7 h-7 rounded-full bg-[#00A652] hover:bg-[#008E46] text-white flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
                                     aria-label={`Select ${p.name}`}
                                   >
                                     <Plus size={14} strokeWidth={2.5} />
@@ -1631,9 +1630,15 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="button"
                         onClick={handleCheckout}
                         aria-label="Proceed to checkout"
-                        className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#E8F3E8]/50 active:bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
+                        className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#E6F6EE]/50 active:bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
                       >
-                        <ShoppingCart size={26} strokeWidth={2.2} />
+                        <img
+                          src="/assets/aistudio/1000103620_7254759b.webp"
+                          alt=""
+                          aria-hidden="true"
+                          draggable={false}
+                          className="w-10 h-10 sm:w-11 sm:h-11 object-contain select-none pointer-events-none block"
+                        />
                       </button>
                     </div>
                   )}
@@ -1653,7 +1658,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSwitchInputMethod('key')}
-                        className="w-28 sm:w-30 h-14 rounded-2xl bg-[#2F7D32] text-white shadow-[0_4px_16px_rgba(47,125,50,0.38)] flex flex-col items-center justify-center gap-1 font-semibold text-[12.5px] sm:text-[13px] transition-all cursor-pointer select-none px-2"
+                        className="w-28 sm:w-30 h-14 rounded-2xl bg-[#00A652] text-white shadow-[0_4px_16px_rgba(0,166,82,0.38)] flex flex-col items-center justify-center gap-1 font-semibold text-[12.5px] sm:text-[13px] transition-all cursor-pointer select-none px-2"
                       >
                         <Package size={18} strokeWidth={2.2} />
                         <span className="whitespace-nowrap">All products</span>
@@ -1702,7 +1707,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="button"
                         onClick={toggleTorch}
                         className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-md transition-all cursor-pointer ${
-                          torchOn ? 'bg-[#2F7D32] text-white shadow-md' : 'bg-black/45 text-white hover:bg-black/65'
+                          torchOn ? 'bg-[#00A652] text-white shadow-md' : 'bg-black/45 text-white hover:bg-black/65'
                         }`}
                         aria-label="Toggle Flash"
                       >
@@ -1912,9 +1917,15 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="button"
                         onClick={handleCheckout}
                         aria-label="Proceed to checkout"
-                        className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#E8F3E8]/50 active:bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
+                        className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#E6F6EE]/50 active:bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
                       >
-                        <ShoppingCart size={26} strokeWidth={2.2} />
+                        <img
+                          src="/assets/aistudio/1000103620_7254759b.webp"
+                          alt=""
+                          aria-hidden="true"
+                          draggable={false}
+                          className="w-10 h-10 sm:w-11 sm:h-11 object-contain select-none pointer-events-none block"
+                        />
                       </button>
                     </div>
                   )}
@@ -1925,7 +1936,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSwitchInputMethod('barcode')}
-                        className="w-28 sm:w-30 h-14 rounded-2xl bg-[#2F7D32] text-white shadow-[0_4px_16px_rgba(47,125,50,0.38)] flex flex-col items-center justify-center gap-1 font-semibold text-[13px] transition-all cursor-pointer select-none"
+                        className="w-28 sm:w-30 h-14 rounded-2xl bg-[#00A652] text-white shadow-[0_4px_16px_rgba(0,166,82,0.38)] flex flex-col items-center justify-center gap-1 font-semibold text-[13px] transition-all cursor-pointer select-none"
                       >
                         <ScanLine size={18} strokeWidth={2.3} />
                         <span>Barcode</span>
@@ -1969,10 +1980,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         onClick={triggerScanSession}
                         aria-label="Scan Barcode"
                         title="Scan Barcode"
-                        className={`w-[58px] h-[58px] sm:w-[62px] sm:h-[62px] rounded-full text-white flex items-center justify-center shadow-[0_5px_16px_rgba(47,125,50,0.38)] active:scale-95 transition-all duration-150 cursor-pointer focus-visible:outline-none ${
+                        className={`w-[58px] h-[58px] sm:w-[62px] sm:h-[62px] rounded-full text-white flex items-center justify-center shadow-[0_5px_16px_rgba(0,166,82,0.38)] active:scale-95 transition-all duration-150 cursor-pointer focus-visible:outline-none ${
                           isScanningActive
-                            ? 'bg-[#256B29] ring-4 ring-[#2F7D32]/40 shadow-[0_0_20px_rgba(47,125,50,0.6)]'
-                            : 'bg-[#2F7D32] hover:bg-[#256B29] hover:shadow-[0_6px_20px_rgba(47,125,50,0.48)]'
+                            ? 'bg-[#008E46] ring-4 ring-[#00A652]/40 shadow-[0_0_20px_rgba(0,166,82,0.6)]'
+                            : 'bg-[#00A652] hover:bg-[#008E46] hover:shadow-[0_6px_20px_rgba(0,166,82,0.48)]'
                         }`}
                       >
                         <ScanLine size={27} strokeWidth={2.3} className="sm:w-7 sm:h-7 text-white" />

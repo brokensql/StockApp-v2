@@ -337,14 +337,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                       filled={isActive}
                       className={`transition-colors duration-150 ${
                         isActive
-                          ? 'text-[#2F7D32]'
+                          ? 'text-[#00A652]'
                           : 'text-[#929A95] hover:text-[#202522]'
                       }`}
                     />
                     <span
                       className={`text-[11px] mt-1 leading-none tracking-tight transition-colors duration-150 ${
                         isActive
-                          ? 'text-[#2F7D32] font-semibold'
+                          ? 'text-[#00A652] font-semibold'
                           : 'text-[#929A95] font-medium'
                       }`}
                     >
@@ -364,7 +364,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   onClick={handleCenterButtonClick}
                   aria-label="Scan Barcode"
                   title="Scan Barcode"
-                  className="w-[58px] h-[58px] rounded-full bg-[#2F7D32] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(47,125,50,0.36)] hover:bg-[#256B29] active:bg-[#1E5A22] hover:shadow-[0_8px_22px_rgba(47,125,50,0.44)] active:scale-95 transition-all duration-150 cursor-pointer focus-visible:outline-none"
+                  className="w-[58px] h-[58px] rounded-full bg-[#00A652] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(0,166,82,0.36)] hover:bg-[#008E46] active:bg-[#00773B] hover:shadow-[0_8px_22px_rgba(0,166,82,0.44)] active:scale-95 transition-all duration-150 cursor-pointer focus-visible:outline-none"
                 >
                   <ScanLine size={26} strokeWidth={2.3} />
                 </button>
@@ -391,14 +391,14 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                       filled={isActive}
                       className={`transition-colors duration-150 ${
                         isActive
-                          ? 'text-[#2F7D32]'
+                          ? 'text-[#00A652]'
                           : 'text-[#929A95] hover:text-[#202522]'
                       }`}
                     />
                     <span
                       className={`text-[11px] mt-1 leading-none tracking-tight transition-colors duration-150 ${
                         isActive
-                          ? 'text-[#2F7D32] font-semibold'
+                          ? 'text-[#00A652] font-semibold'
                           : 'text-[#929A95] font-medium'
                       }`}
                     >

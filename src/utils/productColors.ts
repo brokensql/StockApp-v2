@@ -24,7 +24,7 @@ export const PRODUCT_PALETTE: string[] = [
   '#008E9B', // 17: Deep Cyan
   '#008170', // 18: Pine Teal
   '#C34A36', // 19: Rust Coral
-  '#059669', // 20: Emerald Green
+  '#008E46', // 20: Emerald Green
   '#7C3AED', // 21: Electric Violet
   '#DB2777', // 22: Crimson Rose
   '#EA580C', // 23: Deep Amber
@@ -40,7 +40,7 @@ export const PRODUCT_PALETTE: string[] = [
   '#D97706', // 33: Rich Ochre
   '#4F46E5', // 34: Indigo
   '#06B6D4', // 35: Electric Cyan
-  '#10B981', // 36: Spring Mint
+  '#00A652', // 36: Spring Mint
   '#F43F5E', // 37: Strawberry
   '#8B5CF6', // 38: Lavender Blue
   '#F59E0B', // 39: Marigold
@@ -62,7 +62,7 @@ export const PRODUCT_PALETTE: string[] = [
   '#C084FC', // 55: Lilac
   '#FDA4AF', // 56: Blushing Coral
   '#93C5FD', // 57: Ice Blue
-  '#6EE7B7', // 58: Seafoam
+  '#66CA97', // 58: Seafoam
   '#FCD34D', // 59: Topaz Yellow
   '#F9A8D4', // 60: Petal Pink
   '#A5B4FC', // 61: Light Indigo

@@ -267,7 +267,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
             placeholder="Search goals..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
+            className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-inset focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
           />
           {searchQuery && (
             <button
@@ -316,7 +316,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
             <button
               type="button"
               onClick={openAddGoalModal}
-              className="mt-4 h-9 px-4 rounded-[14px] bg-[#2F7D32] hover:bg-[#256B29] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
+              className="mt-4 h-9 px-4 rounded-[14px] bg-[#00A652] hover:bg-[#008E46] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
             >
               Add goal
             </button>
@@ -343,7 +343,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                   style={{ backgroundColor: card.bannerColor }}
                 >
                   <h3
-                    className="relative z-10 text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] leading-snug min-w-0"
+                    className="relative z-10 text-[20px] sm:text-[22px] font-bold tracking-[-0.02em] leading-snug min-w-0 line-clamp-2 break-words"
                     style={{ color: PASTEL_CARD_TEXT.title }}
                   >
                     {card.title}
@@ -352,7 +352,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
 
                 {/* Flat Lower Body: remaining status + current / target + progress bar */}
                 <div className="px-5 pt-4 pb-5">
-                  <p className="text-[13px] font-semibold text-[#2F7D32] leading-snug">
+                  <p className="text-[13px] font-semibold text-[#00A652] leading-snug">
                     {card.eyebrow}
                   </p>
 
@@ -374,16 +374,29 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                   )}
 
                   <div className="mt-3 flex items-center gap-3">
-                    <div className="flex-1 h-2 rounded-full bg-white overflow-hidden">
-                      <motion.div
-                        initial={{ scaleX: 0 }}
-                        animate={{
-                          scaleX:
-                            card.pct > 0 ? Math.max(0.025, card.pct / 100) : 0,
-                        }}
-                        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                        className="h-full w-full rounded-full bg-[#2F7D32] origin-left"
-                      />
+                    <div
+                      role="progressbar"
+                      aria-valuenow={card.pct}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="flex-1 flex items-center gap-1.5"
+                    >
+                      {Array.from({ length: 10 }).map((_, idx) => {
+                        const filled =
+                          card.pct <= 0
+                            ? 0
+                            : card.pct >= 100
+                            ? 10
+                            : Math.max(1, Math.min(10, Math.round((card.pct / 100) * 10)));
+                        return (
+                          <span
+                            key={idx}
+                            className={`flex-1 h-2 rounded-full transition-colors duration-300 ${
+                              idx < filled ? 'bg-[#00A652]' : 'bg-white'
+                            }`}
+                          />
+                        );
+                      })}
                     </div>
                     <span
                       className="text-[13px] font-semibold tabular-nums shrink-0"
@@ -481,7 +494,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                         placeholder="e.g. 5000"
                         value={amountInput}
                         onChange={(e) => setAmountInput(e.target.value)}
-                        className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[15px] font-semibold text-[#202522] placeholder:font-normal placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#2F7D32]/25"
+                        className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[15px] font-semibold text-[#202522] placeholder:font-normal placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#00A652]/25"
                       />
                     </div>
 
@@ -501,7 +514,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                                   onClick={() => setPeriodInput(option.id)}
                                   className={`h-10 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer ${
                                     isSelected
-                                      ? 'bg-[#2F7D32] text-white'
+                                      ? 'bg-[#00A652] text-white'
                                       : 'bg-[#F4F6F5] text-[#68716C] hover:text-[#202522]'
                                   }`}
                                 >
@@ -533,7 +546,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                             }
                             value={titleInput}
                             onChange={(e) => setTitleInput(e.target.value)}
-                            className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[15px] font-medium text-[#202522] placeholder:font-normal placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#2F7D32]/25"
+                            className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[15px] font-medium text-[#202522] placeholder:font-normal placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#00A652]/25"
                           />
                         </div>
                       </>
@@ -542,7 +555,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                     <button
                       id="btn-save-goal"
                       type="submit"
-                      className="w-full h-12 mt-2 rounded-2xl bg-[#2F7D32] hover:bg-[#256B29] active:scale-[0.99] text-white text-[14.5px] font-semibold cursor-pointer transition-all"
+                      className="w-full h-12 mt-2 rounded-2xl bg-[#00A652] hover:bg-[#008E46] active:scale-[0.99] text-white text-[14.5px] font-semibold cursor-pointer transition-all"
                     >
                       {modalMode.type === 'add' ? 'Add goal' : 'Save goal'}
                     </button>

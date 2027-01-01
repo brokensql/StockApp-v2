@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Plus,
@@ -10,7 +10,6 @@ import {
   Package,
   Download,
   Loader2,
-  ShoppingCart,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -28,6 +27,7 @@ import { generateEntityId } from '../utils/idGenerator';
 import { getStoredTIN } from '../utils/storeProfile';
 import { BarcodeScannerModal, ScannerOriginContext } from './BarcodeScannerModal';
 import { ReceiptTicketCard } from './ReceiptTicketCard';
+import { ConfettiExplosion } from './ui/ticket-confirmation-card';
 import { useProductImages } from '../hooks/useProductImages';
 import paymentCashImg from '../assets/images/payment-cash.webp';
 import paymentGcashImg from '../assets/images/payment-gcash.webp';
@@ -108,6 +108,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   const [itemToDelete, setItemToDelete] = useState<{ id: string; name: string } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showReceiptConfetti, setShowReceiptConfetti] = useState(false);
   const receiptContainerRef = useRef<HTMLDivElement>(null);
   const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevInitialItemsRef = useRef<SaleItem[]>(initialItems);
@@ -133,6 +134,36 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
       }
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (!completedTx) return;
+    const scrollToTop = () => {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      let node: HTMLElement | null = document.getElementById('sale-success-full-page');
+      while (node) {
+        if (node.scrollTop > 0) node.scrollTop = 0;
+        node = node.parentElement;
+      }
+    };
+    scrollToTop();
+    const rafId = requestAnimationFrame(scrollToTop);
+    return () => cancelAnimationFrame(rafId);
+  }, [completedTx]);
+
+  useEffect(() => {
+    if (!completedTx) {
+      setShowReceiptConfetti(false);
+      return;
+    }
+    const mountTimer = setTimeout(() => setShowReceiptConfetti(true), 1150);
+    const unmountTimer = setTimeout(() => setShowReceiptConfetti(false), 7150);
+    return () => {
+      clearTimeout(mountTimer);
+      clearTimeout(unmountTimer);
+    };
+  }, [completedTx]);
 
   const handleDownloadReceipt = async () => {
     if (!completedTx || isDownloading) return;
@@ -425,80 +456,142 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   // FULL PAGE DIGITAL RECEIPT VIEW UPON COMPLETION
   if (completedTx) {
     return (
-      <motion.div
-        id="sale-success-full-page"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-[430px] mx-auto min-h-[100dvh] bg-[#F7F9FB] flex flex-col"
-      >
-        {/* Sticky Top Header with Back Button */}
-        <header
-          className="sticky top-0 z-30 w-full bg-[#F7F9FB]/95 backdrop-blur-md border-b border-transparent select-none px-4 py-3 flex-shrink-0"
-          style={{
-            paddingTop: 'calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 10px)',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
-          }}
+      <>
+        {showReceiptConfetti && <ConfettiExplosion />}
+        <motion.div
+          id="sale-success-full-page"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
+          className="w-full max-w-[430px] mx-auto min-h-[100dvh] bg-[#F7F9FB] flex flex-col [overflow-anchor:none]"
         >
-          <button
-            id="btn-receipt-back-to-home"
-            type="button"
-            onClick={onCancelSale}
-            className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 transition-all cursor-pointer flex items-center gap-1.5"
-            aria-label="Back"
+          {/* Sticky Top Header with Back Button & Download Receipt Button */}
+          <header
+            className="sticky top-0 z-30 w-full bg-[#F7F9FB]/95 backdrop-blur-md border-b border-transparent select-none px-5 py-3 flex-shrink-0 flex items-center justify-between gap-2"
+            style={{
+              paddingTop: 'calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 10px)',
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
+            }}
           >
-            <ArrowLeft size={22} strokeWidth={2.2} />
-            <span className="text-[15px] font-semibold text-[#202522]">Back</span>
-          </button>
-        </header>
+            <button
+              id="btn-receipt-back-to-home"
+              type="button"
+              onClick={onCancelSale}
+              className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 transition-all cursor-pointer flex items-center justify-center rounded-full hover:bg-black/5"
+              aria-label="Back"
+            >
+              <ArrowLeft size={24} strokeWidth={2.2} />
+            </button>
 
-        <div
-          className="px-4 pt-2 pb-8 flex-1 flex flex-col justify-between"
-          style={{
-            paddingBottom: 'calc(2rem + env(safe-area-inset-bottom, 0px))',
-          }}
-        >
-          {/* Printable / Downloadable Receipt Ticket with Full Product Breakdown */}
-          <div ref={receiptContainerRef} className="w-full flex-1 flex flex-col justify-start pb-2">
-            <ReceiptTicketCard
-              transaction={completedTx}
-              cashTendered={completedTx.cashTendered}
-              changeAmount={completedTx.changeAmount ?? 0}
-              storeName={storeName || completedTx.storeName}
-              tinNumber={tinNumber || completedTx.tinNumber}
-              currencySymbol={currencySymbol}
-              showAllProducts={true}
-            />
-          </div>
-
-          {/* Bottom Download Receipt Action - Guaranteed no overlap with ticket */}
-          <div
-            className="pt-6 pb-2 w-full flex-shrink-0 mt-4"
-            style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}
-          >
             <button
               id="btn-download-receipt"
               type="button"
               onClick={handleDownloadReceipt}
               disabled={isDownloading}
-              className="w-full h-13 bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[15.5px] font-semibold rounded-full flex items-center justify-center gap-2.5 cursor-pointer shadow-[0_4px_16px_rgba(47,125,50,0.28)] active:scale-[0.98] transition-all disabled:opacity-75 select-none"
               aria-label="Download receipt"
+              title="Download receipt"
+              className="h-11 px-3.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-65 shrink-0 select-none"
             >
               {isDownloading ? (
-                <>
-                  <Loader2 size={19} className="animate-spin" />
-                  <span>Downloading receipt...</span>
-                </>
+                <Loader2 size={16} strokeWidth={2.4} className="animate-spin shrink-0" />
               ) : (
-                <>
-                  <Download size={19} strokeWidth={2.2} />
-                  <span>Download receipt</span>
-                </>
+                <Download size={16} strokeWidth={2.4} className="shrink-0" />
               )}
+              <img
+                src="/assets/aistudio/1000103619_e490fd5d.webp"
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                decoding="async"
+                className="w-[24px] h-[24px] object-contain pointer-events-none select-none shrink-0"
+              />
             </button>
+          </header>
+
+          <div
+            className="pt-1 pb-10 flex-1 flex flex-col justify-start relative z-10"
+            style={{
+              paddingBottom: 'calc(2.5rem + env(safe-area-inset-bottom, 0px))',
+            }}
+          >
+            {/* Layered Receipt Printer Slot + Feeding Receipt Ticket */}
+            <div className="w-full flex-1 flex flex-col justify-start pb-2">
+              <div className="relative w-full max-w-[426px] mx-auto">
+                {/* 4-sided soft ambient shadow matching the exact outer bezel silhouette */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 inset-x-0 aspect-[3344/960] z-0"
+                >
+                  <div className="absolute left-[4%] right-[4.5%] top-[11.6%] bottom-[25.5%] rounded-[18px] shadow-[0_0_24px_rgba(20,24,22,0.34),0_6px_18px_rgba(0,0,0,0.2)]" />
+                </div>
+
+                {/* Layer 1 (Back): Full printer housing, recessed dark slot, lower lip & soft shadow */}
+                <div className="relative w-full aspect-[3344/960] z-0">
+                  <img
+                    src="/assets/aistudio/1000103601_7cb5009f.webp"
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className="w-full h-full object-fill select-none pointer-events-none block"
+                  />
+                </div>
+
+                {/* Layer 2 (Middle): Clipped paper feed window starting exactly at slot mouth (36.2% of image height) */}
+                <div
+                  className="relative z-10 -mt-[18.32%] w-full"
+                  style={{ clipPath: 'inset(0 -100px -100px -100px)' }}
+                >
+                  {/* Subtle inner mouth shadow cast onto the emerging paper */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-0 left-[10.5%] w-[78.5%] h-6 bg-gradient-to-b from-black/30 via-black/10 to-transparent z-20"
+                  />
+
+                  <motion.div
+                    initial={{ y: '-100%' }}
+                    animate={{ y: '0%' }}
+                    transition={{
+                      delay: 0.16,
+                      duration: 1.55,
+                      ease: [0.3, 0.55, 0.35, 1],
+                    }}
+                    className="ml-[10.5%] w-[78.5%] relative z-10 will-change-transform"
+                  >
+                    <div ref={receiptContainerRef} className="w-full">
+                      <ReceiptTicketCard
+                        transaction={completedTx}
+                        cashTendered={completedTx.cashTendered}
+                        changeAmount={completedTx.changeAmount ?? 0}
+                        storeName={storeName || completedTx.storeName}
+                        tinNumber={tinNumber || completedTx.tinNumber}
+                        currencySymbol={currencySymbol}
+                        showAllProducts={true}
+                        enableConfetti={false}
+                        flatTop={true}
+                      />
+                    </div>
+                  </motion.div>
+                </div>
+
+                {/* Layer 3 (Front): Top outer bezel + brushed silver cutter bar above the paper exit line */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute top-0 inset-x-0 aspect-[3344/960] z-20"
+                  style={{ clipPath: 'inset(0 0 63.8% 0)' }}
+                >
+                  <img
+                    src="/assets/aistudio/1000103601_7cb5009f.webp"
+                    alt=""
+                    draggable={false}
+                    className="w-full h-full object-fill block"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-      </motion.div>
+        </motion.div>
+      </>
     );
   }
 
@@ -522,20 +615,20 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
         }}
       >
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               id="btn-back-to-home"
               type="button"
               onClick={handleBackToProducts}
-              className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] flex items-center justify-center transition-colors cursor-pointer"
+              className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 flex items-center justify-center transition-all cursor-pointer rounded-full hover:bg-black/5 shrink-0"
               aria-label="Back to products"
             >
-              <ArrowLeft size={22} />
+              <ArrowLeft size={24} strokeWidth={2.2} />
             </button>
-            <div>
+            <div className="min-w-0">
               <h1
                 id="active-sale-page-title"
-                className="text-[24px] sm:text-[26px] font-bold text-[#202522] tracking-tight leading-tight"
+                className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] leading-tight truncate"
               >
                 Sale Checkout
               </h1>
@@ -548,7 +641,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
               id="btn-scan-more-header"
               type="button"
               onClick={handleOpenScannerToAdd}
-              className="h-9 px-3 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+              className="h-9 px-3 rounded-full bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
               title="Add products"
             >
               <Camera size={15} />
@@ -583,7 +676,13 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
               className="py-10 text-center flex flex-col items-center"
             >
               <div className="w-36 h-24 sm:w-44 sm:h-28 rounded-full bg-white border border-[#E1E6E2] shadow-[0_6px_24px_rgba(32,37,34,0.06)] flex items-center justify-center mb-3.5 select-none pointer-events-none p-2">
-                <ShoppingCart size={36} className="text-[#2F7D32]" strokeWidth={2} />
+                <img
+                  src="/assets/aistudio/1000103620_7254759b.webp"
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="w-16 h-16 sm:w-20 sm:h-20 object-contain select-none pointer-events-none block"
+                />
               </div>
               <p className="text-[15px] font-semibold text-[#202522]">
                 No products in sale yet
@@ -695,7 +794,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                             type="button"
                             onClick={() => handleUpdateQuantity(item.productId, 1)}
                             disabled={!prod || prod.stock <= 0 || item.quantity >= prod.stock}
-                            className="w-7 h-7 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                            className="w-7 h-7 rounded-full bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white flex items-center justify-center active:scale-95 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                             aria-label="Increase quantity"
                           >
                             <Plus size={13} strokeWidth={2.2} />
@@ -731,7 +830,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                 <span className="text-[13.5px] font-semibold text-[#202522]">
                   Total Due
                 </span>
-                <span className="text-[14px] font-bold text-[#2F7D32] tabular-nums">
+                <span className="text-[14px] font-bold text-[#00A652] tabular-nums">
                   {formatCurrency(total)}
                 </span>
               </div>
@@ -800,7 +899,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                           aria-hidden="true"
                           className={`w-6 h-6 rounded-full shrink-0 flex items-center justify-center transition-colors duration-150 ${
                             isSelected
-                              ? 'bg-[#2F7D32] text-white'
+                              ? 'bg-[#00A652] text-white'
                               : 'bg-white border-[1.75px] border-[#C6D0C8]'
                           }`}
                         >
@@ -874,7 +973,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                                   </span>
                                   <span
                                     className={`tabular-nums font-bold text-[14.5px] ${
-                                      isShortCash ? 'text-[#D94841]' : 'text-[#2F7D32]'
+                                      isShortCash ? 'text-[#D94841]' : 'text-[#00A652]'
                                     }`}
                                   >
                                     {isShortCash
@@ -900,7 +999,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                 type="button"
                 onClick={handleFinalizeSale}
                 disabled={isSubmitting || isInvalidCash || isShortCash || hasInvalidStock || cart.length === 0}
-                className="w-full h-12 bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-bold rounded-full flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all"
+                className="w-full h-12 bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-bold rounded-full flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all"
               >
                 {isSubmitting && <Loader2 size={17} className="animate-spin" />}
                 <span>{isSubmitting ? 'Completing...' : 'Complete Sale'}</span>

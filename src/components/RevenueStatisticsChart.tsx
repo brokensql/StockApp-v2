@@ -312,12 +312,12 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
                 onTimeframeChange(tf);
                 setSelectedIndex(null);
               }}
-              className="relative py-1.5 text-[13px] rounded-full transition-colors cursor-pointer select-none text-center whitespace-nowrap"
+              className="relative py-2.5 flex items-center justify-center text-[13.5px] rounded-full transition-colors cursor-pointer select-none text-center whitespace-nowrap"
             >
               {isActive && (
                 <motion.div
                   layoutId="activeTimeframePill"
-                  className="absolute inset-0 bg-[#2F7D32] rounded-full shadow-[0_2px_8px_rgba(47,125,50,0.25)]"
+                  className="absolute inset-0 bg-[#00A652] rounded-full shadow-[0_2px_8px_rgba(0,166,82,0.25)]"
                   transition={{ type: 'spring', stiffness: 450, damping: 35 }}
                 />
               )}
@@ -340,20 +340,9 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
         {/* Card Header: Headline Total (or Selected Bar) */}
         <div className="mb-5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[12.5px] font-medium text-[#68716C] truncate">
-                {displayTitle}
-              </span>
-              {selectedPoint && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedIndex(null)}
-                  className="text-[11.5px] font-medium text-[#2F7D32] hover:underline cursor-pointer shrink-0"
-                >
-                  Show total
-                </button>
-              )}
-            </div>
+            <span className="text-[12.5px] font-medium text-[#68716C] truncate">
+              {displayTitle}
+            </span>
             <span
               id="revenue-date-range-text"
               className="text-[11.5px] font-medium text-[#8E9791] text-right shrink-0 tabular-nums"
@@ -369,12 +358,11 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
           {hasCompareBase && (
             <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-medium tabular-nums">
               {isUp ? (
-                <TrendingUp size={13.5} strokeWidth={2.2} className="text-[#2F7D32] shrink-0" />
+                <TrendingUp size={13.5} strokeWidth={2.2} className="text-[#00A652] shrink-0" />
               ) : (
                 <TrendingDown size={13.5} strokeWidth={2.2} className="text-[#D94841] shrink-0" />
               )}
-              <span className={isUp ? 'text-[#2F7D32]' : 'text-[#D94841]'}>
-                {isUp ? '+' : '-'}
+              <span className={isUp ? 'text-[#00A652]' : 'text-[#D94841]'}>
                 {diffPct}% vs previous {timeframe}
               </span>
             </div>
@@ -429,10 +417,10 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
                         pt.currentValue === 0
                           ? 'bg-[#EAEFEA]'
                           : isHighlighted
-                          ? 'bg-[#2F7D32]'
+                          ? 'bg-[#00A652]'
                           : selectedIndex !== null
                           ? 'bg-[#DCE5DD]'
-                          : 'bg-[#81B783]/45';
+                          : 'bg-[#66CA97]/45';
 
                       return (
                         <button
@@ -451,9 +439,9 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
                               delay: idx * 0.03,
                               ease: [0.16, 1, 0.3, 1],
                             }}
-                            className={`w-full max-w-[30px] rounded-t-lg transition-colors duration-150 origin-bottom ${barColor} ${
+                            className={`w-full max-w-[30px] rounded-t-full transition-colors duration-150 origin-bottom ${barColor} ${
                               pt.currentValue > 0 && !isHighlighted
-                                ? 'group-hover:bg-[#81B783]'
+                                ? 'group-hover:bg-[#66CA97]'
                                 : ''
                             }`}
                             style={{

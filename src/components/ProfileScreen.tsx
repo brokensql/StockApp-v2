@@ -259,7 +259,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploadingPhoto}
             aria-label="Change store photo"
-            className="w-[88px] h-[88px] rounded-full bg-[#E8F3E8] ring-4 ring-white shadow-[0_8px_24px_rgba(47,125,50,0.14)] overflow-hidden flex items-center justify-center text-[#2F7D32] transition-transform active:scale-95 cursor-pointer relative group focus-visible:outline-none focus-visible:ring-[#2F7D32]"
+            className="w-[88px] h-[88px] rounded-full bg-[#E6F6EE] ring-4 ring-white shadow-[0_8px_24px_rgba(0,166,82,0.14)] overflow-hidden flex items-center justify-center text-[#00A652] transition-transform active:scale-95 cursor-pointer relative group focus-visible:outline-none focus-visible:ring-[#00A652]"
           >
             {formData.avatarUrl ? (
               <img
@@ -269,9 +269,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 className="w-full h-full object-cover select-none"
               />
             ) : (
-              <Store size={36} strokeWidth={1.8} className="text-[#2F7D32]" />
+              <Store size={36} strokeWidth={1.8} className="text-[#00A652]" />
             )}
-            <div className="absolute inset-0 bg-[#2F7D32]/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+            <div className="absolute inset-0 bg-[#00A652]/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
               <Camera size={20} className="text-white" />
             </div>
           </button>
@@ -281,7 +281,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploadingPhoto}
             aria-label="Upload store photo"
-            className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#2F7D32] hover:bg-[#256B29] text-white flex items-center justify-center shadow-sm ring-2 ring-white cursor-pointer transition-colors active:scale-95"
+            className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-[#00A652] hover:bg-[#008E46] text-white flex items-center justify-center shadow-sm ring-2 ring-white cursor-pointer transition-colors active:scale-95"
           >
             {isUploadingPhoto ? (
               <Loader2 size={13} className="animate-spin" />
@@ -317,7 +317,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <div className="min-w-0 flex-1">
                     <label
                       htmlFor="profile-store-name-input"
-                      className="text-[11.5px] font-medium text-[#2F7D32] block mb-1"
+                      className="text-[11.5px] font-medium text-[#00A652] block mb-1"
                     >
                       Store name
                     </label>
@@ -331,7 +331,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         if (e.key === 'Enter') handleSaveField('storeName');
                         if (e.key === 'Escape') setEditingField(null);
                       }}
-                      className="w-full bg-transparent border-b-[1.5px] border-[#2F7D32] pb-1 text-[14.5px] font-semibold text-[#202522] focus:outline-none placeholder:text-[#929A95]"
+                      className="w-full bg-transparent border-b-[1.5px] border-[#00A652] pb-1 text-[14.5px] font-semibold text-[#202522] focus:outline-none placeholder:text-[#929A95]"
                       placeholder="Enter store name"
                     />
                   </div>
@@ -346,7 +346,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSaveField('storeName')}
-                      className="h-9 px-3.5 bg-[#2F7D32] hover:bg-[#256B29] text-white text-[12.5px] font-semibold rounded-xl active:scale-95 transition-all cursor-pointer"
+                      className="h-9 px-3.5 bg-[#00A652] hover:bg-[#008E46] text-white text-[12.5px] font-semibold rounded-xl active:scale-95 transition-all cursor-pointer"
                     >
                       Save
                     </button>
@@ -365,7 +365,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => handleStartEdit('storeName')}
-                    className="h-9 px-3 text-[13px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
+                    className="h-9 px-3 text-[13px] font-semibold text-[#00A652] hover:bg-[#E6F6EE] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
                   >
                     Edit
                   </button>
@@ -380,7 +380,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <div className="min-w-0 flex-1">
                     <label
                       htmlFor="profile-owner-name-input"
-                      className="text-[11.5px] font-medium text-[#2F7D32] block mb-1"
+                      className="text-[11.5px] font-medium text-[#00A652] block mb-1"
                     >
                       Owner
                     </label>
@@ -394,7 +394,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         if (e.key === 'Enter') handleSaveField('ownerName');
                         if (e.key === 'Escape') setEditingField(null);
                       }}
-                      className="w-full bg-transparent border-b-[1.5px] border-[#2F7D32] pb-1 text-[14.5px] font-semibold text-[#202522] focus:outline-none placeholder:text-[#929A95]"
+                      className="w-full bg-transparent border-b-[1.5px] border-[#00A652] pb-1 text-[14.5px] font-semibold text-[#202522] focus:outline-none placeholder:text-[#929A95]"
                       placeholder="Enter owner name"
                     />
                   </div>
@@ -409,7 +409,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSaveField('ownerName')}
-                      className="h-9 px-3.5 bg-[#2F7D32] hover:bg-[#256B29] text-white text-[12.5px] font-semibold rounded-xl active:scale-95 transition-all cursor-pointer"
+                      className="h-9 px-3.5 bg-[#00A652] hover:bg-[#008E46] text-white text-[12.5px] font-semibold rounded-xl active:scale-95 transition-all cursor-pointer"
                     >
                       Save
                     </button>
@@ -428,7 +428,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => handleStartEdit('ownerName')}
-                    className="h-9 px-3 text-[13px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
+                    className="h-9 px-3 text-[13px] font-semibold text-[#00A652] hover:bg-[#E6F6EE] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
                   >
                     Edit
                   </button>
@@ -443,7 +443,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <div className="min-w-0 flex-1">
                     <label
                       htmlFor="profile-business-type-select"
-                      className="text-[11.5px] font-medium text-[#2F7D32] block mb-1"
+                      className="text-[11.5px] font-medium text-[#00A652] block mb-1"
                     >
                       Business type
                     </label>
@@ -464,7 +464,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                         setEditingField(null);
                         toast.success('Business type updated');
                       }}
-                      className="w-full bg-transparent border-b-[1.5px] border-[#2F7D32] pb-1 text-[14.5px] font-semibold text-[#202522] focus:outline-none cursor-pointer"
+                      className="w-full bg-transparent border-b-[1.5px] border-[#00A652] pb-1 text-[14.5px] font-semibold text-[#202522] focus:outline-none cursor-pointer"
                     >
                       {BUSINESS_TYPES.map((type) => (
                         <option key={type} value={type}>
@@ -477,7 +477,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => setEditingField(null)}
-                      className="h-9 px-3 text-[12.5px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl transition-colors cursor-pointer"
+                      className="h-9 px-3 text-[12.5px] font-semibold text-[#00A652] hover:bg-[#E6F6EE] rounded-xl transition-colors cursor-pointer"
                     >
                       Done
                     </button>
@@ -496,7 +496,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => handleStartEdit('businessType')}
-                    className="h-9 px-3 text-[13px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
+                    className="h-9 px-3 text-[13px] font-semibold text-[#00A652] hover:bg-[#E6F6EE] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
                   >
                     Edit
                   </button>
@@ -512,14 +512,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <label
                         htmlFor="profile-tin-input"
-                        className="text-[11.5px] font-medium text-[#2F7D32] truncate"
+                        className="text-[11.5px] font-medium text-[#00A652] truncate"
                       >
                         TIN number
                       </label>
                       <span
                         className={`text-[11px] font-mono tabular-nums ${
                           tempValue.replace(/\D/g, '').length >= 12
-                            ? 'text-[#2F7D32] font-semibold'
+                            ? 'text-[#00A652] font-semibold'
                             : 'text-[#68716C]'
                         }`}
                       >
@@ -537,7 +537,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSaveField('tinNumber')}
-                        className="h-9 px-3.5 bg-[#2F7D32] hover:bg-[#256B29] text-white text-[12.5px] font-semibold rounded-xl active:scale-95 transition-all cursor-pointer"
+                        className="h-9 px-3.5 bg-[#00A652] hover:bg-[#008E46] text-white text-[12.5px] font-semibold rounded-xl active:scale-95 transition-all cursor-pointer"
                       >
                         Save
                       </button>
@@ -567,7 +567,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                       if (e.key === 'Enter') handleSaveField('tinNumber');
                       if (e.key === 'Escape') setEditingField(null);
                     }}
-                    className="w-full bg-transparent border-b-[1.5px] border-[#2F7D32] pb-1 pt-0.5 text-[14.5px] font-semibold font-mono tracking-wide text-[#202522] tabular-nums focus:outline-none placeholder:text-[#929A95]"
+                    className="w-full bg-transparent border-b-[1.5px] border-[#00A652] pb-1 pt-0.5 text-[14.5px] font-semibold font-mono tracking-wide text-[#202522] tabular-nums focus:outline-none placeholder:text-[#929A95]"
                     placeholder="000-000-000-000"
                   />
 
@@ -603,7 +603,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => handleStartEdit('tinNumber')}
-                    className="h-9 px-3 text-[13px] font-semibold text-[#2F7D32] hover:bg-[#E8F3E8] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
+                    className="h-9 px-3 text-[13px] font-semibold text-[#00A652] hover:bg-[#E6F6EE] rounded-xl active:scale-95 transition-all cursor-pointer shrink-0"
                   >
                     {formData.tinNumber ? 'Edit' : 'Add'}
                   </button>
@@ -625,10 +625,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               type="button"
               onClick={handleExportBackup}
               disabled={isExporting}
-              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#E8F3E8]/45 active:bg-[#E8F3E8]/80 transition-colors cursor-pointer disabled:opacity-60 text-left"
+              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#E6F6EE]/45 active:bg-[#E6F6EE]/80 transition-colors cursor-pointer disabled:opacity-60 text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-full bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shrink-0">
                   {isExporting ? (
                     <Loader2 size={18} className="animate-spin" />
                   ) : (
@@ -652,10 +652,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               type="button"
               onClick={() => restoreFileInputRef.current?.click()}
               disabled={isRestoring}
-              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#E8F3E8]/45 active:bg-[#E8F3E8]/80 transition-colors cursor-pointer disabled:opacity-60 text-left"
+              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#E6F6EE]/45 active:bg-[#E6F6EE]/80 transition-colors cursor-pointer disabled:opacity-60 text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-full bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shrink-0">
                   {isRestoring ? (
                     <Loader2 size={18} className="animate-spin" />
                   ) : (
@@ -678,10 +678,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <button
               type="button"
               onClick={() => setShowHealthModal(true)}
-              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#E8F3E8]/45 active:bg-[#E8F3E8]/80 transition-colors cursor-pointer text-left"
+              className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 hover:bg-[#E6F6EE]/45 active:bg-[#E6F6EE]/80 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-full bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shrink-0">
                   <ShieldCheck size={18} strokeWidth={2.1} />
                 </div>
                 <div className="min-w-0">
@@ -741,7 +741,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   type="button"
                   onClick={() => setShowRestoreBackupReminder(true)}
                   disabled={isRestoring}
-                  className="flex-1 h-10 rounded-xl bg-[#2F7D32] hover:bg-[#256B29] text-white text-[13px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  className="flex-1 h-10 rounded-xl bg-[#00A652] hover:bg-[#008E46] text-white text-[13px] font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   {isRestoring ? (
                     <>

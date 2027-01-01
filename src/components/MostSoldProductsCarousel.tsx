@@ -207,7 +207,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
             <div className="text-[28px] sm:text-[30px] font-bold text-[#191D1A] tracking-tight leading-none tabular-nums">
               0 sold
             </div>
-            <div className="mt-2 inline-flex items-center px-2.5 py-1 rounded-full bg-[#E8F3E8] text-[#2F7D32] text-[12px] font-semibold tabular-nums">
+            <div className="mt-2 inline-flex items-center px-2.5 py-1 rounded-full bg-[#E6F6EE] text-[#00A652] text-[12px] font-semibold tabular-nums">
               <span>0% share</span>
             </div>
           </div>
@@ -271,7 +271,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
                   </div>
                   <div
                     title={item.trendLabel}
-                    className="mt-2 inline-flex items-center px-2.5 py-1 rounded-full bg-[#E8F3E8] text-[#2F7D32] text-[12px] font-semibold tabular-nums"
+                    className="mt-2 inline-flex items-center px-2.5 py-1 rounded-full bg-[#E6F6EE] text-[#00A652] text-[12px] font-semibold tabular-nums"
                   >
                     <span>{item.percentage}% share</span>
                   </div>
@@ -294,7 +294,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
                         >
                           {isActive && (
                             <div
-                              className="w-full rounded-full bg-[#2F7D32] transition-all duration-300"
+                              className="w-full rounded-full bg-[#00A652] transition-all duration-300"
                               style={{ height: `${heightPct}%` }}
                             />
                           )}

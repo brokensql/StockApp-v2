@@ -105,7 +105,7 @@ function generateCanvasReceipt(
   const iconSize = 72;
 
   // Draw App Icon
-  ctx.fillStyle = '#2F7D32';
+  ctx.fillStyle = '#00A652';
   ctx.font = 'bold 44px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

@@ -378,15 +378,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   id="btn-back-to-shelves"
                   type="button"
                   onClick={handleBackToShelves}
-                  className="p-1.5 -ml-1.5 text-[#202522] hover:text-[#68716C] active:scale-95 transition-all cursor-pointer flex items-center justify-center rounded-full hover:bg-black/5 shrink-0 min-h-[40px] min-w-[40px]"
+                  className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 transition-all cursor-pointer flex items-center justify-center rounded-full hover:bg-black/5 shrink-0 min-h-[40px] min-w-[40px]"
                   aria-label="Back to boxes"
                 >
-                  <ArrowLeft size={22} strokeWidth={2.2} />
+                  <ArrowLeft size={24} strokeWidth={2.2} />
                 </button>
                 <div className="min-w-0">
                   <h1
                     id="page-header-title"
-                    className="text-[22px] sm:text-[24px] font-bold text-[#202522] tracking-[-0.02em] leading-tight truncate"
+                    className="text-[24px] sm:text-[26px] font-bold text-[#202522] tracking-[-0.02em] leading-tight truncate"
                   >
                     {activeShelf.name}
                   </h1>
@@ -479,7 +479,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       {isActive && (
                         <motion.span
                           layoutId="inventory-view-active-bg"
-                          className="absolute inset-0 bg-[#2F7D32] rounded-[6px] shadow-2xs"
+                          className="absolute inset-0 bg-[#00A652] rounded-[6px] shadow-2xs"
                           transition={{ type: 'tween', ease: [0.25, 0.1, 0.25, 1], duration: 0.18 }}
                         />
                       )}
@@ -511,7 +511,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     ? `Search in ${activeShelf.name}...`
                     : 'Search products...'
                 }
-                className={`w-full h-12 sm:h-12.5 pl-11.5 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all ${
+                className={`w-full h-12 sm:h-12.5 pl-11.5 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all ${
                   viewMode === 'all' ? 'pr-22' : 'pr-11'
                 }`}
               />
@@ -533,7 +533,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     onClick={() => setIsShelfFilterOpen(true)}
                     className={`w-9 h-9 rounded-full flex items-center justify-center transition-all cursor-pointer relative ${
                       selectedShelves.length > 0 || isShelfFilterOpen
-                        ? 'bg-[#2F7D32] text-white shadow-xs'
+                        ? 'bg-[#00A652] text-white shadow-xs'
                         : 'text-[#68716C] hover:text-[#202522] hover:bg-[#F2F4F2]'
                     }`}
                     aria-label="Filter by boxes"
@@ -586,7 +586,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     {isSelected && (
                       <motion.div
                         layoutId="inventory-filter-active-pill"
-                        className="absolute -inset-px bg-[#2F7D32] rounded-full shadow-xs"
+                        className="absolute -inset-px bg-[#00A652] rounded-full shadow-xs"
                         transition={{
                           type: 'tween',
                           ease: [0.25, 0.1, 0.25, 1],
@@ -631,7 +631,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setIsCreateShelfOpen(true)}
-                className="h-10 px-4 bg-[#2F7D32] hover:bg-[#256B29] text-white text-[13.5px] font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="h-10 px-4 bg-[#00A652] hover:bg-[#008E46] text-white text-[13.5px] font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Plus size={16} strokeWidth={2.4} />
                 <span>Create box</span>
@@ -654,7 +654,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   const ok = await onAddShelf(trimmed);
                   if (ok) setSearchQuery('');
                 }}
-                className="h-10 px-4 rounded-xl bg-[#2F7D32] text-white text-[13.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#256B29] transition-colors"
+                className="h-10 px-4 rounded-xl bg-[#00A652] text-white text-[13.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#008E46] transition-colors"
               >
                 <FolderPlus size={15} />
                 <span>Create &ldquo;{searchQuery.trim()}&rdquo;</span>
@@ -767,7 +767,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               <button
                 type="button"
                 onClick={handleOpenAddModal}
-                className="h-10 px-4 bg-[#2F7D32] hover:bg-[#256B29] text-white text-[13.5px] font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="h-10 px-4 bg-[#00A652] hover:bg-[#008E46] text-white text-[13.5px] font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Plus size={16} strokeWidth={2.4} />
                 <span>
@@ -909,7 +909,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 whileTap={{ scale: 0.92 }}
                 whileHover={{ scale: 1.05 }}
                 onClick={handleOpenAddModal}
-                className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white flex items-center justify-center shadow-[0_6px_22px_rgba(47,125,50,0.4)] transition-colors cursor-pointer border border-white/20 focus-visible:outline-none focus:ring-2 focus:ring-[#2F7D32] focus:ring-offset-2"
+                className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white flex items-center justify-center shadow-[0_6px_22px_rgba(0,166,82,0.4)] transition-colors cursor-pointer border border-white/20 focus-visible:outline-none focus:ring-2 focus:ring-[#00A652] focus:ring-offset-2"
                 aria-label={
                   isInsideShelf && activeShelf
                     ? `Add product to ${activeShelf.name}`
@@ -967,7 +967,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   onClick={() => setSelectedShelves([])}
                   className={`w-full px-3.5 py-2.5 rounded-2xl text-[13.5px] font-medium transition-all cursor-pointer flex items-center justify-between ${
                     selectedShelves.length === 0
-                      ? 'bg-[#2F7D32] text-white font-semibold shadow-xs'
+                      ? 'bg-[#00A652] text-white font-semibold shadow-xs'
                       : 'bg-[#F7F9FB] hover:bg-[#F2F4F2] text-[#202522] border border-[#DEE3DE]/60'
                   }`}
                 >
@@ -975,7 +975,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     <div
                       className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
                         selectedShelves.length === 0
-                          ? 'bg-white text-[#2F7D32]'
+                          ? 'bg-white text-[#00A652]'
                           : 'border border-[#DEE3DE] bg-white'
                       }`}
                     >
@@ -1004,7 +1004,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       onClick={() => handleToggleShelfFilter(shelf.name)}
                       className={`w-full px-3.5 py-2.5 rounded-2xl text-[13.5px] font-medium transition-all cursor-pointer flex items-center justify-between ${
                         isSelected
-                          ? 'bg-[#2F7D32] text-white font-semibold shadow-xs'
+                          ? 'bg-[#00A652] text-white font-semibold shadow-xs'
                           : 'bg-[#F7F9FB] hover:bg-[#F2F4F2] text-[#202522] border border-[#DEE3DE]/60'
                       }`}
                     >
@@ -1012,7 +1012,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                         <div
                           className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
                             isSelected
-                              ? 'bg-white text-[#2F7D32]'
+                              ? 'bg-white text-[#00A652]'
                               : 'border border-[#DEE3DE] bg-white'
                           }`}
                         >
@@ -1052,7 +1052,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsShelfFilterOpen(false)}
-                  className="px-5 py-2 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[13px] font-bold shadow-[0_4px_14px_rgba(47,125,50,0.2)] transition-all cursor-pointer shrink-0"
+                  className="px-5 py-2 rounded-full bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[13px] font-bold shadow-[0_4px_14px_rgba(0,166,82,0.2)] transition-all cursor-pointer shrink-0"
                 >
                   Done
                 </button>

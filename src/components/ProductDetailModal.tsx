@@ -530,12 +530,12 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     onDragLeave={handleDragLeave}
                     className={`relative w-48 h-48 aspect-square border-2 border-dashed rounded-2xl p-3 flex flex-col items-center justify-center text-center transition-all ${
                       isDraggingOver
-                        ? 'border-[#2F7D32] bg-[#E8F3E8]'
+                        ? 'border-[#00A652] bg-[#E6F6EE]'
                         : 'border-[#E1E6E2] bg-[#FAFBFB]'
                     }`}
                   >
                     {isCompressingImage ? (
-                      <div className="flex flex-col items-center gap-2 py-3 text-[#2F7D32]">
+                      <div className="flex flex-col items-center gap-2 py-3 text-[#00A652]">
                         <Loader2 size={22} className="animate-spin" />
                         <span className="text-[12px] font-medium">Optimizing...</span>
                       </div>
@@ -544,7 +544,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         <button
                           type="button"
                           onClick={triggerCamera}
-                          className="w-36 h-9.5 px-3 rounded-xl bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs whitespace-nowrap"
+                          className="w-36 h-9.5 px-3 rounded-xl bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs whitespace-nowrap"
                         >
                           <Camera size={15} strokeWidth={2.2} />
                           <span>Take picture</span>
@@ -552,7 +552,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="w-36 h-9.5 px-3 rounded-xl bg-white hover:bg-[#E8F3E8]/30 text-[#2F7D32] border border-[#2F7D32]/40 hover:border-[#2F7D32] text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs whitespace-nowrap"
+                          className="w-36 h-9.5 px-3 rounded-xl bg-white hover:bg-[#E6F6EE]/30 text-[#00A652] border border-[#00A652]/40 hover:border-[#00A652] text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs whitespace-nowrap"
                         >
                           <Upload size={15} strokeWidth={2.2} />
                           <span>Upload image</span>
@@ -577,7 +577,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Canned Sardines 155g"
-                  className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#2F7D32] focus:ring-1 focus:ring-[#2F7D32]"
+                  className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652]"
                   autoFocus
                 />
               </div>
@@ -606,7 +606,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     }}
                     placeholder="Type a box or brand (e.g. Nestlé)"
                     autoComplete="off"
-                    className="w-full h-12 pl-3.5 pr-16 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#2F7D32] focus:ring-1 focus:ring-[#2F7D32] transition-colors"
+                    className="w-full h-12 pl-3.5 pr-16 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652] transition-colors"
                   />
                   <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
                     {category.length > 0 && (
@@ -663,7 +663,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                                   setCategory(trimmedCategory);
                                   setIsCategoryOpen(false);
                                 }}
-                                className="w-full flex items-center gap-2 px-3.5 py-2.5 text-[14.5px] font-medium text-[#2F7D32] hover:bg-[#E8F3E8] cursor-pointer transition-colors text-left"
+                                className="w-full flex items-center gap-2 px-3.5 py-2.5 text-[14.5px] font-medium text-[#00A652] hover:bg-[#E6F6EE] cursor-pointer transition-colors text-left"
                               >
                                 <Plus size={16} strokeWidth={2.5} className="flex-shrink-0" />
                                 <span className="truncate">
@@ -687,13 +687,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                                   }}
                                   className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-[15px] cursor-pointer transition-colors ${
                                     selected
-                                      ? 'bg-[#E8F3E8] text-[#202522] font-semibold'
+                                      ? 'bg-[#E6F6EE] text-[#202522] font-semibold'
                                       : 'text-[#202522] hover:bg-[#F4F6F4]'
                                   }`}
                                 >
                                   <span className="truncate">{shelfName}</span>
                                   {selected && (
-                                    <Check size={17} strokeWidth={2.5} className="text-[#2F7D32] flex-shrink-0" />
+                                    <Check size={17} strokeWidth={2.5} className="text-[#00A652] flex-shrink-0" />
                                   )}
                                 </button>
                               </li>
@@ -734,7 +734,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       value={originalPrice}
                       onChange={(e) => setOriginalPrice(e.target.value)}
                       placeholder="0.00"
-                      className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#2F7D32] focus:ring-1 focus:ring-[#2F7D32] tabular-nums"
+                      className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652] tabular-nums"
                     />
                   </div>
 
@@ -753,7 +753,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
                       placeholder="0.00"
-                      className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#2F7D32] focus:ring-1 focus:ring-[#2F7D32] tabular-nums"
+                      className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652] tabular-nums"
                     />
                   </div>
                 </div>
@@ -767,7 +767,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     return (
                       <p
                         className={`text-[11.5px] mt-1.5 tabular-nums font-medium ${
-                          diff >= 0 ? 'text-[#2F7D32]' : 'text-[#D94841]'
+                          diff >= 0 ? 'text-[#00A652]' : 'text-[#D94841]'
                         }`}
                       >
                         {diff >= 0 ? 'Profit' : 'Loss'}:{' '}
@@ -800,7 +800,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     value={stock}
                     onChange={(e) => setStock(e.target.value)}
                     placeholder="0"
-                    className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#2F7D32] focus:ring-1 focus:ring-[#2F7D32] tabular-nums"
+                    className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652] tabular-nums"
                   />
                 </div>
 
@@ -819,7 +819,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     value={threshold}
                     onChange={(e) => setThreshold(e.target.value)}
                     placeholder="5"
-                    className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#2F7D32] focus:ring-1 focus:ring-[#2F7D32] tabular-nums"
+                    className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652] tabular-nums"
                   />
                 </div>
               </div>
@@ -846,12 +846,12 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       readOnly
                       onClick={() => setIsBarcodeScannerOpen(true)}
                       placeholder="Scan to add"
-                      className="w-full h-12 pl-3.5 pr-10 bg-[#FAFBFB] hover:bg-[#F4F6F4] border border-[#E1E6E2] rounded-xl text-[14px] text-[#202522] placeholder:text-[#68716C]/60 cursor-pointer focus:outline-none focus:border-[#2F7D32] focus:ring-1 focus:ring-[#2F7D32] select-none transition-colors font-mono"
+                      className="w-full h-12 pl-3.5 pr-10 bg-[#FAFBFB] hover:bg-[#F4F6F4] border border-[#E1E6E2] rounded-xl text-[14px] text-[#202522] placeholder:text-[#68716C]/60 cursor-pointer focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652] select-none transition-colors font-mono"
                     />
                     <button
                       type="button"
                       onClick={() => setIsBarcodeScannerOpen(true)}
-                      className="absolute right-2 text-[#2F7D32] hover:bg-[#2F7D32]/10 p-1.5 rounded-lg transition-colors cursor-pointer"
+                      className="absolute right-2 text-[#00A652] hover:bg-[#00A652]/10 p-1.5 rounded-lg transition-colors cursor-pointer"
                       title="Scan barcode with camera or upload"
                     >
                       <ScanLine size={19} strokeWidth={2.3} />
@@ -862,11 +862,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
               {/* Existing product detection notice */}
               {matchingExistingProduct && !isEditing && (
-                <div className="p-3.5 bg-[#E8F3E8] border border-[#81B783] rounded-xl flex items-start gap-2.5 text-[13px] text-[#1E5A22]">
-                  <AlertCircle size={18} className="shrink-0 mt-0.5 text-[#2F7D32]" />
+                <div className="p-3.5 bg-[#E6F6EE] border border-[#66CA97] rounded-xl flex items-start gap-2.5 text-[13px] text-[#00773B]">
+                  <AlertCircle size={18} className="shrink-0 mt-0.5 text-[#00A652]" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="font-semibold text-[#1E5A22]">Existing product detected</p>
+                      <p className="font-semibold text-[#00773B]">Existing product detected</p>
                       <button
                         type="button"
                         onClick={() => {
@@ -883,13 +883,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                           setThreshold(matchingExistingProduct.lowStockThreshold.toString());
                           if (matchingExistingProduct.sku) setSku(matchingExistingProduct.sku);
                         }}
-                        className="text-[11px] font-semibold text-[#2F7D32] hover:text-[#256B29] underline cursor-pointer shrink-0"
+                        className="text-[11px] font-semibold text-[#00A652] hover:text-[#008E46] underline cursor-pointer shrink-0"
                       >
                         Load current info
                       </button>
                     </div>
-                    <p className="text-[12px] text-[#1E5A22] mt-1 leading-relaxed">
-                      "<span className="font-medium text-[#1E5A22]">{matchingExistingProduct.name}</span>"
+                    <p className="text-[12px] text-[#00773B] mt-1 leading-relaxed">
+                      "<span className="font-medium text-[#00773B]">{matchingExistingProduct.name}</span>"
                       {matchingExistingProduct.sku ? ` (${matchingExistingProduct.sku})` : ''} is already in your inventory.
                       Saving will update this product instead of creating a duplicate.
                     </p>
@@ -905,7 +905,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 <button
                   id="btn-save-product"
                   type="submit"
-                  className="w-full h-13 bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[15px] font-semibold rounded-xl flex items-center justify-center cursor-pointer transition-all shadow-[0_4px_14px_rgba(47,125,50,0.25)] active:scale-[0.99]"
+                  className="w-full h-13 bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[15px] font-semibold rounded-xl flex items-center justify-center cursor-pointer transition-all shadow-[0_4px_14px_rgba(0,166,82,0.25)] active:scale-[0.99]"
                 >
                   {isEditing
                     ? 'Save changes'

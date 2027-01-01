@@ -18,6 +18,7 @@ interface ReceiptTicketCardProps {
   tinNumber?: string;
   showAllProducts?: boolean;
   currencySymbol?: string;
+  flatTop?: boolean;
 }
 
 export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
@@ -33,6 +34,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
   tinNumber,
   showAllProducts = false,
   currencySymbol = '₱',
+  flatTop = false,
 }) => {
   const [showConfetti, setShowConfetti] = React.useState(false);
 
@@ -167,17 +169,31 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
         ) : (
           <>
             {/* Top Header Section */}
-            <div className={`${cardBgClass} rounded-t-[28px] pt-4 sm:pt-5 px-6 pb-2 text-center flex flex-col items-center`}>
+            <div
+              className={`${cardBgClass} ${
+                flatTop
+                  ? 'rounded-t-none pt-5 px-5 sm:px-6 pb-2'
+                  : 'rounded-t-[28px] pt-4 sm:pt-5 px-6 pb-2'
+              } text-center flex flex-col items-center`}
+            >
               {/* App's Icon Picture (enlarged, tight snug gap to store name) */}
               <img
                 src="/icon_192.png"
                 alt="App icon"
-                className="w-36 h-36 sm:w-40 sm:h-40 mx-auto object-contain select-none block"
+                className={`${
+                  flatTop
+                    ? 'w-32 h-32 sm:w-36 sm:h-36'
+                    : 'w-36 h-36 sm:w-40 sm:h-40'
+                } mx-auto object-contain select-none block`}
                 referrerPolicy="no-referrer"
               />
 
               {/* Store Name in place of Thank you (preserves original case, reduced gap directly under logo) */}
-              <h1 className="text-[22px] sm:text-[25px] font-extrabold text-[#202522] tracking-tight leading-tight line-clamp-2 select-none -mt-1 sm:-mt-1.5">
+              <h1
+                className={`${
+                  flatTop ? 'text-[21px] sm:text-[23px]' : 'text-[22px] sm:text-[25px]'
+                } font-extrabold text-[#202522] tracking-tight leading-tight line-clamp-2 select-none -mt-1 sm:-mt-1.5`}
+              >
                 {displayStoreName}
               </h1>
               {displayTIN && (
@@ -262,10 +278,10 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
             hideThankYou ? 'pb-1.5' : 'pb-2.5'
           } border-b border-[#F1F3F0]`}
         >
-          <span className="text-[11px] font-medium text-[#68716C]">
+          <span className="text-[11px] font-medium text-[#68716C] whitespace-nowrap">
             Date & time
           </span>
-          <span className="text-[12px] font-bold text-[#202522] tabular-nums">
+          <span className="text-[12px] font-bold text-[#202522] tabular-nums whitespace-nowrap">
             {formatReceiptDateTime(transaction.createdAt || transaction.timestamp)}
           </span>
         </div>
@@ -407,7 +423,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
         {/* Barcode Section */}
         <div className={`flex flex-col items-center justify-center ${hideThankYou ? 'pt-1 pb-1' : 'pt-2 pb-2'}`}>
           <svg
-            className={`w-56 sm:w-60 ${hideThankYou ? 'h-8 sm:h-9' : 'h-12'}`}
+            className={`w-56 sm:w-60 max-w-full ${hideThankYou ? 'h-8 sm:h-9' : 'h-12'}`}
             viewBox="0 0 240 46"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
@@ -467,13 +483,13 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
       {/* Exactly 6 Semi-Circle Holes along the bottom edge with 100% transparent cutout background */}
       <div className="flex items-stretch h-[18px] w-full select-none -mt-[1px]">
         {/* Far left corner segment */}
-        <div className={`flex-1 ${cardBgClass} rounded-bl-[24px]`} />
+        <div className={`flex-1 ${cardBgClass} ${flatTop ? 'rounded-bl-[18px]' : 'rounded-bl-[24px]'}`} />
 
         {Array.from({ length: 6 }).map((_, idx) => (
           <React.Fragment key={idx}>
             {/* Transparent Semi-Circle Hole Cutout SVG (Radius 16px, Diameter 32px) */}
             <svg
-              width="32"
+              width={flatTop ? 28 : 32}
               height="18"
               viewBox="0 0 32 18"
               className="flex-shrink-0"
@@ -490,7 +506,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
             {/* Segment between holes */}
             <div
               className={`flex-1 ${cardBgClass} ${
-                idx === 5 ? 'rounded-br-[24px]' : ''
+                idx === 5 ? (flatTop ? 'rounded-br-[18px]' : 'rounded-br-[24px]') : ''
               }`}
             />
           </React.Fragment>

@@ -102,7 +102,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
           >
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shrink-0">
                   {mode === 'create' ? <FolderPlus size={18} strokeWidth={2.1} /> : <Pencil size={17} strokeWidth={2.1} />}
                 </div>
                 <div className="min-w-0">
@@ -149,7 +149,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
                   className={`w-full h-12 px-3.5 bg-white border rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/55 focus:outline-none focus:ring-2 transition-colors ${
                     error
                       ? 'border-[#D94841] focus:border-[#D94841] focus:ring-[#D94841]/20'
-                      : 'border-[#E1E6E2] focus:border-[#2F7D32] focus:ring-[#2F7D32]/20'
+                      : 'border-[#E1E6E2] focus:border-[#00A652] focus:ring-[#00A652]/20'
                   }`}
                 />
                 {error && (
@@ -171,7 +171,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
                         type="button"
                         disabled={submitting}
                         onClick={() => handleQuickSuggestion(suggestion)}
-                        className="h-9 px-3 rounded-xl bg-[#F7F9FB] hover:bg-[#E8F3E8] hover:text-[#2F7D32] border border-[#E1E6E2] text-[12.5px] font-medium text-[#202522] transition-colors cursor-pointer whitespace-nowrap"
+                        className="h-9 px-3 rounded-xl bg-[#F7F9FB] hover:bg-[#E6F6EE] hover:text-[#00A652] border border-[#E1E6E2] text-[12.5px] font-medium text-[#202522] transition-colors cursor-pointer whitespace-nowrap"
                       >
                         {suggestion}
                       </button>
@@ -193,7 +193,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
                   id="btn-submit-shelf-form"
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 h-11 rounded-xl bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] disabled:opacity-60 text-white text-[14px] font-semibold cursor-pointer transition-colors"
+                  className="flex-1 h-11 rounded-xl bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] disabled:opacity-60 text-white text-[14px] font-semibold cursor-pointer transition-colors"
                 >
                   {mode === 'create' ? 'Create box' : 'Save name'}
                 </button>
@@ -319,7 +319,7 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
                     id="select-move-shelf-target"
                     value={targetShelf}
                     onChange={(e) => setTargetShelf(e.target.value)}
-                    className="w-full h-11 px-3 bg-white border border-[#E1E6E2] rounded-xl text-[14.5px] text-[#202522] focus:outline-none focus:border-[#2F7D32]"
+                    className="w-full h-11 px-3 bg-white border border-[#E1E6E2] rounded-xl text-[14.5px] text-[#202522] focus:outline-none focus:border-[#00A652]"
                   >
                     {destinationOptions.map((opt) => (
                       <option key={opt} value={opt}>

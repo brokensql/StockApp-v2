@@ -54,7 +54,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
     [products]
   );
 
-  const ITEMS_SOLD_BAR_SEGMENTS = 18;
+  const ITEMS_SOLD_BAR_SEGMENTS = 12;
   const sellThroughRatio =
     totalItemsSold + totalInventoryUnits > 0
       ? totalItemsSold / (totalItemsSold + totalInventoryUnits)
@@ -64,7 +64,6 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
       ? 0
       : Math.max(1, Math.min(ITEMS_SOLD_BAR_SEGMENTS, Math.round(sellThroughRatio * ITEMS_SOLD_BAR_SEGMENTS)));
 
-  const ORDER_RING_SEGMENTS = 18;
   const orderMilestone = useMemo(() => {
     const steps = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000];
     for (const step of steps) {
@@ -73,52 +72,18 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
     return Math.ceil(totalTransactionsCount / 5000) * 5000;
   }, [totalTransactionsCount]);
 
-  const filledOrderSegments =
+  const ORDER_RING_PILLS = 30;
+  const orderProgressRatio =
+    totalTransactionsCount <= 0
+      ? 0
+      : Math.min(1, totalTransactionsCount / orderMilestone);
+  const filledOrderPills =
     totalTransactionsCount <= 0
       ? 0
       : Math.max(
           1,
-          Math.min(
-            ORDER_RING_SEGMENTS,
-            Math.round((totalTransactionsCount / orderMilestone) * ORDER_RING_SEGMENTS)
-          )
+          Math.min(ORDER_RING_PILLS, Math.round(orderProgressRatio * ORDER_RING_PILLS))
         );
-
-  const orderRingPaths = useMemo(() => {
-    const cx = 60;
-    const cy = 60;
-    const outerR = 56;
-    const innerR = 39;
-    const stepDeg = 360 / ORDER_RING_SEGMENTS;
-    const gapDeg = 2.6;
-    const startOffset = -90; // 12 o'clock
-
-    const polarToCartesian = (r: number, deg: number) => {
-      const rad = (deg * Math.PI) / 180;
-      return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-    };
-
-    return Array.from({ length: ORDER_RING_SEGMENTS }).map((_, idx) => {
-      const a0 = startOffset + idx * stepDeg + gapDeg / 2;
-      const a1 = startOffset + (idx + 1) * stepDeg - gapDeg / 2;
-      const p0 = polarToCartesian(outerR, a0);
-      const p1 = polarToCartesian(outerR, a1);
-      const p2 = polarToCartesian(innerR, a1);
-      const p3 = polarToCartesian(innerR, a0);
-      return `M ${p0.x.toFixed(2)} ${p0.y.toFixed(2)} A ${outerR} ${outerR} 0 0 1 ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} L ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} A ${innerR} ${innerR} 0 0 0 ${p3.x.toFixed(2)} ${p3.y.toFixed(2)} Z`;
-    });
-  }, []);
-
-  const getOrderSegmentFill = (idx: number): string => {
-    if (idx >= filledOrderSegments) return '#F0F3F1';
-    if (filledOrderSegments <= 1) return '#2F7D32';
-    // Smooth gradient from soft sage (#CFE6D0) to brand green (#2F7D32)
-    const t = idx / (filledOrderSegments - 1);
-    const r = Math.round(207 + (47 - 207) * t);
-    const g = Math.round(230 + (125 - 230) * t);
-    const b = Math.round(208 + (50 - 208) * t);
-    return `rgb(${r}, ${g}, ${b})`;
-  };
 
   // Top Selling Products Leaderboard (single clean product breakdown; duplicate donut removed)
   const topProducts = useMemo(() => {
@@ -202,7 +167,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
-      className="w-full max-w-[430px] mx-auto px-5 pt-3 flex flex-col gap-4"
+      className="w-full max-w-[430px] mx-auto px-3 pt-3 flex flex-col gap-4"
       style={{ paddingBottom: 'calc(7rem + env(safe-area-inset-bottom, 0px))' }}
     >
       {/* 1. Timeframe Switcher + Bar Chart Card (single Total Revenue source) */}
@@ -221,32 +186,36 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
         transition={{ duration: 0.2, ease: 'easeOut' }}
         className="flex flex-col gap-4"
       >
-        {/* 2. Symmetrical Activity Cards: Equal Square Items sold & Orders */}
+        {/* 2. Symmetrical Activity Cards: Identical Square Items sold & Orders */}
         <section
           aria-label="Sales Activity Summary"
-          className="select-none grid grid-cols-2 gap-3"
+          className="select-none grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3"
         >
           <div
             id="stats-items-sold-card"
-            className="aspect-square bg-white border border-[#E5E8E5] rounded-[22px] p-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] min-w-0 flex flex-col justify-between"
+            className="relative w-full aspect-square bg-white border border-[#E5E8E5] rounded-[22px] p-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] min-w-0 overflow-hidden flex flex-col justify-between"
           >
-            <span className="text-[13.5px] font-medium text-[#68716C] block shrink-0">
-              Items sold
-            </span>
-            <div className="flex-1 flex items-center justify-start min-h-0">
-              <span className="text-[34px] sm:text-[38px] font-bold text-black tracking-[-0.04em] tabular-nums leading-none truncate">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[rgba(0,166,153,0.12)] to-transparent"
+            />
+            <div className="relative z-10">
+              <span className="text-[13.5px] font-medium text-[#68716C] block shrink-0">
+                Items sold
+              </span>
+              <span className="text-[40px] sm:text-[44px] font-bold text-black tracking-[-0.04em] tabular-nums leading-[1.05] mt-2 block truncate">
                 {totalItemsSold.toLocaleString('en-PH')}
               </span>
             </div>
             <div
               aria-hidden="true"
-              className="flex items-center gap-[3px] w-full shrink-0"
+              className="relative z-10 h-6 flex items-stretch gap-[4px] w-full shrink-0"
             >
               {Array.from({ length: ITEMS_SOLD_BAR_SEGMENTS }).map((_, idx) => (
                 <span
                   key={idx}
-                  className={`flex-1 h-3.5 rounded-full transition-colors duration-300 ${
-                    idx < filledItemsSoldBars ? 'bg-[#2F7D32]' : 'bg-[#E6EBE7]'
+                  className={`flex-1 min-w-0 h-full rounded-full transition-colors duration-300 ${
+                    idx < filledItemsSoldBars ? 'bg-[#00A652]' : 'bg-[#E6EBE7]'
                   }`}
                 />
               ))}
@@ -255,28 +224,40 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
 
           <div
             id="stats-orders-card"
-            className="aspect-square bg-white border border-[#E5E8E5] rounded-[22px] p-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] min-w-0 flex flex-col justify-between"
+            className="relative w-full aspect-square bg-white border border-[#E5E8E5] rounded-[22px] p-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] min-w-0 overflow-hidden flex flex-col"
           >
-            <span className="text-[13.5px] font-medium text-[#68716C] block shrink-0">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[rgba(0,166,153,0.12)] to-transparent"
+            />
+            <span className="relative z-10 text-[13.5px] font-medium text-[#68716C] block shrink-0">
               Orders
             </span>
-            <div className="flex-1 flex items-center justify-center min-h-0">
-              <div className="relative h-[86%] max-h-[126px] aspect-square flex items-center justify-center">
+            <div className="relative z-10 flex-1 flex items-center justify-center min-h-0 mt-1">
+              <div className="relative h-full max-h-[132px] aspect-square flex items-center justify-center">
                 <svg
-                  viewBox="0 0 120 120"
+                  viewBox="0 0 140 140"
                   className="w-full h-full block"
                   aria-hidden="true"
                 >
-                  {orderRingPaths.map((d, idx) => (
-                    <path
-                      key={idx}
-                      d={d}
-                      fill={getOrderSegmentFill(idx)}
-                      className="transition-colors duration-300"
-                    />
-                  ))}
+                  {Array.from({ length: ORDER_RING_PILLS }).map((_, idx) => {
+                    const angle = (idx * 360) / ORDER_RING_PILLS;
+                    return (
+                      <rect
+                        key={idx}
+                        x="66.5"
+                        y="4"
+                        width="7"
+                        height="19"
+                        rx="3.5"
+                        transform={`rotate(${angle} 70 70)`}
+                        fill={idx < filledOrderPills ? '#00A652' : '#E6EBE7'}
+                        className="transition-colors duration-300"
+                      />
+                    );
+                  })}
                 </svg>
-                <span className="absolute inset-0 flex items-center justify-center px-3 text-[32px] sm:text-[34px] font-bold text-black tracking-[-0.04em] tabular-nums leading-none truncate">
+                <span className="absolute inset-0 flex items-center justify-center px-3 text-[38px] sm:text-[42px] font-bold text-black tracking-[-0.04em] tabular-nums leading-none truncate">
                   {totalTransactionsCount.toLocaleString('en-PH')}
                 </span>
               </div>
@@ -321,7 +302,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                         <div className="flex items-center gap-3 min-w-0">
                           <span
                             className={`w-6 text-[12.5px] font-semibold tabular-nums shrink-0 ${
-                              isLeader ? 'text-[#2F7D32]' : 'text-[#8E9791]'
+                              isLeader ? 'text-[#00A652]' : 'text-[#8E9791]'
                             }`}
                           >
                             {idx + 1}
@@ -342,7 +323,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                       <div className="ml-9 bg-[#F0F3F1] h-1.5 rounded-full overflow-hidden mt-2">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
-                            isLeader ? 'bg-[#2F7D32]' : 'bg-[#81B783]'
+                            isLeader ? 'bg-[#00A652]' : 'bg-[#66CA97]'
                           }`}
                           style={{ width: `${fillPct}%` }}
                         />
@@ -381,7 +362,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                   label: 'In stock',
                   count: stockHealth.inStock,
                   percentage: stockHealth.inStockPct,
-                  color: 'bg-[#2F7D32]',
+                  color: 'bg-[#00A652]',
                 },
                 {
                   id: 'low-stock',
@@ -427,7 +408,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
           <section aria-label="Sales Report PDF" className="select-none">
             <div className="bg-white border border-[#E1E6E2] rounded-[22px] p-4 shadow-[0_2px_8px_rgba(32,37,34,0.02)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-[#E8F3E8] text-[#2F7D32] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-full bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shrink-0">
                   <FileText size={18} strokeWidth={2.1} />
                 </div>
                 <div className="min-w-0">
@@ -441,7 +422,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                 type="button"
                 id="btn-open-pdf-report-card"
                 onClick={() => onOpenPdfReport(timeframe)}
-                className="shrink-0 h-10 px-4 rounded-full bg-[#2F7D32] hover:bg-[#256B29] active:scale-[0.98] text-white text-[13px] font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+                className="shrink-0 h-10 px-4 rounded-full bg-[#00A652] hover:bg-[#008E46] active:scale-[0.98] text-white text-[13px] font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <Download size={14.5} strokeWidth={2.2} />
                 <span>Export</span>

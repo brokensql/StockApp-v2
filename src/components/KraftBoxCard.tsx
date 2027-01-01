@@ -210,7 +210,7 @@ export const KraftBoxCard: React.FC<KraftBoxCardProps> = ({
           onClick();
         }
       }}
-      className={`group relative flex flex-col items-center cursor-pointer select-none rounded-2xl pt-7 pb-1 active:scale-[0.97] transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2F7D32] focus-visible:ring-offset-2 ${
+      className={`group relative flex flex-col items-center cursor-pointer select-none rounded-2xl pt-7 pb-1 active:scale-[0.97] transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00A652] focus-visible:ring-offset-2 ${
         isElevated
           ? 'z-30'
           : 'z-0 [content-visibility:auto] [contain-intrinsic-size:auto_220px]'

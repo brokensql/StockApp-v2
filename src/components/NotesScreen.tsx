@@ -844,7 +844,7 @@ export const NotesScreen: React.FC = () => {
             placeholder="Search notes..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-inset focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
+            className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-inset focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
           />
           {searchQuery && (
             <button
@@ -893,7 +893,7 @@ export const NotesScreen: React.FC = () => {
             <button
               type="button"
               onClick={openNewNote}
-              className="mt-4 h-9 px-4 rounded-[14px] bg-[#2F7D32] hover:bg-[#256B29] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
+              className="mt-4 h-9 px-4 rounded-[14px] bg-[#00A652] hover:bg-[#008E46] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
             >
               New note
             </button>
@@ -1038,7 +1038,7 @@ export const NotesScreen: React.FC = () => {
                       aria-label="Back to notes"
                       className="w-10 h-10 -ml-1 rounded-full hover:bg-black/5 active:scale-95 text-[#202522] flex items-center justify-center cursor-pointer transition-all"
                     >
-                      <ArrowLeft size={22} strokeWidth={2.2} />
+                      <ArrowLeft size={24} strokeWidth={2.2} />
                     </button>
 
                     <div className="flex items-center gap-1">
@@ -1060,7 +1060,7 @@ export const NotesScreen: React.FC = () => {
                         }
                         className={`w-10 h-10 rounded-full active:scale-95 flex items-center justify-center cursor-pointer transition-all ${
                           activeBlockType === 'check'
-                            ? 'bg-[#2F7D32]/15 text-[#2F7D32]'
+                            ? 'bg-[#00A652]/15 text-[#00A652]'
                             : 'hover:bg-black/5 text-[#202522]'
                         }`}
                       >
@@ -1125,13 +1125,13 @@ export const NotesScreen: React.FC = () => {
                                         title={swatch.label}
                                         className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform active:scale-90 border ${
                                           isActive
-                                            ? 'border-[#2F7D32] ring-2 ring-[#2F7D32]/25'
+                                            ? 'border-[#00A652] ring-2 ring-[#00A652]/25'
                                             : 'border-black/10 hover:scale-105'
                                         }`}
                                         style={{ backgroundColor: swatch.color }}
                                       >
                                         {isActive && (
-                                          <Check size={14} strokeWidth={2.8} className="text-[#2F7D32]" />
+                                          <Check size={14} strokeWidth={2.8} className="text-[#00A652]" />
                                         )}
                                       </button>
                                     );
@@ -1205,8 +1205,8 @@ export const NotesScreen: React.FC = () => {
                               }
                               className={`mt-[3px] w-5 h-5 rounded-[6px] shrink-0 flex items-center justify-center cursor-pointer transition-colors ${
                                 block.checked
-                                  ? 'bg-[#2F7D32] text-white'
-                                  : 'border-[1.75px] border-[#68716C] bg-white/70 hover:border-[#2F7D32]'
+                                  ? 'bg-[#00A652] text-white'
+                                  : 'border-[1.75px] border-[#68716C] bg-white/70 hover:border-[#00A652]'
                               }`}
                             >
                               {block.checked && (

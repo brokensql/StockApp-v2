@@ -249,7 +249,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search product or receipt #..."
-              className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#2F7D32] focus:ring-2 focus:ring-[#2F7D32]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
+              className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
             />
             {searchQuery && (
               <button
@@ -286,7 +286,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                   {isSelected && (
                     <motion.div
                       layoutId="sales-filter-active-pill"
-                      className="absolute -inset-px bg-[#2F7D32] rounded-full shadow-xs"
+                      className="absolute -inset-px bg-[#00A652] rounded-full shadow-xs"
                       transition={{
                         type: 'tween',
                         ease: [0.25, 0.1, 0.25, 1],
@@ -324,7 +324,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                   type="button"
                   id="btn-restore-hidden-sales"
                   onClick={handleRestoreHiddenSales}
-                  className="text-[12px] font-medium text-[#2F7D32] hover:underline cursor-pointer select-none"
+                  className="text-[12px] font-medium text-[#00A652] hover:underline cursor-pointer select-none"
                 >
                   Show {hiddenCount} hidden
                 </button>
@@ -374,7 +374,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               <button
                 type="button"
                 onClick={handleStartSale}
-                className="h-10 px-5 bg-[#2F7D32] hover:bg-[#256B29] active:bg-[#1E5A22] text-white text-[13.5px] font-medium rounded-full inline-flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+                className="h-10 px-5 bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[13.5px] font-medium rounded-full inline-flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
               >
                 <Plus size={16} strokeWidth={2.2} />
                 <span>Record a sale</span>
@@ -540,7 +540,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                   onClick={() => setClearRange('older_30')}
                   className={`w-full p-2.5 rounded-xl text-left flex items-center justify-between transition-colors cursor-pointer ${
                     clearRange === 'older_30'
-                      ? 'bg-[#E8F3E8] text-[#2F7D32]'
+                      ? 'bg-[#E6F6EE] text-[#00A652]'
                       : 'bg-[#F7F9FB] hover:bg-[#F1F3F0] text-[#202522]'
                   }`}
                 >
@@ -562,7 +562,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                   onClick={() => setClearRange('older_90')}
                   className={`w-full p-2.5 rounded-xl text-left flex items-center justify-between transition-colors cursor-pointer ${
                     clearRange === 'older_90'
-                      ? 'bg-[#E8F3E8] text-[#2F7D32]'
+                      ? 'bg-[#E6F6EE] text-[#00A652]'
                       : 'bg-[#F7F9FB] hover:bg-[#F1F3F0] text-[#202522]'
                   }`}
                 >
