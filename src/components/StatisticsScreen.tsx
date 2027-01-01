@@ -64,7 +64,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
   const sellThroughRatio =
     sellThroughTotal > 0 ? totalItemsSold / sellThroughTotal : 0;
   const sellThroughPct = Math.round(sellThroughRatio * 100);
-  const itemsSoldRingRadius = 41;
+  const itemsSoldRingRadius = 39.5;
   const itemsSoldRingCircumference = 2 * Math.PI * itemsSoldRingRadius;
   const clampedSellThroughRatio =
     totalItemsSold > 0 ? Math.max(0.04, Math.min(1, sellThroughRatio)) : 0;
@@ -168,7 +168,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
       <section aria-label="Items Sold Summary" className="select-none">
         <div
           id="stats-items-sold-card"
-          className="w-full bg-white border border-[#E5E8E5] rounded-[22px] px-5 py-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex items-center justify-between gap-4"
+          className="w-full bg-white border border-[#E5E8E5] rounded-[10px] px-5 py-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex items-center justify-between gap-4"
         >
           <div className="min-w-0">
             <div className="flex items-baseline gap-0.5 tabular-nums leading-none min-w-0">
@@ -190,7 +190,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
             </div>
           </div>
 
-          <div className="relative w-[88px] h-[88px] sm:w-[96px] sm:h-[96px] shrink-0 flex items-center justify-center">
+          <div className="relative w-[92px] h-[92px] sm:w-[98px] sm:h-[98px] shrink-0 flex items-center justify-center">
             <svg
               viewBox="0 0 100 100"
               className="w-full h-full block"
@@ -202,7 +202,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                 r={itemsSoldRingRadius}
                 fill="none"
                 stroke="#E6EBE7"
-                strokeWidth="10"
+                strokeWidth="15"
               />
               {totalItemsSold > 0 && (
                 <circle
@@ -211,7 +211,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                   r={itemsSoldRingRadius}
                   fill="none"
                   stroke="#00A652"
-                  strokeWidth="10"
+                  strokeWidth="15"
                   strokeLinecap="round"
                   strokeDasharray={itemsSoldRingCircumference}
                   strokeDashoffset={itemsSoldRingDashOffset}
@@ -253,7 +253,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
 
           <div
             id="top-selling-products-container"
-            className="bg-white border border-[#E1E6E2] rounded-[22px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
+            className="bg-white border border-[#E1E6E2] rounded-[10px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
           >
             {topProducts.length === 0 ? (
               <div className="py-7 text-center text-[13.5px] text-[#68716C] flex flex-col items-center">
@@ -264,7 +264,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
               <div className="space-y-4">
                 {topProducts.map((prod, idx) => {
                   const maxRevenue = topProducts[0]?.revenue || 1;
-                  const TOP_PRODUCT_BAR_SEGMENTS = 220;
+                  const TOP_PRODUCT_BAR_SEGMENTS = 96;
                   const filledSegments =
                     prod.revenue <= 0
                       ? 0
@@ -403,7 +403,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                   <div
                     key={metric.id}
                     id={`inventory-health-${metric.id}`}
-                    className="bg-white border border-[#E5E8E5] rounded-[20px] px-3 py-2.5 sm:px-3.5 sm:py-3 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col justify-between min-w-0"
+                    className="bg-white border border-[#E5E8E5] rounded-[10px] px-3 py-2.5 sm:px-3.5 sm:py-3 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col justify-between min-w-0"
                   >
                     <div className="min-w-0">
                       <p className="text-[11px] sm:text-[12px] font-medium text-[#68716C] leading-tight whitespace-nowrap truncate">

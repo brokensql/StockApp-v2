@@ -70,7 +70,7 @@ export const FireLottie: React.FC<FireLottieProps> = ({ className = '' }) => {
         animationData={animationData}
         loop={true}
         autoplay={true}
-        className="w-full h-full"
+        className="w-full h-full -translate-y-[12.5%]"
       />
     </div>
   );

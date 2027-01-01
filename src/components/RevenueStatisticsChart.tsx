@@ -336,7 +336,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
       </div>
 
       {/* 2. Unified Revenue Headline & Bar Graph Card */}
-      <div className="bg-white border border-[#E1E6E2] rounded-[22px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)] select-none">
+      <div className="bg-white border border-[#E1E6E2] rounded-[10px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)] select-none">
         {/* Card Header: Headline Total (or Selected Bar) */}
         <div className="mb-5">
           <div className="flex items-center justify-between gap-2">
