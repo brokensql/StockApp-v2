@@ -28,11 +28,6 @@ const MEDAL_BADGES = [
   { rank: 3, name: '3rd Place Bronze Medal', src: medalBronzeImg },
 ];
 
-const HATCHED_BAR_STYLE: React.CSSProperties = {
-  backgroundImage:
-    'repeating-linear-gradient(-45deg, #F3F5F4, #F3F5F4 3px, #E6EAE7 3px, #E6EAE7 5px)',
-};
-
 function normalizeSevenBars(points?: number[]): number[] {
   if (!points || points.length === 0) {
     return [0, 0, 0, 0, 0, 0, 0];
@@ -84,7 +79,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
     if (!scrollRef.current) return;
     const { scrollLeft, clientWidth } = scrollRef.current;
     const cardEl = scrollRef.current.firstElementChild as HTMLElement | null;
-    const cardWidth = cardEl ? cardEl.offsetWidth + 14 : clientWidth * 0.86;
+    const cardWidth = cardEl ? cardEl.offsetWidth + 12 : clientWidth * 0.72;
     const newIndex = Math.min(
       Math.max(0, Math.round(scrollLeft / cardWidth)),
       totalSlides - 1
@@ -185,42 +180,35 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
 
       {/* Carousel Track */}
       {displayItems.length === 0 ? (
-        <div className="relative overflow-hidden w-full bg-white border border-[#E5E8E5] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col">
-          {/* Oversized Gold Medal (~3/4 visible, clipped cleanly along the top-right edge) */}
+        <div className="w-full min-h-[136px] sm:min-h-[144px] bg-white border border-[#E5E8E5] rounded-[14px] px-5 py-6 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex items-center gap-4">
           <img
             src={medalGoldImg}
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="pointer-events-none select-none absolute -top-[12px] -right-[18px] w-[78px] sm:w-[84px] h-auto object-contain opacity-55 z-0"
+            className="w-[64px] h-[86px] sm:w-[68px] sm:h-[92px] object-contain shrink-0 opacity-60 select-none pointer-events-none"
           />
 
-          {/* Top Header Row: Title */}
-          <div className="relative z-10 flex items-center justify-between gap-2 mb-2.5 pr-12">
-            <span className="text-[14.5px] font-semibold text-[#202522] truncate">
+          <div className="flex-1 min-w-0">
+            <div className="text-[17px] sm:text-[18px] font-semibold text-[#202522] leading-tight truncate">
               No sales yet
-            </span>
-          </div>
-
-          {/* Primary Metric & Percentage Below */}
-          <div className="relative z-10 mb-4">
-            <div className="text-[28px] sm:text-[30px] font-bold text-[#191D1A] tracking-tight leading-none tabular-nums">
+            </div>
+            <div className="text-[14px] font-medium text-[#68716C] leading-tight mt-1.5 tabular-nums">
               0 sold
             </div>
-            <div className="mt-2 inline-flex items-center px-2.5 py-1 rounded-full bg-[#E6F6EE] text-[#00A652] text-[12px] font-semibold tabular-nums">
-              <span>0% share</span>
+            <div className="flex items-center justify-between gap-3 mt-3.5">
+              <span className="text-[13.5px] font-medium text-[#68716C] leading-none tabular-nums whitespace-nowrap">
+                0% share
+              </span>
+              <div className="flex items-end gap-[3px] h-[24px] shrink-0" aria-hidden="true">
+                {Array.from({ length: 7 }).map((_, barIdx) => (
+                  <span
+                    key={barIdx}
+                    className="w-[4px] h-full rounded-full bg-[#E6EBE7]"
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-
-          {/* 7-Bar Capsule Chart (Last 7 Days) */}
-          <div className="relative z-10 grid grid-cols-7 gap-2 items-end h-[54px]" aria-hidden="true">
-            {Array.from({ length: 7 }).map((_, barIdx) => (
-              <div
-                key={barIdx}
-                className="w-full h-full rounded-full"
-                style={HATCHED_BAR_STYLE}
-              />
-            ))}
           </div>
         </div>
       ) : (
@@ -231,7 +219,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
           onMouseLeave={() => resumeAutoplay(1000)}
           onTouchStart={pauseAutoplay}
           onTouchEnd={() => resumeAutoplay(3000)}
-          className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar -mx-2 px-2 py-1.5"
+          className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar py-1"
         >
           {displayItems.map((item, index) => {
             const medal = MEDAL_BADGES[index % MEDAL_BADGES.length];
@@ -243,82 +231,56 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
                 key={item.productId || `${item.name}-${index}`}
                 type="button"
                 onClick={() => onItemClick && onItemClick(item)}
-                className="relative overflow-hidden snap-start shrink-0 w-[88%] sm:w-[320px] bg-white border border-[#E5E8E5] rounded-[22px] sm:rounded-[24px] p-4 sm:p-5 text-left shadow-[0_2px_10px_rgba(32,37,34,0.02)] hover:border-[#CBD3CD] hover:shadow-[0_4px_16px_rgba(32,37,34,0.05)] active:scale-[0.99] transition-all flex flex-col cursor-pointer select-none"
+                className="snap-start shrink-0 w-[84%] min-w-[270px] sm:w-[292px] min-h-[136px] sm:min-h-[144px] bg-white border border-[#E5E8E5] rounded-[14px] px-5 py-6 text-left shadow-[0_2px_10px_rgba(32,37,34,0.02)] hover:border-[#CBD3CD] hover:shadow-[0_4px_14px_rgba(32,37,34,0.05)] active:scale-[0.99] transition-all flex items-center gap-4 cursor-pointer select-none"
               >
-                {/* Oversized Metallic Medal (~3/4 visible, clipped cleanly along the top-right edge) */}
                 <img
                   src={medal.src}
-                  alt=""
-                  aria-hidden="true"
+                  alt={medal.name}
                   draggable={false}
-                  className="pointer-events-none select-none absolute -top-[12px] -right-[18px] w-[78px] sm:w-[84px] h-auto object-contain z-0"
+                  className="w-[64px] h-[86px] sm:w-[68px] sm:h-[92px] object-contain shrink-0 select-none pointer-events-none"
                 />
 
-                {/* Top Header Row: Product Name */}
-                <div className="relative z-10 flex items-center justify-between gap-2 w-full mb-2.5 pr-12">
-                  <span
-                    className="text-[14.5px] font-semibold text-[#202522] truncate"
+                <div className="flex-1 min-w-0">
+                  <div
+                    className="text-[17px] sm:text-[18px] font-semibold text-[#202522] leading-tight truncate"
                     title={item.name}
                   >
                     {item.name}
-                  </span>
-                </div>
-
-                {/* Big Metric & Percentage Share Below */}
-                <div className="relative z-10 mb-4">
-                  <div className="text-[28px] sm:text-[30px] font-bold text-[#191D1A] tracking-tight leading-none tabular-nums">
+                  </div>
+                  <div className="text-[14px] font-medium text-[#68716C] leading-tight mt-1.5 tabular-nums">
                     {item.totalSold} sold
                   </div>
                   <div
                     title={item.trendLabel}
-                    className="mt-2 inline-flex items-center px-2.5 py-1 rounded-full bg-[#E6F6EE] text-[#00A652] text-[12px] font-semibold tabular-nums"
+                    className="flex items-center justify-between gap-3 mt-3.5"
                   >
-                    <span>{item.percentage}% share</span>
-                  </div>
-                </div>
+                    <span className="text-[13.5px] font-medium text-[#68716C] leading-none tabular-nums whitespace-nowrap">
+                      {item.percentage}% share
+                    </span>
 
-                {/* 7-Bar Capsule Chart (Real Daily Sales over Last 7 Days) */}
-                <div className="relative z-10 w-full" aria-hidden="true">
-                  <div className="grid grid-cols-7 gap-2 items-end w-full h-[54px]">
-                    {bars.map((val, barIdx) => {
-                      const isActive = val > 0;
-                      const heightPct = isActive
-                        ? Math.max(28, Math.round((val / maxBar) * 100))
-                        : 0;
+                    {/* Compact 7-bar mini equalizer sparkline (real last 7 days) */}
+                    <div
+                      className="flex items-end gap-[3px] h-[24px] shrink-0"
+                      aria-hidden="true"
+                    >
+                      {bars.map((val, barIdx) => {
+                        const isActive = val > 0;
+                        const heightPct = isActive
+                          ? Math.max(32, Math.round((val / maxBar) * 100))
+                          : 100;
 
-                      return (
-                        <div
-                          key={barIdx}
-                          className="w-full h-full rounded-full overflow-hidden flex items-end"
-                          style={HATCHED_BAR_STYLE}
-                        >
-                          {isActive && (
-                            <div
-                              className="w-full rounded-full bg-[#00A652] transition-all duration-300"
-                              style={{ height: `${heightPct}%` }}
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {item.historyLabels && item.historyLabels.length === 7 && (
-                    <div className="grid grid-cols-7 gap-2 mt-1.5 text-center">
-                      {item.historyLabels.map((lbl, idx) => (
-                        <span
-                          key={idx}
-                          className={`text-[10px] leading-none ${
-                            idx === 6
-                              ? 'font-semibold text-[#68716C]'
-                              : 'font-medium text-[#9CA5A0]'
-                          }`}
-                        >
-                          {lbl}
-                        </span>
-                      ))}
+                        return (
+                          <span
+                            key={barIdx}
+                            className={`w-[4px] rounded-full transition-all duration-300 ${
+                              isActive ? 'bg-[#00A652]' : 'bg-[#E6EBE7]'
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        );
+                      })}
                     </div>
-                  )}
+                  </div>
                 </div>
               </button>
             );

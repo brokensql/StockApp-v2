@@ -44,7 +44,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <>
         <div
           id="pwa-install-banner"
-          className="mx-4 my-2 p-3 bg-[#E6F6EE]/60 border border-[#DEE3DE] rounded-2xl flex items-center justify-between gap-3 text-left shadow-xs"
+          className="mx-4 my-2 p-3 bg-[#E6F6EE]/60 border border-[#DEE3DE] rounded-[14px] flex items-center justify-between gap-3 text-left shadow-xs"
         >
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-white border border-[#DEE3DE] overflow-hidden flex items-center justify-center flex-shrink-0 shadow-xs p-0.5">

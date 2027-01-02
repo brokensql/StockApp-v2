@@ -559,7 +559,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         }}
       >
         {/* White Sales Hero Container matching Most sold products cards */}
-        <div className="relative z-20 min-h-[164px] sm:min-h-[172px] flex flex-col bg-white rounded-[22px] sm:rounded-[24px] pt-3.5 pb-3.5 px-5 sm:pt-4 sm:pb-4 sm:px-6 border border-[#E5E8E5] shadow-[0_2px_10px_rgba(32,37,34,0.02)]">
+        <div className="relative z-20 min-h-[164px] sm:min-h-[172px] flex flex-col bg-white rounded-[14px] pt-3.5 pb-3.5 px-5 sm:pt-4 sm:pb-4 sm:px-6 border border-[#E5E8E5] shadow-[0_2px_10px_rgba(32,37,34,0.02)]">
           {/* Main Row: Left (Sales label flush above figure) + Right (eye toggle + 7-Day sparkline) */}
           <div className="flex items-start justify-between gap-3 relative z-10">
             <div className="min-w-0 flex flex-col">
@@ -688,7 +688,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       animate={{ opacity: 1, scale: 1, y: 0 }}
                       exit={{ opacity: 0, scale: 0.95, y: -4 }}
                       transition={{ duration: 0.15 }}
-                      className="absolute top-full mt-1.5 left-0 z-50 w-36 bg-white rounded-2xl p-1.5 shadow-xl border border-[#E1E6E2] text-[#202522]"
+                      className="absolute top-full mt-1.5 left-0 z-50 w-36 bg-white rounded-[14px] p-1.5 shadow-xl border border-[#E1E6E2] text-[#202522]"
                     >
                       {(
                         [
@@ -725,7 +725,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Attached Gray Continuation Tray (Maya-style layered footer): Gross/Net Income + Add expenses */}
         <div
           id="home-income-summary-tray"
-          className="relative z-10 w-full -mt-[22px] sm:-mt-[24px] pt-[34px] sm:pt-[36px] pb-3.5 sm:pb-4 px-4 sm:px-5 bg-[#EEF2F5] rounded-b-[22px] sm:rounded-b-[24px] flex items-center justify-between gap-3"
+          className="relative z-10 w-full -mt-[14px] pt-[26px] sm:pt-[28px] pb-3.5 sm:pb-4 px-4 sm:px-5 bg-[#EEF2F5] rounded-b-[14px] flex items-center justify-between gap-3"
         >
           <button
             type="button"
@@ -764,7 +764,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               setExpenseDate(getPHTParts(new Date()).dateKey);
               setIsExpensesModalOpen(true);
             }}
-            className="shrink-0 h-9 px-3.5 rounded-[14px] bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] active:scale-[0.98] text-white text-[12px] sm:text-[12.5px] font-semibold whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none"
+            className="shrink-0 h-9 px-3.5 rounded-[8px] bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] active:scale-[0.98] text-white text-[12px] sm:text-[12.5px] font-semibold whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none"
           >
             Add expenses
           </button>
@@ -822,7 +822,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               aria-label={ariaLabel}
               className="group w-full flex flex-col items-center gap-2 cursor-pointer select-none focus-visible:outline-none active:scale-95 transition-transform"
             >
-              <div className="w-full h-[88px] sm:h-[94px] rounded-[24px] bg-[#EEF2F5] group-hover:bg-[#E6F6EE]/70 flex items-center justify-center transition-colors">
+              <div className="w-full h-[88px] sm:h-[94px] rounded-[14px] bg-[#EEF2F5] group-hover:bg-[#E6F6EE]/70 flex items-center justify-center transition-colors">
                 <img
                   src={iconSrc}
                   alt=""
@@ -866,7 +866,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               id="home-closest-goal-card"
               type="button"
               onClick={() => onNavigate && onNavigate('goals')}
-              className="w-full text-left rounded-[20px] overflow-hidden bg-[#EEF2F5] cursor-pointer active:scale-[0.99] transition-transform focus-visible:outline-none block"
+              className="w-full text-left rounded-[14px] overflow-hidden bg-[#EEF2F5] cursor-pointer active:scale-[0.99] transition-transform focus-visible:outline-none block"
             >
               <div
                 className="relative overflow-hidden px-5 py-4 min-h-[82px] sm:min-h-[88px] flex items-center"
