@@ -78,12 +78,12 @@ export interface SalesReportPreview {
 // jsPDF built-in Helvetica uses WinAnsi encoding (no U+20B1 peso sign),
 // so use clean currency code ("PHP " / "USD ") formatting across all PDF text.
 function formatPhpPdf(amount: number, currencyCode: 'PHP' | 'USD' = 'PHP'): string {
-  const safe = typeof amount === 'number' && !isNaN(amount) ? amount : 0;
+  const safe = typeof amount === 'number' && !isNaN(amount) ? Math.round(amount) : 0;
   const sign = safe < 0 ? '-' : '';
   const abs = Math.abs(safe);
   return `${sign}${currencyCode} ${abs.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   })}`;
 }
 
@@ -91,8 +91,8 @@ function formatPhpCompactPdf(amount: number, currencyCode: 'PHP' | 'USD' = 'PHP'
   const safe = typeof amount === 'number' && !isNaN(amount) ? amount : 0;
   const sign = safe < 0 ? '-' : '';
   const abs = Math.abs(safe);
-  if (abs >= 1000000) return `${sign}${currencyCode} ${(abs / 1000000).toFixed(1)}M`;
-  if (abs >= 10000) return `${sign}${currencyCode} ${(abs / 1000).toFixed(1)}k`;
+  if (abs >= 1000000) return `${sign}${currencyCode} ${(abs / 1000000).toFixed(0)}M`;
+  if (abs >= 10000) return `${sign}${currencyCode} ${(abs / 1000).toFixed(0)}k`;
   return `${sign}${currencyCode} ${Math.round(abs).toLocaleString('en-US')}`;
 }
 
@@ -1374,7 +1374,7 @@ export async function generateAndDownloadSalesReportPdf(
 
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(104, 113, 108);
-        doc.text(`${prod.sharePct.toFixed(1)}%`, margin + contentW - 3, y + 3.5, {
+        doc.text(`${prod.sharePct.toFixed(0)}%`, margin + contentW - 3, y + 3.5, {
           align: 'right',
         });
 

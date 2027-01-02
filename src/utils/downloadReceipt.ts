@@ -8,10 +8,10 @@ import { getStoredStoreName, getStoredTIN } from './storeProfile';
 
 // Format currency for canvas fallback
 function formatMoney(amount?: number | null, currencySymbol = '₱'): string {
-  const num = typeof amount === 'number' && !isNaN(amount) ? amount : 0;
+  const num = typeof amount === 'number' && !isNaN(amount) ? Math.round(amount) : 0;
   return `${currencySymbol}${num.toLocaleString('en-PH', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   })}`;
 }
 

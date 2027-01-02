@@ -247,9 +247,9 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
   }, [loans, searchQuery]);
 
   const formatMoney = (val: number) =>
-    `${currencySymbol}${val.toLocaleString('en-PH', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+    `${currencySymbol}${Math.round(val).toLocaleString('en-PH', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     })}`;
 
   const selectedPaid = selectedLoan ? getPaidAmount(selectedLoan) : 0;

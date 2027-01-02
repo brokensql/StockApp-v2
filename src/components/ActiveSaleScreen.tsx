@@ -26,7 +26,6 @@ import { generateEntityId } from '../utils/idGenerator';
 import { getStoredTIN } from '../utils/storeProfile';
 import { BarcodeScannerModal, ScannerOriginContext } from './BarcodeScannerModal';
 import { ReceiptTicketCard } from './ReceiptTicketCard';
-import { ConfettiExplosion } from './ui/ticket-confirmation-card';
 import { useProductImages } from '../hooks/useProductImages';
 import paymentCashImg from '../assets/images/payment-cash.webp';
 import paymentGcashImg from '../assets/images/payment-gcash.webp';
@@ -109,7 +108,6 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   const [itemToDelete, setItemToDelete] = useState<{ id: string; name: string } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showReceiptConfetti, setShowReceiptConfetti] = useState(false);
   const receiptContainerRef = useRef<HTMLDivElement>(null);
   const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevInitialItemsRef = useRef<SaleItem[]>(initialItems);
@@ -151,19 +149,6 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
     scrollToTop();
     const rafId = requestAnimationFrame(scrollToTop);
     return () => cancelAnimationFrame(rafId);
-  }, [completedTx]);
-
-  useEffect(() => {
-    if (!completedTx) {
-      setShowReceiptConfetti(false);
-      return;
-    }
-    const mountTimer = setTimeout(() => setShowReceiptConfetti(true), 1150);
-    const unmountTimer = setTimeout(() => setShowReceiptConfetti(false), 7150);
-    return () => {
-      clearTimeout(mountTimer);
-      clearTimeout(unmountTimer);
-    };
   }, [completedTx]);
 
   const handleDownloadReceipt = async () => {
@@ -386,10 +371,10 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
   // Format currency using selected store currency symbol
   const formatCurrency = (val?: number | null) => {
-    const num = typeof val === 'number' && !isNaN(val) ? val : 0;
+    const num = typeof val === 'number' && !isNaN(val) ? Math.round(val) : 0;
     return `${currencySymbol}${num.toLocaleString('en-PH', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     })}`;
   };
 
@@ -500,7 +485,6 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   if (completedTx) {
     return (
       <>
-        {showReceiptConfetti && <ConfettiExplosion />}
         <motion.div
           id="sale-success-full-page"
           initial={{ opacity: 0 }}
@@ -998,7 +982,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                                   autoComplete="off"
                                   aria-invalid={isInvalidCash}
                                   aria-describedby={isInvalidCash ? 'cash-tendered-error' : undefined}
-                                  placeholder={total.toFixed(2)}
+                                  placeholder={Math.round(total).toString()}
                                   value={cashTendered}
                                   onChange={(e) => setCashTendered(e.target.value)}
                                   className={`w-full text-[15px] font-bold bg-transparent focus:outline-none placeholder:text-[#68716C]/45 ${

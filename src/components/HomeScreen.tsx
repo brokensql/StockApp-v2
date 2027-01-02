@@ -374,8 +374,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const targetNetIncome = incomeSummary.hasIncomeBasis ? incomeSummary.netIncome : 0;
   const rollingGrossIncome = useRollingNumber(targetGrossIncome, !isPriceHidden);
   const rollingNetIncome = useRollingNumber(targetNetIncome, !isPriceHidden);
-  const grossHasCents = Math.abs(roundMoney(targetGrossIncome) - Math.round(roundMoney(targetGrossIncome))) >= 0.005;
-  const netHasCents = Math.abs(roundMoney(targetNetIncome) - Math.round(roundMoney(targetNetIncome))) >= 0.005;
 
   const handleAddExpense = (e: React.FormEvent) => {
     e.preventDefault();
@@ -434,16 +432,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const currencySymbol = userProfile?.currency?.includes('$') ? '$' : '₱';
   const formatCurrency = (val?: number | null) => {
-    const num = typeof val === 'number' && !isNaN(val) ? roundMoney(val) : 0;
+    const num = typeof val === 'number' && !isNaN(val) ? Math.round(val) : 0;
     const sign = num < 0 ? '-' : '';
     const abs = Math.abs(num);
-    const hasCents = Math.abs(abs - Math.round(abs)) >= 0.005;
     return `${sign}${currencySymbol}${abs.toLocaleString('en-PH', {
-      minimumFractionDigits: hasCents ? 2 : 0,
-      maximumFractionDigits: hasCents ? 2 : 0,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     })}`;
   };
-  const currentBalanceHasCents = Math.abs(roundMoney(currentBalance) - Math.round(roundMoney(currentBalance))) >= 0.005;
 
   const { closestGoal, closestGoalLottieVariant } = useMemo(() => {
     const allCards = buildUnifiedGoalCards(
@@ -582,7 +578,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </span>
               ) : (
                 <h1 className="text-[32px] sm:text-[35px] font-bold text-black tracking-[-0.035em] tabular-nums leading-[1.06]">
-                  {formatCurrency(currentBalanceHasCents ? rollingBalance : Math.round(rollingBalance))}
+                  {formatCurrency(rollingBalance)}
                 </h1>
               )}
 
@@ -752,7 +748,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <p className="mt-0.5 text-[15px] sm:text-[15.5px] font-bold text-black tabular-nums leading-tight truncate">
                 {isPriceHidden
                   ? '••••'
-                  : formatCurrency(grossHasCents ? rollingGrossIncome : Math.round(rollingGrossIncome))}
+                  : formatCurrency(rollingGrossIncome)}
               </p>
             </div>
 
@@ -763,7 +759,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <p className="mt-0.5 text-[15px] sm:text-[15.5px] font-bold text-black tabular-nums leading-tight truncate">
                 {isPriceHidden
                   ? '••••'
-                  : formatCurrency(netHasCents ? rollingNetIncome : Math.round(rollingNetIncome))}
+                  : formatCurrency(rollingNetIncome)}
               </p>
             </div>
           </button>

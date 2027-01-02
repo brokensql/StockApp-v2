@@ -73,14 +73,14 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
   const itemsSoldRingDashOffset =
     itemsSoldRingCircumference * (1 - clampedSellThroughRatio);
 
-  // Top Selling Products Leaderboard (single clean product breakdown; duplicate donut removed)
+  // Top Selling Products Leaderboard (all-time completed sales, independent of timeframe)
   const topProducts = useMemo(() => {
     const productStats: Record<
       string,
       { id: string; name: string; quantity: number; revenue: number }
     > = {};
 
-    filteredSales.forEach((sale) => {
+    completedSales.forEach((sale) => {
       if (sale.items && sale.items.length > 0) {
         sale.items.forEach((item) => {
           const key = item.productId || item.name || 'Item';
@@ -117,7 +117,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
     return Object.values(productStats)
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 5);
-  }, [filteredSales]);
+  }, [completedSales]);
 
   // Stock Health
   const stockHealth = useMemo(() => {
@@ -140,11 +140,11 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
   }, [products]);
 
   const formatCurrency = (val?: number | null) => {
-    const num = typeof val === 'number' && !isNaN(val) ? val : 0;
+    const num = typeof val === 'number' && !isNaN(val) ? Math.round(val) : 0;
     const sign = num < 0 ? '-' : '';
     return `${sign}${currencySymbol}${Math.abs(num).toLocaleString('en-PH', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     })}`;
   };
 
@@ -181,7 +181,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                 {totalItemsSold.toLocaleString('en-PH')}
               </span>
               <span className="text-[19px] sm:text-[21px] font-medium text-[#8E9791] shrink-0">
-                /{sellThroughTotal.toLocaleString('en-PH')}
+                /{totalInventoryUnits.toLocaleString('en-PH')}
               </span>
             </div>
             <div className="flex items-center gap-1 mt-2 text-[12.5px] font-semibold text-[#00A652] tabular-nums leading-none">
@@ -227,6 +227,71 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
         </div>
       </section>
 
+      {/* 3. Top Selling Products (all-time totals, outside timeframe remount) */}
+      <section aria-label={t('stats.topProducts')} className="select-none">
+        <div className="flex items-center justify-between mb-3 px-0.5">
+          <h2 className="text-[16px] font-bold text-[#202522]">{t('stats.topProducts')}</h2>
+          {onNavigateToStore && (
+            <button
+              type="button"
+              onClick={() => onNavigateToStore('inventory')}
+              className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
+            >
+              {t('stats.catalogLink')}
+            </button>
+          )}
+        </div>
+
+        <div
+          id="top-selling-products-container"
+          className="bg-white border border-[#E1E6E2] rounded-[10px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
+        >
+          {topProducts.length === 0 ? (
+            <div className="py-7 text-center text-[13.5px] text-[#68716C] flex flex-col items-center">
+              <BarChart2 size={28} strokeWidth={1.5} className="text-[#9AA49E] mb-2" />
+              <span>{t('stats.noSalesYet')}</span>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {topProducts.map((prod) => {
+                const maxRevenue = topProducts[0]?.revenue || 1;
+                const fillPct =
+                  prod.revenue <= 0
+                    ? 0
+                    : Math.max(2, Math.min(100, (prod.revenue / maxRevenue) * 100));
+
+                return (
+                  <div key={prod.id}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="font-semibold text-[#202522] truncate text-[14px] block leading-snug">
+                          {prod.name}
+                        </span>
+                        <span className="text-[11.5px] text-[#8E9791] tabular-nums block leading-tight mt-0.5">
+                          {prod.quantity} {t('common.sold')}
+                        </span>
+                      </div>
+                      <span className="font-semibold text-[#202522] text-[14px] tabular-nums shrink-0">
+                        {formatCurrency(prod.revenue)}
+                      </span>
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="w-full h-2.5 bg-[#E6EBE7] rounded-[2px] overflow-hidden mt-2"
+                    >
+                      <div
+                        className="h-full bg-[#00A652] rounded-[2px] transition-[width] duration-300 ease-out"
+                        style={{ width: `${fillPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* Synchronized Smooth Transition for Period Metrics */}
       <motion.div
         key={`stats-metrics-${timeframe}`}
@@ -235,82 +300,6 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
         transition={{ duration: 0.2, ease: 'easeOut' }}
         className="flex flex-col gap-4"
       >
-
-        {/* 3. Top Selling Products (single unified breakdown, green theme) */}
-        <section aria-label={t('stats.topProducts')} className="select-none">
-          <div className="flex items-center justify-between mb-3 px-0.5">
-            <h2 className="text-[16px] font-bold text-[#202522]">{t('stats.topProducts')}</h2>
-            {onNavigateToStore && (
-              <button
-                type="button"
-                onClick={() => onNavigateToStore('inventory')}
-                className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
-              >
-                {t('stats.catalogLink')}
-              </button>
-            )}
-          </div>
-
-          <div
-            id="top-selling-products-container"
-            className="bg-white border border-[#E1E6E2] rounded-[10px] p-5 shadow-[0_2px_8px_rgba(32,37,34,0.02)]"
-          >
-            {topProducts.length === 0 ? (
-              <div className="py-7 text-center text-[13.5px] text-[#68716C] flex flex-col items-center">
-                <BarChart2 size={28} strokeWidth={1.5} className="text-[#9AA49E] mb-2" />
-                <span>{t('stats.noSalesYet')}</span>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {topProducts.map((prod) => {
-                  const maxRevenue = topProducts[0]?.revenue || 1;
-                  const TOP_PRODUCT_BAR_SEGMENTS = 64;
-                  const filledSegments =
-                    prod.revenue <= 0
-                      ? 0
-                      : Math.max(
-                          1,
-                          Math.min(
-                            TOP_PRODUCT_BAR_SEGMENTS,
-                            Math.round((prod.revenue / maxRevenue) * TOP_PRODUCT_BAR_SEGMENTS)
-                          )
-                        );
-
-                  return (
-                    <div key={prod.id}>
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <span className="font-semibold text-[#202522] truncate text-[14px] block leading-snug">
-                            {prod.name}
-                          </span>
-                          <span className="text-[11.5px] text-[#8E9791] tabular-nums block leading-tight mt-0.5">
-                            {prod.quantity} {t('common.sold')}
-                          </span>
-                        </div>
-                        <span className="font-semibold text-[#202522] text-[14px] tabular-nums shrink-0">
-                          {formatCurrency(prod.revenue)}
-                        </span>
-                      </div>
-                      <div
-                        aria-hidden="true"
-                        className="w-full h-4 flex items-stretch gap-[2px] mt-2"
-                      >
-                        {Array.from({ length: TOP_PRODUCT_BAR_SEGMENTS }).map((_, segIdx) => (
-                          <span
-                            key={segIdx}
-                            className={`flex-1 min-w-0 h-full rounded-full transition-colors duration-300 ${
-                              segIdx < filledSegments ? 'bg-[#00A652]' : 'bg-[#E6EBE7]'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </section>
 
         {/* 4. Inventory Health (3 circular progress ring cards) */}
         <section aria-label={t('stats.inventoryHealth')} className="select-none">

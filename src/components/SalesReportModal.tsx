@@ -73,11 +73,11 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
 
   const currencySymbol = getCurrencySymbol(userProfile?.currency);
   const formatMoney = (val: number) => {
-    const safe = typeof val === 'number' && !isNaN(val) ? val : 0;
+    const safe = typeof val === 'number' && !isNaN(val) ? Math.round(val) : 0;
     const sign = safe < 0 ? '-' : '';
     return `${sign}${currencySymbol}${Math.abs(safe).toLocaleString('en-PH', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     })}`;
   };
 

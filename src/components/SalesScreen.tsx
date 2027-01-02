@@ -152,10 +152,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
   };
 
   const formatCurrency = (val?: number | null) => {
-    const num = typeof val === 'number' && !isNaN(val) ? val : 0;
+    const num = typeof val === 'number' && !isNaN(val) ? Math.round(val) : 0;
     return `${currencySymbol}${num.toLocaleString('en-PH', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     })}`;
   };
 

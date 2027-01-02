@@ -53,11 +53,11 @@ export function loadCustomGoals(): CustomGoal[] {
 }
 
 export function formatGoalMoney(val: number, currencySymbol: string): string {
-  const abs = Math.abs(val);
-  const hasCents = Math.abs(abs - Math.round(abs)) >= 0.005;
-  return `${val < 0 ? '-' : ''}${currencySymbol}${abs.toLocaleString('en-PH', {
-    minimumFractionDigits: hasCents ? 2 : 0,
-    maximumFractionDigits: hasCents ? 2 : 0,
+  const num = Math.round(val);
+  const abs = Math.abs(num);
+  return `${num < 0 ? '-' : ''}${currencySymbol}${abs.toLocaleString('en-PH', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
   })}`;
 }
 

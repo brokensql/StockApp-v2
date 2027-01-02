@@ -265,20 +265,11 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
     return best;
   }, [dataset]);
 
-  const formatYTick = (val: number) => {
-    if (val === 0) return '0';
-    if (val >= 1000) {
-      const k = val / 1000;
-      return `${currencySymbol}${Number.isInteger(k) ? k : k.toFixed(1)}k`;
-    }
-    return `${currencySymbol}${val}`;
-  };
-
   const formatCurrency = (val?: number | null) => {
-    const num = typeof val === 'number' && !isNaN(val) ? val : 0;
+    const num = typeof val === 'number' && !isNaN(val) ? Math.round(val) : 0;
     return `${currencySymbol}${num.toLocaleString('en-PH', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     })}`;
   };
 
@@ -395,29 +386,10 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className="w-full"
           >
-            <div className="flex items-stretch gap-2.5 h-[156px]">
-              {/* Subtle Y-axis labels */}
-              <div className="flex flex-col justify-between pb-6 text-right shrink-0 min-w-[36px]">
-                <span className="text-[10.5px] font-medium text-[#929A95] tabular-nums leading-none">
-                  {formatYTick(maxBarValue)}
-                </span>
-                <span className="text-[10.5px] font-medium text-[#929A95] tabular-nums leading-none">
-                  {formatYTick(Math.round(maxBarValue / 2))}
-                </span>
-                <span className="text-[10.5px] font-medium text-[#929A95] tabular-nums leading-none">
-                  0
-                </span>
-              </div>
-
-              {/* Bars + horizontal dashed guide lines */}
+            <div className="flex items-stretch h-[156px]">
+              {/* Bars (no Y-axis numbers or horizontal guide lines) */}
               <div className="relative flex-1 flex flex-col">
                 <div className="relative flex-1">
-                  {/* Guide lines */}
-                  <div className="absolute inset-0 flex flex-col justify-between pointer-events-none">
-                    <div className="w-full border-t border-dashed border-[#EDF1EE]" />
-                    <div className="w-full border-t border-dashed border-[#EDF1EE]" />
-                    <div className="w-full border-t border-[#E6ECE7]" />
-                  </div>
 
                   {/* Interactive Columns */}
                   <div className="relative z-10 h-full flex items-end justify-between gap-2 px-1">
@@ -455,7 +427,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
                               delay: idx * 0.03,
                               ease: [0.16, 1, 0.3, 1],
                             }}
-                            className={`w-full max-w-[30px] rounded-t-full transition-colors duration-150 origin-bottom ${barColor} ${
+                            className={`w-full max-w-[30px] rounded-full transition-colors duration-150 origin-bottom ${barColor} ${
                               pt.currentValue > 0 && !isHighlighted
                                 ? 'group-hover:bg-[#66CA97]'
                                 : ''

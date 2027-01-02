@@ -797,9 +797,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         }`}
                       >
                         {diff >= 0 ? t('product.profitPerItem') : t('product.lossPerItem')}:{' '}
-                        {diff < 0 ? '-' : ''}{currencySymbol}{Math.abs(diff).toLocaleString('en-PH', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
+                        {diff < 0 ? '-' : ''}{currencySymbol}{Math.round(Math.abs(diff)).toLocaleString('en-PH', {
+                          minimumFractionDigits: 0,
+                          maximumFractionDigits: 0,
                         })}{sellVal > 0 ? ` (${pct}%)` : ''}
                       </p>
                     );

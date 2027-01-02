@@ -505,7 +505,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           id: Date.now(),
           type: 'success',
           title: matched.name,
-          subtitle: `${currencySymbol}${matched.price.toFixed(2)} • ${t('scanner.addedToCart')}`,
+          subtitle: `${currencySymbol}${Math.round(matched.price).toLocaleString('en-PH')} • ${t('scanner.addedToCart')}`,
         });
       } else {
         // Unrecognized barcode in sales mode: Show accurate warning toast
@@ -1176,7 +1176,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         id: Date.now(),
         type: 'success',
         title: product.name,
-        subtitle: `${currencySymbol}${product.price.toFixed(2)} • ${t('scanner.addedToCart')}`,
+        subtitle: `${currencySymbol}${Math.round(product.price).toLocaleString('en-PH')} • ${t('scanner.addedToCart')}`,
       });
 
       if (toastDismissTimerRef.current) {
@@ -1586,7 +1586,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <span className="text-[13.5px] sm:text-[14.5px] font-bold text-[#252825] tabular-nums whitespace-nowrap">
-                                  {currencySymbol}{p.price.toFixed(2)}
+                                  {currencySymbol}{Math.round(p.price).toLocaleString('en-PH')}
                                 </span>
 
                                 {!isInventoryMode ? (
@@ -1664,7 +1664,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                           })}
                         </span>
                         <span className="text-[15px] font-bold text-[#202522] tracking-tight">
-                          {currencySymbol}{totalAmount.toFixed(2)}
+                          {currencySymbol}{Math.round(totalAmount).toLocaleString('en-PH')}
                         </span>
                       </div>
                       <button
@@ -1955,7 +1955,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                           })}
                         </span>
                         <span className="text-[15px] font-bold text-[#202522] tracking-tight">
-                          {currencySymbol}{totalAmount.toFixed(2)}
+                          {currencySymbol}{Math.round(totalAmount).toLocaleString('en-PH')}
                         </span>
                       </div>
                       <button

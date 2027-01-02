@@ -1,7 +1,6 @@
 import React from 'react';
 import { SaleTransaction } from '../types';
 import { getPHTParts } from '../utils/philippineDate';
-import { ConfettiExplosion } from './ui/ticket-confirmation-card';
 import { getStoredStoreName, getStoredTIN } from '../utils/storeProfile';
 import { parseStrictCashAmount } from '../utils/currency';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -29,7 +28,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
   changeAmount,
   hideThankYou = false,
   maxItems,
-  enableConfetti = true,
+  enableConfetti: _enableConfetti = false,
   hideBrokenLine = false,
   isPeekingShadow = false,
   storeName,
@@ -39,7 +38,6 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
   flatTop = false,
 }) => {
   const { t } = useLanguage();
-  const [showConfetti, setShowConfetti] = React.useState(false);
 
   // Cool neutral gray card background (matching Quick actions) for peeking receipts, white for active front receipt
   const cardBgClass = isPeekingShadow ? 'bg-[#EEF2F5]' : 'bg-white';
@@ -56,23 +54,12 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
     getStoredTIN()
   )?.trim();
 
-  React.useEffect(() => {
-    if (!hideThankYou && enableConfetti) {
-      const mountTimer = setTimeout(() => setShowConfetti(true), 100);
-      const unmountTimer = setTimeout(() => setShowConfetti(false), 6000);
-      return () => {
-        clearTimeout(mountTimer);
-        clearTimeout(unmountTimer);
-      };
-    }
-  }, [hideThankYou, enableConfetti]);
-
   // Format currency using selected store currency symbol
   const formatCurrency = (val?: number | null) => {
-    const num = typeof val === 'number' && !isNaN(val) ? val : 0;
+    const num = typeof val === 'number' && !isNaN(val) ? Math.round(val) : 0;
     return `${currencySymbol}${num.toLocaleString('en-PH', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     })}`;
   };
 
@@ -109,7 +96,6 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
 
   return (
     <>
-      {showConfetti && <ConfettiExplosion />}
       <div
         className={
           hideThankYou
