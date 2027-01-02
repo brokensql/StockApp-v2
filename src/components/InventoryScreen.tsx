@@ -22,6 +22,7 @@ import { ProductDetailModal } from './ProductDetailModal';
 import { ShelfFormModal, DeleteShelfModal } from './ShelfModals';
 import { useProductImages } from '../hooks/useProductImages';
 import { KraftBoxCard, kraftBoxBack } from './KraftBoxCard';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const InventoryCardImage: React.FC<{ src?: string | null; alt: string }> = ({ src, alt }) => {
   const [error, setError] = useState(false);
@@ -75,6 +76,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   initialSku,
   currencySymbol = '₱',
 }) => {
+  const { language, t } = useLanguage();
   const [viewMode, setViewMode] = useState<InventoryViewMode>('shelves');
   const [activeShelfId, setActiveShelfId] = useState<string | null>(null);
   const [openMenuShelfId, setOpenMenuShelfId] = useState<string | null>(null);
@@ -332,10 +334,10 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   };
 
   const filters: { id: InventoryFilter; label: string; count: number }[] = [
-    { id: 'all', label: 'All', count: filterCounts.all },
-    { id: 'in_stock', label: 'In stock', count: filterCounts.in_stock },
-    { id: 'low_stock', label: 'Low stock', count: filterCounts.low_stock },
-    { id: 'out_of_stock', label: 'Out of stock', count: filterCounts.out_of_stock },
+    { id: 'all', label: t('common.all'), count: filterCounts.all },
+    { id: 'in_stock', label: t('common.inStock'), count: filterCounts.in_stock },
+    { id: 'low_stock', label: t('common.lowStock'), count: filterCounts.low_stock },
+    { id: 'out_of_stock', label: t('common.outOfStock'), count: filterCounts.out_of_stock },
   ];
 
   const isInsideShelf = viewMode === 'shelves' && activeShelf !== null;
@@ -379,7 +381,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   type="button"
                   onClick={handleBackToShelves}
                   className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 transition-all cursor-pointer flex items-center justify-center rounded-full hover:bg-black/5 shrink-0 min-h-[40px] min-w-[40px]"
-                  aria-label="Back to boxes"
+                  aria-label={language === 'fil' ? 'Bumalik sa mga kahon' : 'Back to boxes'}
                 >
                   <ArrowLeft size={24} strokeWidth={2.2} />
                 </button>
@@ -428,7 +430,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                           className="w-full px-3.5 py-2.5 text-[13.5px] font-medium text-[#202522] hover:bg-[#F4F6F4] flex items-center gap-2.5 cursor-pointer"
                         >
                           <Pencil size={15} className="text-[#68716C]" />
-                          <span>Rename box</span>
+                          <span>{t('shelf.renameTitle')}</span>
                         </button>
                         <button
                           type="button"
@@ -439,7 +441,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                           className="w-full px-3.5 py-2.5 text-[13.5px] font-medium text-[#D94841] hover:bg-[#FDF0EE] flex items-center gap-2.5 cursor-pointer"
                         >
                           <Trash2 size={15} />
-                          <span>Delete box</span>
+                          <span>{t('shelf.deleteBox')}</span>
                         </button>
                       </motion.div>
                     )}
@@ -453,13 +455,13 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 id="page-header-title"
                 className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] text-left whitespace-nowrap shrink-0"
               >
-                Inventory
+                {t('header.inventory')}
               </h1>
 
               {/* Segmented View Toggle: Shelves | All */}
               <div
                 role="tablist"
-                aria-label="Inventory view"
+                aria-label={t('header.inventory')}
                 className="inline-flex items-center p-1 bg-white rounded-[6px] shadow-2xs shrink-0"
               >
                 {(['shelves', 'all'] as const).map((mode) => {
@@ -484,7 +486,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                         />
                       )}
                       <span className="relative z-10">
-                        {mode === 'shelves' ? 'Boxes' : 'All'}
+                        {mode === 'shelves' ? t('inventory.boxes') : t('inventory.all')}
                       </span>
                     </button>
                   );
@@ -506,10 +508,12 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   isShelvesGrid
-                    ? 'Search boxes...'
+                    ? t('inventory.searchBoxes')
                     : isInsideShelf && activeShelf
-                    ? `Search in ${activeShelf.name}...`
-                    : 'Search products...'
+                    ? language === 'fil'
+                      ? `Maghanap sa ${activeShelf.name}...`
+                      : `Search in ${activeShelf.name}...`
+                    : t('inventory.searchProducts')
                 }
                 className={`w-full h-12 sm:h-12.5 pl-11.5 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all ${
                   viewMode === 'all' ? 'pr-22' : 'pr-11'
@@ -521,7 +525,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     type="button"
                     onClick={() => setSearchQuery('')}
                     className="w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
-                    aria-label="Clear search"
+                    aria-label={t('common.clear')}
                   >
                     <X size={14} />
                   </button>
@@ -536,8 +540,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                         ? 'bg-[#00A652] text-white shadow-xs'
                         : 'text-[#68716C] hover:text-[#202522] hover:bg-[#F2F4F2]'
                     }`}
-                    aria-label="Filter by boxes"
-                    title="Filter by boxes"
+                    aria-label={t('inventory.filterByBox')}
+                    title={t('inventory.filterByBox')}
                   >
                     <SlidersHorizontal size={18} strokeWidth={2.3} />
                   </button>
@@ -550,8 +554,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 id="btn-new-shelf"
                 type="button"
                 onClick={() => setIsCreateShelfOpen(true)}
-                aria-label="New box"
-                title="New box"
+                aria-label={t('inventory.newBox')}
+                title={t('inventory.newBox')}
                 className="h-12 sm:h-12.5 px-3.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0"
               >
                 <Plus size={16} strokeWidth={2.4} className="shrink-0" />
@@ -623,10 +627,10 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             >
               <Folder size={36} strokeWidth={1.5} className="text-[#68716C]/60 mb-2.5" />
               <h2 className="text-[14.5px] font-semibold text-[#202522] mb-1.5">
-                No boxes yet
+                {t('inventory.noBoxesTitle')}
               </h2>
               <p className="text-[13.5px] leading-relaxed text-[#68716C] max-w-[260px] mx-auto mb-4">
-                Create your first box to group your products.
+                {t('inventory.noBoxesBody')}
               </p>
               <button
                 type="button"
@@ -634,17 +638,19 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 className="h-10 px-4 bg-[#00A652] hover:bg-[#008E46] text-white text-[13.5px] font-semibold rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Plus size={16} strokeWidth={2.4} />
-                <span>Create box</span>
+                <span>{t('shelf.createButton')}</span>
               </button>
             </div>
           ) : filteredShelves.length === 0 ? (
             <div className="py-10 text-center flex flex-col items-center">
               <SearchX size={34} strokeWidth={1.5} className="text-[#68716C]/60 mb-2.5" />
               <h2 className="text-[14px] font-semibold text-[#202522] mb-1">
-                No matching boxes
+                {language === 'fil' ? 'Walang tumutugmang kahon' : 'No matching boxes'}
               </h2>
               <p className="text-[13.5px] text-[#68716C] mb-4">
-                No boxes matching &ldquo;{searchQuery}&rdquo;.
+                {language === 'fil'
+                  ? `Walang kahon na tumutugma sa "${searchQuery}".`
+                  : `No boxes matching "${searchQuery}".`}
               </p>
               <button
                 type="button"
@@ -657,7 +663,11 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 className="h-10 px-4 rounded-xl bg-[#00A652] text-white text-[13.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#008E46] transition-colors"
               >
                 <FolderPlus size={15} />
-                <span>Create &ldquo;{searchQuery.trim()}&rdquo;</span>
+                <span>
+                  {language === 'fil'
+                    ? `Gumawa ng "${searchQuery.trim()}"`
+                    : `Create "${searchQuery.trim()}"`}
+                </span>
               </button>
             </div>
           ) : (
@@ -720,7 +730,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                                   className="w-full px-3 py-2 text-[13px] font-medium text-[#202522] hover:bg-[#F4F6F4] flex items-center gap-2 cursor-pointer"
                                 >
                                   <Pencil size={14} className="text-[#68716C]" />
-                                  <span>Rename</span>
+                                  <span>{t('common.rename')}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -731,7 +741,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                                   className="w-full px-3 py-2 text-[13px] font-medium text-[#D94841] hover:bg-[#FDF0EE] flex items-center gap-2 cursor-pointer"
                                 >
                                   <Trash2 size={14} />
-                                  <span>Delete</span>
+                                  <span>{t('common.delete')}</span>
                                 </button>
                               </motion.div>
                             )}
@@ -756,13 +766,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               <PackageOpen size={36} strokeWidth={1.5} className="text-[#68716C]/60 mb-2.5" />
               <h2 className="text-[14.5px] font-semibold text-[#202522] mb-1.5">
                 {isInsideShelf && activeShelf
-                  ? `No products in ${activeShelf.name} yet`
-                  : 'No products yet'}
+                  ? t('inventory.emptyBox')
+                  : t('inventory.noProductsTitle')}
               </h2>
               <p className="text-[13.5px] leading-relaxed text-[#68716C] max-w-[260px] mx-auto mb-4">
                 {isInsideShelf && activeShelf
-                  ? 'Tap + below to add your first product directly into this box.'
-                  : 'Add your first product to start managing your inventory.'}
+                  ? language === 'fil'
+                    ? 'Pindutin ang + sa ibaba para magdagdag ng produkto sa kahong ito.'
+                    : 'Tap + below to add your first product directly into this box.'
+                  : t('inventory.noProductsBody')}
               </p>
               <button
                 type="button"
@@ -771,7 +783,11 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               >
                 <Plus size={16} strokeWidth={2.4} />
                 <span>
-                  {isInsideShelf && activeShelf ? `Add to ${activeShelf.name}` : 'Add product'}
+                  {isInsideShelf && activeShelf
+                    ? language === 'fil'
+                      ? `Idagdag sa ${activeShelf.name}`
+                      : `Add to ${activeShelf.name}`
+                    : t('inventory.addProduct')}
                 </span>
               </button>
             </div>
@@ -782,12 +798,10 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             >
               <SearchX size={36} strokeWidth={1.5} className="text-[#68716C]/60 mb-2.5" />
               <h2 className="text-[14px] font-semibold text-[#202522] mb-1.5">
-                No products found
+                {t('inventory.noMatchingTitle')}
               </h2>
               <p className="text-[14px] text-[#68716C] mb-5 max-w-[260px] mx-auto">
-                {searchQuery
-                  ? `No products matching "${searchQuery}" in this filter.`
-                  : 'No products currently match this filter.'}
+                {t('inventory.noMatchingBody')}
               </p>
               {(searchQuery || activeFilter !== 'all' || selectedShelves.length > 0) && (
                 <button
@@ -799,7 +813,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   }}
                   className="h-10 px-4 bg-white border border-[#E1E6E2] text-[#202522] text-[14px] font-medium rounded-xl inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#F4F6F4] transition-colors"
                 >
-                  <span>Reset filters</span>
+                  <span>{t('sales.resetFilters')}</span>
                 </button>
               )}
             </div>
@@ -863,16 +877,16 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
                           <div className="flex items-center gap-1.5 shrink-0">
                             <span className="text-[12px] text-[#8E9791] tabular-nums font-medium">
-                              {product.stock} {product.stock === 1 ? 'unit' : 'units'}
+                              {product.stock} {product.stock === 1 ? t('common.unit') : t('common.units')}
                             </span>
 
                             {isOutOfStock ? (
                               <span className="text-[11px] font-semibold text-[#D94841]">
-                                · Out
+                                {t('inventory.outBadge')}
                               </span>
                             ) : isLowStock ? (
                               <span className="text-[11px] font-semibold text-[#B87A1B]">
-                                · Low
+                                {t('inventory.lowBadge')}
                               </span>
                             ) : null}
                           </div>
@@ -910,16 +924,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 whileHover={{ scale: 1.05 }}
                 onClick={handleOpenAddModal}
                 className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white flex items-center justify-center shadow-[0_6px_22px_rgba(0,166,82,0.4)] transition-colors cursor-pointer border border-white/20 focus-visible:outline-none focus:ring-2 focus:ring-[#00A652] focus:ring-offset-2"
-                aria-label={
-                  isInsideShelf && activeShelf
-                    ? `Add product to ${activeShelf.name}`
-                    : 'Add product'
-                }
-                title={
-                  isInsideShelf && activeShelf
-                    ? `Add product to ${activeShelf.name}`
-                    : 'Add product'
-                }
+                aria-label={t('inventory.addProduct')}
+                title={t('inventory.addProduct')}
               >
                 <Plus size={22} strokeWidth={2.4} />
               </motion.button>
@@ -946,16 +952,16 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             >
               <div className="flex items-center justify-between pb-3.5 border-b border-[#F0F2F0]">
                 <div>
-                  <h3 className="text-[17px] font-bold text-[#202522]">Filter by box</h3>
+                  <h3 className="text-[17px] font-bold text-[#202522]">{t('inventory.filterByBox')}</h3>
                   <p className="text-[12px] text-[#68716C] mt-0.5">
-                    Select one or more boxes
+                    {language === 'fil' ? 'Pumili ng isa o higit pang kahon' : 'Select one or more boxes'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsShelfFilterOpen(false)}
                   className="w-9 h-9 rounded-full bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#202522] flex items-center justify-center transition-colors cursor-pointer"
-                  aria-label="Close box filter"
+                  aria-label={t('common.close')}
                 >
                   <X size={17} strokeWidth={2.2} />
                 </button>
@@ -981,7 +987,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                     >
                       {selectedShelves.length === 0 && <Check size={13} strokeWidth={3} />}
                     </div>
-                    <span>All boxes</span>
+                    <span>{t('inventory.allBoxes')}</span>
                   </div>
                   <span
                     className={`text-[12px] tabular-nums font-semibold ${
@@ -1036,8 +1042,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-[12px] text-[#68716C] truncate">
                     {selectedShelves.length === 0
-                      ? 'Showing all boxes'
-                      : `${selectedShelves.length} selected`}
+                      ? t('inventory.showingAllBoxes')
+                      : t('inventory.selectedCount', { count: selectedShelves.length })}
                   </span>
                   {selectedShelves.length > 0 && (
                     <button
@@ -1045,7 +1051,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       onClick={() => setSelectedShelves([])}
                       className="text-[12px] font-medium text-[#68716C] hover:text-[#202522] hover:underline cursor-pointer"
                     >
-                      Reset
+                      {t('common.reset')}
                     </button>
                   )}
                 </div>
@@ -1054,7 +1060,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   onClick={() => setIsShelfFilterOpen(false)}
                   className="px-5 py-2 rounded-full bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[13px] font-bold shadow-[0_4px_14px_rgba(0,166,82,0.2)] transition-all cursor-pointer shrink-0"
                 >
-                  Done
+                  {t('common.done')}
                 </button>
               </div>
             </motion.div>

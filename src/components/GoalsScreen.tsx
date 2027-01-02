@@ -19,6 +19,8 @@ import {
   getRandomPastelColor,
 } from '../constants/pastelPalette';
 import quickGoalsIcon from '../assets/images/quick-goals.webp';
+import { useLanguage } from '../i18n/LanguageContext';
+import type { TranslationKey } from '../i18n/translations';
 
 type GoalModalMode =
   | { type: 'add' }
@@ -26,10 +28,10 @@ type GoalModalMode =
   | { type: 'edit-monthly' }
   | { type: 'edit-custom'; goalId: string };
 
-const PERIOD_OPTIONS: Array<{ id: GoalTrackingPeriod; label: string }> = [
-  { id: 'day', label: 'Today' },
-  { id: 'month', label: 'This month' },
-  { id: 'since_created', label: 'Ongoing' },
+const PERIOD_OPTIONS: Array<{ id: GoalTrackingPeriod; labelKey: TranslationKey }> = [
+  { id: 'day', labelKey: 'goals.periodToday' },
+  { id: 'month', labelKey: 'goals.periodMonth' },
+  { id: 'since_created', labelKey: 'goals.periodOngoing' },
 ];
 
 interface GoalsScreenProps {
@@ -41,6 +43,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
   sales,
   currencySymbol,
 }) => {
+  const { t, language } = useLanguage();
   const [goals, setGoals] = useState<StoreGoals>(loadGoals);
   const [customGoals, setCustomGoals] = useState<CustomGoal[]>(loadCustomGoals);
   const [searchQuery, setSearchQuery] = useState('');
@@ -127,27 +130,27 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
 
     const parsedAmount = parseStrictCashAmount(amountInput.trim());
     if (parsedAmount === null || parsedAmount <= 0) {
-      toast.error('Enter a valid target amount');
+      toast.error(t('goals.targetInvalid'));
       return;
     }
 
     if (modalMode.type === 'edit-daily') {
       persistGoals({ ...goals, dailyTarget: parsedAmount });
       closeModal();
-      toast.success('Goal updated');
+      toast.success(t('goals.updated'));
       return;
     }
 
     if (modalMode.type === 'edit-monthly') {
       persistGoals({ ...goals, monthlyTarget: parsedAmount });
       closeModal();
-      toast.success('Goal updated');
+      toast.success(t('goals.updated'));
       return;
     }
 
     const trimmedTitle = titleInput.trim();
     const resolvedTitle =
-      trimmedTitle || getDefaultGoalTitle(parsedAmount, periodInput, currencySymbol);
+      trimmedTitle || getDefaultGoalTitle(parsedAmount, periodInput, currencySymbol, language);
 
     if (modalMode.type === 'edit-custom') {
       persistCustomGoals(
@@ -164,7 +167,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
         )
       );
       closeModal();
-      toast.success('Goal updated');
+      toast.success(t('goals.updated'));
       return;
     }
 
@@ -173,14 +176,14 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     if (!trimmedTitle && periodInput === 'day' && goals.dailyTarget === null) {
       persistGoals({ ...goals, dailyTarget: parsedAmount });
       closeModal();
-      toast.success('Goal added');
+      toast.success(t('goals.created'));
       return;
     }
 
     if (!trimmedTitle && periodInput === 'month' && goals.monthlyTarget === null) {
       persistGoals({ ...goals, monthlyTarget: parsedAmount });
       closeModal();
-      toast.success('Goal added');
+      toast.success(t('goals.created'));
       return;
     }
 
@@ -201,7 +204,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     };
     persistCustomGoals([...customGoals, newGoal]);
     closeModal();
-    toast.success('Goal added');
+    toast.success(t('goals.created'));
   };
 
   const handleDeleteCurrentGoal = () => {
@@ -216,12 +219,12 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
     }
 
     closeModal();
-    toast.success('Goal removed');
+    toast.success(t('goals.removed'));
   };
 
   const allGoalCards = useMemo(
-    () => buildUnifiedGoalCards(sales, goals, customGoals, currencySymbol),
-    [sales, goals, customGoals, currencySymbol]
+    () => buildUnifiedGoalCards(sales, goals, customGoals, currencySymbol, language),
+    [sales, goals, customGoals, currencySymbol, language]
   );
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -264,7 +267,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
           <input
             id="goals-search-input"
             type="text"
-            placeholder="Search goals..."
+            placeholder={t('goals.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-inset focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
@@ -274,7 +277,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
               type="button"
               onClick={() => setSearchQuery('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
-              aria-label="Clear search"
+              aria-label={language === 'fil' ? 'Burahin ang paghahanap' : 'Clear search'}
             >
               <X size={14} />
             </button>
@@ -285,8 +288,8 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
           id="btn-add-goal"
           type="button"
           onClick={openAddGoalModal}
-          aria-label="Add goal"
-          title="Add goal"
+          aria-label={t('goals.addGoal')}
+          title={t('goals.addGoal')}
           className="h-12 sm:h-12.5 px-3.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0"
         >
           <Plus size={16} strokeWidth={2.4} className="shrink-0" />
@@ -305,12 +308,12 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
       {visibleGoalCards.length === 0 ? (
         <div className="py-16 px-4 text-center flex flex-col items-center">
           <p className="text-[14.5px] font-semibold text-[#202522]">
-            {allGoalCards.length > 0 ? 'No matching goals' : 'No goals yet'}
+            {allGoalCards.length > 0 ? t('goals.noMatchTitle') : t('goals.emptyTitle')}
           </p>
           <p className="text-[12.5px] text-[#68716C] mt-1 max-w-[260px] leading-relaxed">
             {allGoalCards.length > 0
-              ? 'Try clearing your search.'
-              : 'Tap + to add a sales goal.'}
+              ? t('goals.noMatchBody')
+              : t('goals.emptyBody')}
           </p>
           {!normalizedQuery && (
             <button
@@ -318,7 +321,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
               onClick={openAddGoalModal}
               className="mt-4 h-9 px-4 rounded-[14px] bg-[#00A652] hover:bg-[#008E46] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
             >
-              Add goal
+              {t('goals.addGoal')}
             </button>
           )}
         </div>
@@ -334,7 +337,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                 id={card.source === 'daily' ? 'btn-edit-sales-targets' : `btn-edit-${card.id}`}
                 type="button"
                 onClick={() => openEditGoalModal(card)}
-                aria-label={`Edit ${card.title}`}
+                aria-label={`${t('common.edit')} ${card.title}`}
                 className="w-full text-left block cursor-pointer active:scale-[0.99] transition-transform focus-visible:outline-none"
               >
                 {/* Pastel Top Banner with Goal Title */}
@@ -453,7 +456,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                       id="goal-modal-title"
                       className="text-[17px] font-bold text-[#202522]"
                     >
-                      {modalMode.type === 'add' ? 'New goal' : 'Edit goal'}
+                      {modalMode.type === 'add' ? t('goals.newGoal') : t('goals.editGoal')}
                     </h2>
                     <div className="flex items-center gap-2">
                       {modalMode.type !== 'add' && (
@@ -463,14 +466,14 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                           onClick={handleDeleteCurrentGoal}
                           className="text-[12.5px] font-medium text-[#D94841] hover:underline px-1.5 py-1 cursor-pointer"
                         >
-                          Remove
+                          {t('common.remove')}
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={closeModal}
                         className="w-9 h-9 -mr-1.5 rounded-full hover:bg-[#F1F4F2] text-[#68716C] hover:text-[#202522] flex items-center justify-center cursor-pointer transition-colors"
-                        aria-label="Close"
+                        aria-label={t('common.close')}
                       >
                         <X size={18} />
                       </button>
@@ -483,7 +486,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                         htmlFor="goal-amount-input"
                         className="block text-[12.5px] font-medium text-[#68716C] mb-1.5"
                       >
-                        Target sales ({currencySymbol})
+                        {t('goals.targetSales')} ({currencySymbol})
                       </label>
                       <input
                         id="goal-amount-input"
@@ -491,7 +494,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                         inputMode="decimal"
                         autoComplete="off"
                         autoFocus
-                        placeholder="e.g. 5000"
+                        placeholder={language === 'fil' ? 'hal. 5000' : 'e.g. 5000'}
                         value={amountInput}
                         onChange={(e) => setAmountInput(e.target.value)}
                         className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[15px] font-semibold text-[#202522] placeholder:font-normal placeholder:text-[#8E9791] tabular-nums transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#00A652]/25"
@@ -502,7 +505,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                       <>
                         <div>
                           <span className="block text-[12.5px] font-medium text-[#68716C] mb-1.5">
-                            Period
+                            {t('goals.period')}
                           </span>
                           <div className="grid grid-cols-3 gap-2">
                             {PERIOD_OPTIONS.map((option) => {
@@ -518,7 +521,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                                       : 'bg-[#F4F6F5] text-[#68716C] hover:text-[#202522]'
                                   }`}
                                 >
-                                  {option.label}
+                                  {t(option.labelKey)}
                                 </button>
                               );
                             })}
@@ -530,7 +533,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                             htmlFor="goal-title-input"
                             className="block text-[12.5px] font-medium text-[#68716C] mb-1.5"
                           >
-                            Goal name (optional)
+                            {t('goals.goalNameOptional')}
                           </label>
                           <input
                             id="goal-title-input"
@@ -540,9 +543,10 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                                 ? getDefaultGoalTitle(
                                     parsedInputAmount,
                                     periodInput,
-                                    currencySymbol
+                                    currencySymbol,
+                                    language
                                   )
-                                : 'e.g. Weekend sales boost'
+                                : t('goals.goalNamePlaceholder')
                             }
                             value={titleInput}
                             onChange={(e) => setTitleInput(e.target.value)}
@@ -557,7 +561,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({
                       type="submit"
                       className="w-full h-12 mt-2 rounded-2xl bg-[#00A652] hover:bg-[#008E46] active:scale-[0.99] text-white text-[14.5px] font-semibold cursor-pointer transition-all"
                     >
-                      {modalMode.type === 'add' ? 'Add goal' : 'Save goal'}
+                      {modalMode.type === 'add' ? t('goals.addGoal') : t('goals.saveGoal')}
                     </button>
                   </form>
                 </motion.div>

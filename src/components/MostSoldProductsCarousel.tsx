@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import medalGoldImg from '../assets/images/medal-gold.webp';
 import medalSilverImg from '../assets/images/medal-silver.webp';
 import medalBronzeImg from '../assets/images/medal-bronze.webp';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export interface TopSoldItem {
   productId: string;
@@ -41,6 +42,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
   items,
   onItemClick,
 }) => {
+  const { language, t } = useLanguage();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -152,7 +154,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
       {/* Section Header */}
       <div className="flex items-center justify-between mb-2.5 px-0.5">
         <h2 className="text-[17px] font-bold text-[#202522] tracking-[-0.015em]">
-          Most sold products
+          {t('home.mostSoldProducts')}
         </h2>
 
         {/* Looping Carousel Navigation Controls */}
@@ -162,7 +164,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
               type="button"
               onClick={scrollPrev}
               className="w-8 h-8 rounded-full flex items-center justify-center text-[#68716C] hover:text-[#202522] active:bg-[#E1E6E2] hover:bg-[#F0F3F1] transition-all cursor-pointer"
-              aria-label="Previous slide"
+              aria-label={language === 'fil' ? 'Nakaraang slide' : 'Previous slide'}
             >
               <ChevronLeft size={16} strokeWidth={2.2} />
             </button>
@@ -170,7 +172,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
               type="button"
               onClick={scrollNext}
               className="w-8 h-8 rounded-full flex items-center justify-center text-[#68716C] hover:text-[#202522] active:bg-[#E1E6E2] hover:bg-[#F0F3F1] transition-all cursor-pointer"
-              aria-label="Next slide"
+              aria-label={language === 'fil' ? 'Susunod na slide' : 'Next slide'}
             >
               <ChevronRight size={16} strokeWidth={2.2} />
             </button>
@@ -191,14 +193,14 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
 
           <div className="flex-1 min-w-0">
             <div className="text-[17px] sm:text-[18px] font-semibold text-[#202522] leading-tight truncate">
-              No sales yet
+              {t('home.noSalesYet')}
             </div>
             <div className="text-[14px] font-medium text-[#68716C] leading-tight mt-1.5 tabular-nums">
-              0 sold
+              {t('home.soldCount', { count: 0 })}
             </div>
             <div className="flex items-center justify-between gap-3 mt-3.5">
               <span className="text-[13.5px] font-medium text-[#68716C] leading-none tabular-nums whitespace-nowrap">
-                0% share
+                {t('home.soldShare', { pct: 0 })}
               </span>
               <div className="flex items-end gap-[3px] h-[24px] shrink-0" aria-hidden="true">
                 {Array.from({ length: 7 }).map((_, barIdx) => (
@@ -235,7 +237,7 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
               >
                 <img
                   src={medal.src}
-                  alt={medal.name}
+                  alt={t('home.medalAlt', { rank: medal.rank })}
                   draggable={false}
                   className="w-[64px] h-[86px] sm:w-[68px] sm:h-[92px] object-contain shrink-0 select-none pointer-events-none"
                 />
@@ -248,14 +250,14 @@ export const MostSoldProductsCarousel: React.FC<MostSoldProductsCarouselProps> =
                     {item.name}
                   </div>
                   <div className="text-[14px] font-medium text-[#68716C] leading-tight mt-1.5 tabular-nums">
-                    {item.totalSold} sold
+                    {t('home.soldCount', { count: item.totalSold })}
                   </div>
                   <div
                     title={item.trendLabel}
                     className="flex items-center justify-between gap-3 mt-3.5"
                   >
                     <span className="text-[13.5px] font-medium text-[#68716C] leading-none tabular-nums whitespace-nowrap">
-                      {item.percentage}% share
+                      {t('home.soldShare', { pct: item.percentage })}
                     </span>
 
                     {/* Compact 7-bar mini equalizer sparkline (real last 7 days) */}

@@ -25,6 +25,7 @@ import {
   CorruptionRecoveryResult,
 } from '../db/indexedDbRepository';
 import { saveBackupFile } from '../utils/backup';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface StorageHealthModalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
   onClose,
   onDataRepaired,
 }) => {
+  const { t, language } = useLanguage();
   const [report, setReport] = useState<StorageHealthReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [isRepairing, setIsRepairing] = useState(false);
@@ -66,9 +68,11 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
     try {
       setIsExporting(true);
       const savedPath = await saveBackupFile();
-      toast.success(`Backup saved: ${savedPath}`);
+      toast.success(
+        language === 'fil' ? `Na-save ang backup: ${savedPath}` : `Backup saved: ${savedPath}`
+      );
     } catch (err) {
-      toast.error('Failed to export backup.');
+      toast.error(t('profile.exportError'));
     } finally {
       setIsExporting(false);
     }
@@ -80,16 +84,14 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
       const result = await recoverCorruptedDatabase();
       setRepairResult(result);
       if (result.success) {
-        toast.success(
-          `Database recovered: ${result.salvagedProducts} products, ${result.salvagedSales} sales salvaged.`
-        );
+        toast.success(t('storage.repairSuccess'));
         if (onDataRepaired) onDataRepaired();
         await runHealthCheck();
       } else {
-        toast.error('Recovery failed to resolve all issues.');
+        toast.error(t('storage.repairError'));
       }
     } catch (err) {
-      toast.error('Recovery error: please export backup first.');
+      toast.error(t('storage.repairError'));
     } finally {
       setIsRepairing(false);
     }
@@ -104,21 +106,21 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E6F6EE] text-[#00A652] border border-[#66CA97]/50 text-[12px] font-semibold">
             <ShieldCheck size={14} />
-            <span>Optimal Health (ACID Protected)</span>
+            <span>{t('storage.healthy')}</span>
           </span>
         );
       case 'warning':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF9C4] text-[#F57F17] border border-[#FFF176] text-[12px] font-semibold">
             <AlertTriangle size={14} />
-            <span>Warning Detected</span>
+            <span>{t('storage.warning')}</span>
           </span>
         );
       case 'degraded':
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFE0B2] text-[#E65100] border border-[#FFB74D] text-[12px] font-semibold">
             <AlertTriangle size={14} />
-            <span>Storage Degraded</span>
+            <span>{t('storage.warning')}</span>
           </span>
         );
       case 'critical':
@@ -126,7 +128,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFEBEE] text-[#C62828] border border-[#EF9A9A] text-[12px] font-semibold">
             <AlertOctagon size={14} />
-            <span>Critical Storage State</span>
+            <span>{t('storage.error')}</span>
           </span>
         );
     }
@@ -159,13 +161,16 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                 <HardDrive size={18} strokeWidth={2.1} />
               </div>
               <div>
-                <h3 className="text-[16px] font-semibold text-[#202522]">Storage Health & Quota</h3>
-                <p className="text-[11px] text-[#68716C]">IndexedDB Durable Repository Diagnostic</p>
+                <h3 className="text-[16px] font-semibold text-[#202522]">{t('storage.title')}</h3>
+                <p className="text-[11px] text-[#68716C]">
+                  {language === 'fil' ? 'Pagsusuri ng lokal na imbakan' : 'IndexedDB Durable Repository Diagnostic'}
+                </p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
+              aria-label={t('common.close')}
               className="text-[#8B938D] hover:text-[#202522] p-1.5 rounded-lg hover:bg-[#F2F4F2] transition-colors"
             >
               <X size={18} />
@@ -177,14 +182,18 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
             {loading ? (
               <div className="py-12 flex flex-col items-center justify-center text-[#68716C] gap-3">
                 <Loader2 size={28} className="animate-spin text-[#00A652]" />
-                <p className="text-[13px] font-medium">Scanning IndexedDB stores and quota...</p>
+                <p className="text-[13px] font-medium">
+                  {language === 'fil' ? 'Sinusuri ang imbakan...' : 'Scanning IndexedDB stores and quota...'}
+                </p>
               </div>
             ) : report ? (
               <>
                 {/* Status Card */}
                 <div className="p-4 bg-[#FAFBFB] rounded-xl border border-[#E1E6E2] flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-[12px] text-[#68716C]">Repository Status</p>
+                    <p className="text-[12px] text-[#68716C]">
+                      {language === 'fil' ? 'Katayuan ng imbakan' : 'Repository Status'}
+                    </p>
                     <div className="mt-1.5">{getStatusBadge()}</div>
                   </div>
                   <button
@@ -192,7 +201,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                     onClick={runHealthCheck}
                     disabled={loading}
                     className="p-2 text-[#00A652] hover:bg-[#E6F6EE] rounded-lg border border-[#E1E6E2] transition-colors cursor-pointer"
-                    title="Refresh diagnostics"
+                    title={language === 'fil' ? 'Suriin ulit' : 'Refresh diagnostics'}
                   >
                     <RefreshCw size={15} />
                   </button>
@@ -201,9 +210,9 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                 {/* Quota Usage Bar */}
                 <div className="p-4 bg-white rounded-xl border border-[#E1E6E2] space-y-2">
                   <div className="flex justify-between items-center text-[13px]">
-                    <span className="font-medium text-[#202522]">Device Storage Quota</span>
+                    <span className="font-medium text-[#202522]">{t('storage.quotaLabel')}</span>
                     <span className="text-[#68716C] text-[12px]">
-                      {report.quota.formattedUsage} used ({report.quota.percentUsed}%)
+                      {report.quota.formattedUsage} ({report.quota.percentUsed}%)
                     </span>
                   </div>
                   <div className="w-full bg-[#EAEFEA] h-2.5 rounded-full overflow-hidden">
@@ -229,7 +238,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
                       <Layers size={13} className="text-[#00A652]" />
-                      <span>Products</span>
+                      <span>{language === 'fil' ? 'Mga Produkto' : 'Products'}</span>
                     </div>
                     <p className="text-[18px] font-bold text-[#202522] tabular-nums">
                       {report.stores.productsCount}
@@ -239,7 +248,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
                       <FileText size={13} className="text-[#00A652]" />
-                      <span>Sales Ledger</span>
+                      <span>{language === 'fil' ? 'Mga Benta' : 'Sales Ledger'}</span>
                     </div>
                     <p className="text-[18px] font-bold text-[#202522] tabular-nums">
                       {report.stores.salesCount}
@@ -249,7 +258,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
                       <ImageIcon size={13} className="text-[#00A652]" />
-                      <span>Image Assets</span>
+                      <span>{language === 'fil' ? 'Mga Larawan' : 'Image Assets'}</span>
                     </div>
                     <p className="text-[18px] font-bold text-[#202522] tabular-nums">
                       {report.stores.imageCount}
@@ -259,17 +268,21 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
                       <UserCheck size={13} className="text-[#00A652]" />
-                      <span>Profile</span>
+                      <span>{t('profile.title')}</span>
                     </div>
                     <p className="text-[13px] font-semibold text-[#202522]">
-                      {report.stores.profileConfigured ? 'Synced' : 'Default'}
+                      {report.stores.profileConfigured
+                        ? language === 'fil'
+                          ? 'Naka-sync'
+                          : 'Synced'
+                        : 'Default'}
                     </p>
                   </div>
 
                   <div className="p-3 bg-[#FAFBFB] border border-[#E1E6E2] rounded-xl col-span-2 sm:col-span-2">
                     <div className="flex items-center gap-1.5 text-[#68716C] text-[11px] mb-1">
                       <Database size={13} className="text-[#00A652]" />
-                      <span>Receipt Sequence Counter</span>
+                      <span>{language === 'fil' ? 'Bilang ng Resibo' : 'Receipt Sequence Counter'}</span>
                     </div>
                     <p className="text-[14px] font-semibold text-[#202522] tabular-nums">
                       SA-{String(report.stores.receiptSequence).padStart(2, '0')}
@@ -282,7 +295,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                   <div className="p-3.5 bg-[#FFF8E1] border border-[#FFE082] rounded-xl space-y-1.5">
                     <p className="text-[12px] font-semibold text-[#E65100] flex items-center gap-1.5">
                       <AlertTriangle size={14} />
-                      <span>Attention Required</span>
+                      <span>{t('storage.warning')}</span>
                     </p>
                     <ul className="text-[12px] text-[#5D4037] list-disc list-inside space-y-0.5">
                       {report.issues.map((iss, i) => (
@@ -293,7 +306,11 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                 ) : (
                   <div className="p-3 bg-[#E6F6EE]/60 border border-[#66CA97]/50 rounded-xl flex items-center gap-2.5 text-[#202522] text-[12px]">
                     <CheckCircle2 size={16} className="flex-shrink-0 text-[#00A652]" />
-                    <span>0 corruption issues detected. All ACID invariants verified.</span>
+                    <span>
+                      {language === 'fil'
+                        ? 'Walang nakitang problema sa imbakan.'
+                        : '0 corruption issues detected. All ACID invariants verified.'}
+                    </span>
                   </div>
                 )}
 
@@ -302,11 +319,11 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                   <div className="p-3.5 bg-[#E6F6EE]/60 border border-[#66CA97]/50 rounded-xl text-[12px] text-[#202522] space-y-1">
                     <p className="font-semibold text-[#00A652] flex items-center gap-1.5">
                       <CheckCircle2 size={14} />
-                      <span>Database Repair Complete</span>
+                      <span>{t('storage.repairSuccess')}</span>
                     </p>
-                    <p>• Salvaged Products: {repairResult.salvagedProducts}</p>
-                    <p>• Salvaged Sales: {repairResult.salvagedSales}</p>
-                    <p>• Receipt Sequence Reconciled: SA-{String(repairResult.repairedReceiptSequence).padStart(2, '0')}</p>
+                    <p>• {language === 'fil' ? 'Naibalik na produkto' : 'Salvaged Products'}: {repairResult.salvagedProducts}</p>
+                    <p>• {language === 'fil' ? 'Naibalik na benta' : 'Salvaged Sales'}: {repairResult.salvagedSales}</p>
+                    <p>• {language === 'fil' ? 'Naayos na resibo' : 'Receipt Sequence Reconciled'}: SA-{String(repairResult.repairedReceiptSequence).padStart(2, '0')}</p>
                   </div>
                 )}
               </>
@@ -323,7 +340,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                 className="py-2 px-3 bg-white hover:bg-[#F2F4F2] border border-[#E1E6E2] rounded-xl text-[12px] font-medium text-[#202522] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
               >
                 {isRepairing ? <Loader2 size={14} className="animate-spin" /> : <Wrench size={14} />}
-                <span>Repair / Recover</span>
+                <span>{t('storage.repairRecover')}</span>
               </button>
 
               <button
@@ -333,7 +350,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
                 className="py-2 px-3 bg-white hover:bg-[#E6F6EE] border border-[#E1E6E2] rounded-xl text-[12px] font-medium text-[#00A652] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
               >
                 {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                <span>Export Backup</span>
+                <span>{t('storage.exportBackup')}</span>
               </button>
             </div>
 
@@ -342,7 +359,7 @@ export const StorageHealthModal: React.FC<StorageHealthModalProps> = ({
               onClick={onClose}
               className="py-2 px-4 bg-[#00A652] text-white rounded-xl text-[12px] font-semibold hover:bg-[#008E46] transition-colors cursor-pointer"
             >
-              Done
+              {t('common.done')}
             </button>
           </div>
         </motion.div>

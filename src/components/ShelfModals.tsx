@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { X, FolderPlus, Pencil, Trash2, AlertTriangle } from 'lucide-react';
 import { Shelf } from '../types';
 import { STARTER_SHELF_SUGGESTIONS } from '../data/categories';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface ShelfFormModalProps {
   isOpen: boolean;
@@ -23,6 +24,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const { language, t } = useLanguage();
   const [name, setName] = useState(initialName);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -43,12 +45,12 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
 
   const validateName = (raw: string): string | null => {
     const trimmed = raw.trim();
-    if (!trimmed) return 'Enter a box name.';
+    if (!trimmed) return t('shelf.nameRequired');
     const lower = trimmed.toLowerCase();
     const conflict = existingShelves.some(
       (s) => s.id !== editingShelfId && s.name.trim().toLowerCase() === lower
     );
-    if (conflict) return `A box named "${trimmed}" already exists.`;
+    if (conflict) return t('shelf.nameExists');
     return null;
   };
 
@@ -107,11 +109,15 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-[16px] font-bold text-[#202522] leading-tight">
-                    {mode === 'create' ? 'New box' : 'Rename box'}
+                    {mode === 'create' ? t('shelf.newTitle') : t('shelf.renameTitle')}
                   </h3>
                   <p className="text-[12px] text-[#68716C] mt-0.5 truncate">
                     {mode === 'create'
-                      ? 'Group products by brand, aisle, or type'
+                      ? language === 'fil'
+                        ? 'Pagsamahin ang mga produkto ayon sa brand o uri'
+                        : 'Group products by brand, aisle, or type'
+                      : language === 'fil'
+                      ? 'Ia-update nito ang lahat ng produkto sa kahong ito'
                       : 'Updates all products inside this box'}
                   </p>
                 </div>
@@ -121,7 +127,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
                 onClick={onClose}
                 disabled={submitting}
                 className="w-9 h-9 rounded-full bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#202522] flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                aria-label="Close"
+                aria-label={t('common.close')}
               >
                 <X size={17} strokeWidth={2.2} />
               </button>
@@ -133,7 +139,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
                   htmlFor="input-shelf-name"
                   className="block text-[13px] font-medium text-[#202522] mb-1.5"
                 >
-                  Box name
+                  {t('shelf.nameLabel')}
                 </label>
                 <input
                   id="input-shelf-name"
@@ -143,7 +149,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
                     setName(e.target.value);
                     if (error) setError('');
                   }}
-                  placeholder="e.g. Nestlé, Coca-Cola, Snacks"
+                  placeholder={t('shelf.namePlaceholder')}
                   maxLength={50}
                   autoFocus
                   className={`w-full h-12 px-3.5 bg-white border rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/55 focus:outline-none focus:ring-2 transition-colors ${
@@ -162,7 +168,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
               {mode === 'create' && availableSuggestions.length > 0 && (
                 <div>
                   <p className="text-[12px] text-[#68716C] mb-2">
-                    Optional quick ideas
+                    {t('shelf.quickIdeas')}
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {availableSuggestions.slice(0, 6).map((suggestion) => (
@@ -187,7 +193,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
                   disabled={submitting}
                   className="flex-1 h-11 rounded-xl bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#202522] text-[14px] font-semibold cursor-pointer transition-colors"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   id="btn-submit-shelf-form"
@@ -195,7 +201,7 @@ export const ShelfFormModal: React.FC<ShelfFormModalProps> = ({
                   disabled={submitting}
                   className="flex-1 h-11 rounded-xl bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] disabled:opacity-60 text-white text-[14px] font-semibold cursor-pointer transition-colors"
                 >
-                  {mode === 'create' ? 'Create box' : 'Save name'}
+                  {mode === 'create' ? t('shelf.createButton') : t('shelf.saveNameButton')}
                 </button>
               </div>
             </form>
@@ -222,6 +228,7 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
   onClose,
   onConfirmDelete,
 }) => {
+  const { language, t } = useLanguage();
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -266,11 +273,15 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-[16px] font-bold text-[#202522] leading-tight truncate">
-                    Delete &ldquo;{shelf.name}&rdquo;?
+                    {t('shelf.deleteTitle', { name: shelf.name })}
                   </h3>
                   <p className="text-[12px] text-[#68716C] mt-0.5">
                     {productCount === 0
-                      ? 'This box is empty.'
+                      ? language === 'fil'
+                        ? 'Walang laman ang kahong ito.'
+                        : 'This box is empty.'
+                      : language === 'fil'
+                      ? `Permanenteng mabubura ang ${productCount} produkto.`
                       : `${productCount} ${productCount === 1 ? 'product' : 'products'} will be deleted permanently.`}
                   </p>
                 </div>
@@ -280,7 +291,7 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
                 onClick={onClose}
                 disabled={submitting}
                 className="w-9 h-9 rounded-full bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#202522] flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                aria-label="Close"
+                aria-label={t('common.close')}
               >
                 <X size={17} strokeWidth={2.2} />
               </button>
@@ -290,13 +301,12 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
               <div className="mb-5 rounded-2xl bg-[#FDF0EE] border border-[#F5C6C3] p-3.5 flex items-start gap-2.5">
                 <AlertTriangle size={17} strokeWidth={2.2} className="text-[#D94841] shrink-0 mt-0.5" />
                 <p className="text-[13px] leading-relaxed text-[#7F231E]">
-                  Deleting this box will <strong className="font-semibold">permanently delete</strong> all{' '}
-                  {productCount} {productCount === 1 ? 'product' : 'products'} inside it. This action cannot be undone.
+                  {t('shelf.deleteBodyWithItems', { count: productCount })}
                 </p>
               </div>
             ) : (
               <p className="text-[13.5px] leading-relaxed text-[#68716C] mb-5">
-                The empty box will be removed from your boxes list. You can create it again anytime.
+                {t('shelf.deleteBodyEmpty')}
               </p>
             )}
 
@@ -307,7 +317,7 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
                 disabled={submitting}
                 className="flex-1 h-11 rounded-xl bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#202522] text-[14px] font-semibold cursor-pointer transition-colors"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 id="btn-confirm-delete-shelf"
@@ -316,7 +326,7 @@ export const DeleteShelfModal: React.FC<DeleteShelfModalProps> = ({
                 onClick={handleConfirm}
                 className="flex-1 h-11 rounded-xl bg-[#D94841] hover:bg-[#B83832] disabled:opacity-60 text-white text-[14px] font-semibold cursor-pointer transition-colors"
               >
-                {productCount > 0 ? 'Delete permanently' : 'Delete box'}
+                {productCount > 0 ? t('shelf.deletePermanently') : t('shelf.deleteBox')}
               </button>
             </div>
           </motion.div>

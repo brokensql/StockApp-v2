@@ -11,6 +11,7 @@ import {
   isCompletedSale,
   PHILIPPINES_TIMEZONE,
 } from '../utils/philippineDate';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export type RevenueTimeframe = 'day' | 'week' | 'month' | 'year';
 
@@ -34,6 +35,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
   currencySymbol = '₱',
   onTimeframeChange,
 }) => {
+  const { t, language } = useLanguage();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   // Group completed sales by Philippine dateKey (YYYY-MM-DD) and hour
@@ -126,12 +128,12 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
     } else if (timeframe === 'day') {
       rangeStr = formatDayMonthYear(now);
       const intervals = [
-        { label: '4am', full: 'Today · 12am – 4am', hours: [0, 1, 2, 3] },
-        { label: '8am', full: 'Today · 4am – 8am', hours: [4, 5, 6, 7] },
-        { label: '12pm', full: 'Today · 8am – 12pm', hours: [8, 9, 10, 11] },
-        { label: '4pm', full: 'Today · 12pm – 4pm', hours: [12, 13, 14, 15] },
-        { label: '8pm', full: 'Today · 4pm – 8pm', hours: [16, 17, 18, 19] },
-        { label: '12am', full: 'Today · 8pm – 12am', hours: [20, 21, 22, 23] },
+        { label: '4am', full: t('stats.todayInterval', { range: '12am – 4am' }), hours: [0, 1, 2, 3] },
+        { label: '8am', full: t('stats.todayInterval', { range: '4am – 8am' }), hours: [4, 5, 6, 7] },
+        { label: '12pm', full: t('stats.todayInterval', { range: '8am – 12pm' }), hours: [8, 9, 10, 11] },
+        { label: '4pm', full: t('stats.todayInterval', { range: '12pm – 4pm' }), hours: [12, 13, 14, 15] },
+        { label: '8pm', full: t('stats.todayInterval', { range: '4pm – 8pm' }), hours: [16, 17, 18, 19] },
+        { label: '12am', full: t('stats.todayInterval', { range: '8pm – 12am' }), hours: [20, 21, 22, 23] },
       ];
 
       intervals.forEach((interval) => {
@@ -239,7 +241,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
       totalCurrent: currentSum,
       totalPrevious: prevSum,
     };
-  }, [salesByDate, salesByHourToday, salesByHourYesterday, timeframe]);
+  }, [salesByDate, salesByHourToday, salesByHourYesterday, timeframe, t, language]);
 
   const maxBarValue = useMemo(() => {
     const highest = Math.max(...dataset.map((d) => d.currentValue), 0);
@@ -283,7 +285,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
   const selectedPoint =
     selectedIndex !== null && dataset[selectedIndex] ? dataset[selectedIndex] : null;
 
-  const displayTitle = selectedPoint ? selectedPoint.fullDate : 'Total revenue';
+  const displayTitle = selectedPoint ? selectedPoint.fullDate : t('stats.totalRevenue');
   const displayAmount = selectedPoint ? selectedPoint.currentValue : totalCurrent;
   const compareBase = selectedPoint ? selectedPoint.previousValue : totalPrevious;
   const hasCompareBase = compareBase > 0;
@@ -291,6 +293,20 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
   const diffPct = hasCompareBase
     ? Math.abs(Math.round(((displayAmount - compareBase) / compareBase) * 100))
     : 0;
+
+  const timeframeLabelMap: Record<RevenueTimeframe, string> = {
+    day: t('stats.timeframeDay'),
+    week: t('stats.timeframeWeek'),
+    month: t('stats.timeframeMonth'),
+    year: t('stats.timeframeYear'),
+  };
+
+  const vsPreviousLabelMap: Record<RevenueTimeframe, string> = {
+    day: t('stats.vsPreviousDay'),
+    week: t('stats.vsPreviousWeek'),
+    month: t('stats.vsPreviousMonth'),
+    year: t('stats.vsPreviousYear'),
+  };
 
   return (
     <div id="revenue-statistics-section" className="w-full space-y-4">
@@ -301,7 +317,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
       >
         {(['day', 'week', 'month', 'year'] as RevenueTimeframe[]).map((tf) => {
           const isActive = timeframe === tf;
-          const label = tf.charAt(0).toUpperCase() + tf.slice(1);
+          const label = timeframeLabelMap[tf];
 
           return (
             <button
@@ -363,7 +379,7 @@ export const RevenueStatisticsChart: React.FC<RevenueStatisticsChartProps> = ({
                 <TrendingDown size={13.5} strokeWidth={2.2} className="text-[#D94841] shrink-0" />
               )}
               <span className={isUp ? 'text-[#00A652]' : 'text-[#D94841]'}>
-                {diffPct}% vs previous {timeframe}
+                {diffPct}% {vsPreviousLabelMap[timeframe]}
               </span>
             </div>
           )}

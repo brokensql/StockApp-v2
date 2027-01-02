@@ -13,6 +13,7 @@ import {
 import { SALES_PAGE_CLEARED_IDS_KEY } from '../utils/storageKeys';
 import { BackupReminderModal } from './BackupReminderModal';
 import { getStoredTIN } from '../utils/storeProfile';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface SalesScreenProps {
   products: Product[];
@@ -43,6 +44,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
   tinNumber,
   currencySymbol = '₱',
 }) => {
+  const { language, t } = useLanguage();
   const [isActiveSaleOpen, setIsActiveSaleOpen] = useState(isStartingSaleImmediately);
   const [selectedTransaction, setSelectedTransaction] = useState<SaleTransaction | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -135,7 +137,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
 
   const handleRestoreHiddenSales = () => {
     setClearedSalesIds([]);
-    toast.success('Hidden sales restored');
+    toast.success(t('sales.shownToast'));
   };
 
   const handleExecuteClearHistory = () => {
@@ -146,9 +148,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
     setClearedSalesIds((prev) => Array.from(new Set([...prev, ...idsToClear])));
     setIsClearHistoryModalOpen(false);
 
-    toast.success(
-      `Hidden ${idsToClear.length} ${idsToClear.length === 1 ? 'sale' : 'sales'} from this list. Stats & PDF reports stay intact.`
-    );
+    toast.success(t('sales.hiddenToast', { count: idsToClear.length }));
   };
 
   const formatCurrency = (val?: number | null) => {
@@ -248,7 +248,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search product or receipt #..."
+              placeholder={t('sales.searchPlaceholder')}
               className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
             />
             {searchQuery && (
@@ -256,7 +256,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                 type="button"
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
-                aria-label="Clear search"
+                aria-label={t('common.clear')}
               >
                 <X size={14} />
               </button>
@@ -265,14 +265,14 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
 
           {/* Smooth Transition Filter Buttons matching Inventory */}
           <nav
-            aria-label="Payment method filters"
+            aria-label={t('receipt.paymentMethod')}
             className="grid grid-cols-4 gap-1.5 sm:gap-2 w-full select-none"
           >
             {[
-              { id: 'all', label: 'All' },
-              { id: 'cash', label: 'Cash' },
-              { id: 'gcash', label: 'GCash' },
-              { id: 'card', label: 'Card' },
+              { id: 'all', label: t('common.all') },
+              { id: 'cash', label: t('common.cash') },
+              { id: 'gcash', label: t('common.gcash') },
+              { id: 'card', label: t('common.card') },
             ].map((filter) => {
               const isSelected = filterMethod === filter.id;
               return (
@@ -316,7 +316,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               id="recent-sales-heading"
               className="text-[17px] font-bold text-[#202522]"
             >
-              Sales history
+              {t('sales.historyTitle')}
             </h2>
             <div className="flex items-center gap-3">
               {hiddenCount > 0 && (
@@ -326,7 +326,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                   onClick={handleRestoreHiddenSales}
                   className="text-[12px] font-medium text-[#00A652] hover:underline cursor-pointer select-none"
                 >
-                  Show {hiddenCount} hidden
+                  {t('sales.showHidden', { count: hiddenCount })}
                 </button>
               )}
               <button
@@ -334,10 +334,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                 id="btn-open-clear-sales-modal"
                 onClick={() => setIsClearHistoryModalOpen(true)}
                 className="text-[12px] font-medium text-[#929A95] hover:text-[#D94841] active:text-[#B83832] flex items-center gap-1.5 transition-colors cursor-pointer select-none"
-                aria-label="Hide sales from list"
+                aria-label={t('sales.hideHistory')}
               >
                 <Trash2 size={12.5} strokeWidth={1.8} />
-                <span>Hide history</span>
+                <span>{t('sales.hideHistory')}</span>
               </button>
             </div>
           </div>
@@ -353,12 +353,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               <Receipt size={24} strokeWidth={1.8} />
             </div>
             <h3 className="text-[15px] font-semibold text-[#202522] mb-1">
-              {hiddenCount > 0 ? 'All sales are hidden' : 'No sales recorded'}
+              {hiddenCount > 0 ? t('sales.allHiddenTitle') : t('sales.noSalesTitle')}
             </h3>
             <p className="text-[13.5px] leading-relaxed text-[#68716C] mb-5 max-w-[260px] mx-auto">
-              {hiddenCount > 0
-                ? `${hiddenCount} ${hiddenCount === 1 ? 'sale is' : 'sales are'} hidden from this list. Stats and PDF reports are unaffected.`
-                : 'Completed transactions will show here. Tap any sale to view or download receipts.'}
+              {hiddenCount > 0 ? t('sales.allHiddenBody') : t('sales.noSalesBody')}
             </p>
             <div className="flex items-center gap-2.5">
               {hiddenCount > 0 && (
@@ -368,7 +366,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                   onClick={handleRestoreHiddenSales}
                   className="h-10 px-5 bg-white border border-[#E1E6E2] hover:bg-[#F4F6F4] text-[#202522] text-[13.5px] font-medium rounded-full cursor-pointer transition-colors"
                 >
-                  Show {hiddenCount} hidden
+                  {t('sales.showHidden', { count: hiddenCount })}
                 </button>
               )}
               <button
@@ -377,7 +375,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                 className="h-10 px-5 bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[13.5px] font-medium rounded-full inline-flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
               >
                 <Plus size={16} strokeWidth={2.2} />
-                <span>Record a sale</span>
+                <span>{t('sales.recordSale')}</span>
               </button>
             </div>
           </div>
@@ -388,10 +386,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               <SearchX size={20} strokeWidth={1.8} />
             </div>
             <p className="text-[14px] font-semibold text-[#202522] mb-1">
-              No matching sales
+              {t('sales.noMatchingTitle')}
             </p>
             <p className="text-[13px] text-[#68716C] mb-4">
-              Try adjusting your search or payment filter.
+              {t('sales.noMatchingBody')}
             </p>
             <button
               type="button"
@@ -401,7 +399,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               }}
               className="h-9 px-4 bg-white border border-[#E1E6E2] text-[#202522] text-[13px] font-medium rounded-full inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#F4F6F4] transition-colors"
             >
-              <span>Reset filters</span>
+              <span>{t('sales.resetFilters')}</span>
             </button>
           </div>
         ) : (
@@ -413,10 +411,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               const isVoided = sale.status === 'voided';
               const paymentLabel =
                 sale.paymentMethod === 'gcash'
-                  ? 'GCash'
+                  ? t('common.gcash')
                   : sale.paymentMethod === 'card'
-                  ? 'Card'
-                  : 'Cash';
+                  ? t('common.card')
+                  : t('common.cash');
               return (
                 <button
                   key={sale.id || sale.transactionNumber}
@@ -428,7 +426,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                       ? 'bg-[#FAFBFB]/70 hover:bg-[#F5F7F6] active:bg-[#EEF1F0]'
                       : 'hover:bg-[#FAFBFB] active:bg-[#F3F5F4]'
                   }`}
-                  aria-label={`View receipt for transaction ${sale.transactionNumber}${isVoided ? ' (Voided)' : ''}`}
+                  aria-label={`${sale.transactionNumber}${isVoided ? ` (${t('common.voided')})` : ''}`}
                 >
                   {/* Left: Product & Transaction Details */}
                   <div className="min-w-0 flex-1">
@@ -441,22 +439,22 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                         {sale.primaryItemName}
                         {sale.items.length > 1 && (
                           <span className="text-[12px] font-normal text-[#8E9791] ml-1.5">
-                            +{sale.items.length - 1} more
+                            {t('common.moreCount', { count: sale.items.length - 1 })}
                           </span>
                         )}
                       </p>
                       {isVoided && (
                         <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-[#FDF0EF] border border-[#F5C6C3] text-[#D94841] text-[10px] font-bold tracking-wide uppercase leading-none">
-                          VOIDED
+                          {t('common.voided')}
                         </span>
                       )}
                     </div>
                     <p className="text-[12px] text-[#68716C] truncate mt-0.5 tabular-nums">
-                      {sale.itemCount} {sale.itemCount === 1 ? 'unit' : 'units'} · {paymentLabel} · {formatPHTDateOnly(getTransactionTimestamp(sale))}
+                      {sale.itemCount} {sale.itemCount === 1 ? t('common.unit') : t('common.units')} · {paymentLabel} · {formatPHTDateOnly(getTransactionTimestamp(sale))}
                     </p>
                     {isVoided && sale.voidReason && (
                       <p className="text-[11px] text-[#D94841] mt-0.5 truncate leading-tight">
-                        Reason: {sale.voidReason}
+                        {t('common.reason')} {sale.voidReason}
                       </p>
                     )}
                   </div>
@@ -513,24 +511,26 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
               <div className="flex items-start justify-between mb-2">
                 <div>
                   <h3 className="text-[16px] font-bold text-[#202522]">
-                    Hide sales from list
+                    {t('sales.hideModalTitle')}
                   </h3>
                   <p className="text-[12px] text-[#68716C] mt-0.5">
-                    Does not delete from Stats or PDF reports
+                    {language === 'fil'
+                      ? 'Hindi nabubura sa Estadistika o PDF reports'
+                      : 'Does not delete from Stats or PDF reports'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsClearHistoryModalOpen(false)}
                   className="w-7 h-7 rounded-full bg-[#F1F3F0] hover:bg-[#E5E8E4] text-[#68716C] flex items-center justify-center transition-colors cursor-pointer"
-                  aria-label="Close"
+                  aria-label={t('common.close')}
                 >
                   <X size={15} />
                 </button>
               </div>
 
               <p className="text-[12.5px] leading-relaxed text-[#68716C] mb-4">
-                Hidden sales can be shown again anytime from this page. Your totals, Stats, and PDF reports remain completely unchanged.
+                {t('sales.hideModalBody')}
               </p>
 
               {/* Options */}
@@ -546,10 +546,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                 >
                   <div>
                     <p className="text-[13px] font-semibold">
-                      Older than 30 days
+                      {t('sales.hideOlder30')}
                     </p>
                     <p className="text-[11.5px] text-[#68716C]">
-                      Preserves this month&apos;s records
+                      {language === 'fil' ? 'Mananatili ang tala ngayong buwan' : 'Preserves this month\'s records'}
                     </p>
                   </div>
                   <span className="text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-md bg-white/80">
@@ -568,10 +568,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                 >
                   <div>
                     <p className="text-[13px] font-semibold">
-                      Older than 90 days
+                      {t('sales.hideOlder90')}
                     </p>
                     <p className="text-[11.5px] text-[#68716C]">
-                      Preserves last 3 months
+                      {language === 'fil' ? 'Mananatili ang huling 3 buwan' : 'Preserves last 3 months'}
                     </p>
                   </div>
                   <span className="text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-md bg-white/80">
@@ -590,10 +590,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                 >
                   <div>
                     <p className="text-[13px] font-semibold">
-                      All sales
+                      {t('sales.hideAll')}
                     </p>
                     <p className="text-[11.5px] text-[#68716C]">
-                      Clear all from Sales page view
+                      {language === 'fil' ? 'Alisin lahat sa listahan ng benta' : 'Clear all from Sales page view'}
                     </p>
                   </div>
                   <span className="text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-md bg-white/80">
@@ -609,7 +609,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                   onClick={() => setIsClearHistoryModalOpen(false)}
                   className="flex-1 h-10 bg-[#F1F3F0] hover:bg-[#E5E8E4] text-[#202522] text-[13px] font-medium rounded-xl transition-colors cursor-pointer"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -619,8 +619,12 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
                   className="flex-1 h-10 bg-[#D94841] hover:bg-[#B83832] active:bg-[#9B2F2A] disabled:opacity-40 disabled:cursor-not-allowed text-white text-[13px] font-semibold rounded-xl transition-colors cursor-pointer shadow-xs"
                 >
                   {targetSalesToClear.length === 0
-                    ? 'No sales to clear'
-                    : `Hide ${targetSalesToClear.length} ${targetSalesToClear.length === 1 ? 'sale' : 'sales'}`}
+                    ? language === 'fil'
+                      ? 'Walang itatago'
+                      : 'No sales to clear'
+                    : targetSalesToClear.length === 1
+                    ? t('sales.hideButton', { count: targetSalesToClear.length })
+                    : t('sales.hideButtons', { count: targetSalesToClear.length })}
                 </button>
               </div>
             </motion.div>
@@ -631,9 +635,9 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({
       {/* Backup Reminder before hiding sales */}
       <BackupReminderModal
         isOpen={showClearBackupReminder}
-        title="Hide Sales From List"
-        description={`You are about to hide ${targetSalesToClear.length} sale transaction(s) from this list (Stats & PDF reports stay intact). Download a backup copy first?`}
-        destructiveActionLabel="Hide Sales"
+        title={t('sales.backupReminderTitle')}
+        description={t('sales.backupReminderBody')}
+        destructiveActionLabel={t('sales.hideHistory')}
         onProceed={() => {
           setShowClearBackupReminder(false);
           handleExecuteClearHistory();

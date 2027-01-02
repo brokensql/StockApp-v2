@@ -12,6 +12,7 @@ import { Product, SaleTransaction } from '../types';
 import { isCompletedSale, isTransactionInPHTPeriod } from '../utils/philippineDate';
 import { RevenueStatisticsChart, RevenueTimeframe } from './RevenueStatisticsChart';
 import { FireLottie } from './FireLottie';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface StatisticsScreenProps {
   products: Product[];
@@ -30,6 +31,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
   onOpenPdfReport,
   onTimeframeChange,
 }) => {
+  const { t } = useLanguage();
   const [timeframe, setTimeframe] = useState<RevenueTimeframe>('day');
 
   const handleTimeframeChange = (tf: RevenueTimeframe) => {
@@ -165,14 +167,14 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
       />
 
       {/* 2. Items Sold Summary Card */}
-      <section aria-label="Items Sold Summary" className="select-none">
+      <section aria-label={t('stats.itemsSold')} className="select-none">
         <div
           id="stats-items-sold-card"
           className="w-full bg-white border border-[#E5E8E5] rounded-[10px] px-5 py-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex items-center justify-between gap-4"
         >
           <div className="min-w-0">
             <span className="text-[13.5px] font-medium text-[#68716C] leading-none block mb-2">
-              Items sold
+              {t('stats.itemsSold')}
             </span>
             <div className="flex items-baseline gap-0.5 tabular-nums leading-none min-w-0">
               <span className="text-[38px] sm:text-[42px] font-bold text-[#111111] tracking-[-0.03em] truncate">
@@ -235,16 +237,16 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
       >
 
         {/* 3. Top Selling Products (single unified breakdown, green theme) */}
-        <section aria-label="Top Products" className="select-none">
+        <section aria-label={t('stats.topProducts')} className="select-none">
           <div className="flex items-center justify-between mb-3 px-0.5">
-            <h2 className="text-[16px] font-bold text-[#202522]">Top products</h2>
+            <h2 className="text-[16px] font-bold text-[#202522]">{t('stats.topProducts')}</h2>
             {onNavigateToStore && (
               <button
                 type="button"
                 onClick={() => onNavigateToStore('inventory')}
                 className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
               >
-                Catalog →
+                {t('stats.catalogLink')}
               </button>
             )}
           </div>
@@ -256,7 +258,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
             {topProducts.length === 0 ? (
               <div className="py-7 text-center text-[13.5px] text-[#68716C] flex flex-col items-center">
                 <BarChart2 size={28} strokeWidth={1.5} className="text-[#9AA49E] mb-2" />
-                <span>No sales yet.</span>
+                <span>{t('stats.noSalesYet')}</span>
               </div>
             ) : (
               <div className="space-y-4">
@@ -282,7 +284,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                             {prod.name}
                           </span>
                           <span className="text-[11.5px] text-[#8E9791] tabular-nums block leading-tight mt-0.5">
-                            {prod.quantity} sold
+                            {prod.quantity} {t('common.sold')}
                           </span>
                         </div>
                         <span className="font-semibold text-[#202522] text-[14px] tabular-nums shrink-0">
@@ -311,17 +313,17 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
         </section>
 
         {/* 4. Inventory Health (3 circular progress ring cards) */}
-        <section aria-label="Inventory Health" className="select-none">
+        <section aria-label={t('stats.inventoryHealth')} className="select-none">
           <div id="inventory-health-container">
             <div className="flex items-center justify-between mb-3 px-0.5">
-              <h2 className="text-[16px] font-bold text-[#202522]">Inventory health</h2>
+              <h2 className="text-[16px] font-bold text-[#202522]">{t('stats.inventoryHealth')}</h2>
               {onNavigateToStore && (
                 <button
                   type="button"
                   onClick={() => onNavigateToStore('inventory')}
                   className="text-[13px] font-medium text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
                 >
-                  Stock →
+                  {t('stats.stockLink')}
                 </button>
               )}
             </div>
@@ -330,7 +332,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
               {[
                 {
                   id: 'in-stock',
-                  label: 'In stock',
+                  label: t('common.inStock'),
                   count: stockHealth.inStock,
                   percentage: stockHealth.inStockPct,
                   strokeColor: '#00A652',
@@ -339,7 +341,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                 },
                 {
                   id: 'low-stock',
-                  label: 'Low stock',
+                  label: t('common.lowStock'),
                   count: stockHealth.lowStock,
                   percentage: stockHealth.lowStockPct,
                   strokeColor: '#E5A020',
@@ -348,7 +350,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                 },
                 {
                   id: 'out-of-stock',
-                  label: 'Out of stock',
+                  label: t('common.outOfStock'),
                   count: stockHealth.outOfStock,
                   percentage: stockHealth.outOfStockPct,
                   strokeColor: '#D94841',
@@ -431,14 +433,14 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
 
         {/* 5. Sales Report PDF Export Card */}
         {onOpenPdfReport && (
-          <section aria-label="Sales Report PDF" className="select-none">
+          <section aria-label={t('stats.salesReportPdf')} className="select-none">
             <div className="bg-[#E0F0FF] rounded-[10px] p-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-[15px] font-bold text-[#111111] leading-snug truncate">
-                  Sales report (PDF)
+                  {t('stats.salesReportPdf')}
                 </h2>
                 <p className="text-[12.5px] font-medium text-[#555555] leading-snug mt-0.5">
-                  Download a summary for this period.
+                  {t('stats.salesReportDesc')}
                 </p>
               </div>
 
@@ -449,7 +451,7 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                 className="shrink-0 h-10 px-4 rounded-[8px] bg-[#00A652] hover:bg-[#008E46] active:scale-[0.98] text-white text-[13px] font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <Download size={14.5} strokeWidth={2.2} />
-                <span>Export</span>
+                <span>{t('common.export')}</span>
               </button>
             </div>
           </section>

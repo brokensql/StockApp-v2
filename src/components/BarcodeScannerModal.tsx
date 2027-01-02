@@ -25,6 +25,7 @@ import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { Product, SaleItem, SaleTransaction, Shelf } from '../types';
 import { useProductImages } from '../hooks/useProductImages';
 import { KraftBoxCard } from './KraftBoxCard';
+import { useLanguage } from '../i18n/LanguageContext';
 
 
 // Web standard Native BarcodeDetector interface
@@ -168,6 +169,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   title,
   currencySymbol = '₱',
 }) => {
+  const { t, language } = useLanguage();
   const isInventoryMode =
     mode === 'inventory' || mode === 'single' || (!onProceedToActiveSale && Boolean(onScanSuccess));
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -289,13 +291,18 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     setScanToast({
       id: Date.now(),
       type: 'info',
-      title: 'Action Undone',
-      subtitle: remainingCount > 0 ? `${remainingCount} item${remainingCount > 1 ? 's' : ''} in cart` : 'Cart is empty',
+      title: t('scanner.actionUndone'),
+      subtitle:
+        remainingCount > 0
+          ? t(remainingCount === 1 ? 'scanner.cartCount' : 'scanner.cartCounts', {
+              count: remainingCount,
+            })
+          : t('scanner.cartEmpty'),
     });
     toastDismissTimerRef.current = window.setTimeout(() => {
       setScanToast(null);
     }, 2500);
-  }, [canUndo, historyIndex, cartHistory]);
+  }, [canUndo, historyIndex, cartHistory, t]);
 
   // Redo Handler
   const handleRedo = useCallback(() => {
@@ -311,13 +318,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     setScanToast({
       id: Date.now(),
       type: 'info',
-      title: 'Action Redone',
-      subtitle: `${count} item${count > 1 ? 's' : ''} in cart`,
+      title: t('scanner.actionRedone'),
+      subtitle: t(count === 1 ? 'scanner.cartCount' : 'scanner.cartCounts', { count }),
     });
     toastDismissTimerRef.current = window.setTimeout(() => {
       setScanToast(null);
     }, 2500);
-  }, [canRedo, historyIndex, cartHistory]);
+  }, [canRedo, historyIndex, cartHistory, t]);
 
   // Play crisp POS beep audio on scan detection
   const playBeep = useCallback(() => {
@@ -395,13 +402,16 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             id: Date.now(),
             type: 'success',
             title: matched.name,
-            subtitle: `Barcode: ${clean} • Existing product`,
+            subtitle:
+              language === 'fil'
+                ? `Barcode: ${clean} • Mayroon nang produkto`
+                : `Barcode: ${clean} • Existing product`,
           });
         } else {
           setScanToast({
             id: Date.now(),
             type: 'success',
-            title: 'Barcode Scanned',
+            title: t('scanner.barcodeScanned'),
             subtitle: clean,
           });
         }
@@ -430,7 +440,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             id: Date.now(),
             type: 'warning',
             title: matched.name,
-            subtitle: 'Out of stock (0 available)',
+            subtitle: t('scanner.outOfStock'),
           });
           if (toastDismissTimerRef.current) {
             clearTimeout(toastDismissTimerRef.current);
@@ -448,7 +458,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             id: Date.now(),
             type: 'warning',
             title: matched.name,
-            subtitle: `Max stock reached (${matched.stock} in stock)`,
+            subtitle: `${t('scanner.maxStockReached')} (${matched.stock})`,
           });
           if (toastDismissTimerRef.current) {
             clearTimeout(toastDismissTimerRef.current);
@@ -495,7 +505,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           id: Date.now(),
           type: 'success',
           title: matched.name,
-          subtitle: `${currencySymbol}${matched.price.toFixed(2)} • Added to cart`,
+          subtitle: `${currencySymbol}${matched.price.toFixed(2)} • ${t('scanner.addedToCart')}`,
         });
       } else {
         // Unrecognized barcode in sales mode: Show accurate warning toast
@@ -504,7 +514,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         setScanToast({
           id: Date.now(),
           type: 'warning',
-          title: 'Unrecognized Barcode',
+          title: t('scanner.unrecognizedBarcode'),
           subtitle: `Barcode: ${clean}`,
         });
       }
@@ -516,7 +526,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         setScanToast(null);
       }, 3000);
     },
-    [playBeep, scannedCart, unrecognizedBarcode, pushHistory]
+    [playBeep, scannedCart, unrecognizedBarcode, pushHistory, isInventoryMode, currencySymbol, t, language]
   );
 
   handleScanResultRef.current = handleScanResult;
@@ -539,8 +549,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       setScanToast({
         id: Date.now(),
         type: 'warning',
-        title: 'Cart is empty or out of stock',
-        subtitle: 'Please select in-stock products to proceed',
+        title: t('scanner.cartEmpty'),
+        subtitle:
+          language === 'fil'
+            ? 'Pumili ng mga produktong may stock para magpatuloy'
+            : 'Please select in-stock products to proceed',
       });
       if (toastDismissTimerRef.current) clearTimeout(toastDismissTimerRef.current);
       toastDismissTimerRef.current = window.setTimeout(() => setScanToast(null), 3000);
@@ -571,6 +584,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     inputMethod,
     productViewMode,
     activeShelfName,
+    t,
+    language,
   ]);
 
   // Trigger a maximum 5-second scan session on button click
@@ -601,7 +616,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     setScanToast({
       id: Date.now(),
       type: 'info',
-      title: 'Scanning for barcode',
+      title: t('scanner.scanning'),
     });
 
     // Check if a barcode is already sharp and visible in front of lens
@@ -632,15 +647,18 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       setScanToast({
         id: Date.now(),
         type: 'warning',
-        title: 'No barcode found',
-        subtitle: 'Click the scan button to scan again',
+        title: t('scanner.noBarcodeFound'),
+        subtitle:
+          language === 'fil'
+            ? 'Pindutin ang scan button para mag-scan ulit'
+            : 'Click the scan button to scan again',
       });
 
       toastDismissTimerRef.current = window.setTimeout(() => {
         setScanToast(null);
       }, 3500);
     }, 5000);
-  }, []);
+  }, [t, language]);
 
   // Modal lifecycle & cleanup
   useEffect(() => {
@@ -1084,7 +1102,10 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             id: Date.now(),
             type: 'warning',
             title: product.name,
-            subtitle: 'This product has no barcode assigned',
+            subtitle:
+              language === 'fil'
+                ? 'Walang barcode ang produktong ito'
+                : 'This product has no barcode assigned',
           });
           if (toastDismissTimerRef.current) clearTimeout(toastDismissTimerRef.current);
           toastDismissTimerRef.current = window.setTimeout(() => setScanToast(null), 2500);
@@ -1098,7 +1119,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           id: Date.now(),
           type: 'warning',
           title: product.name,
-          subtitle: 'Out of stock (0 available)',
+          subtitle: t('scanner.outOfStock'),
         });
         if (toastDismissTimerRef.current) clearTimeout(toastDismissTimerRef.current);
         toastDismissTimerRef.current = window.setTimeout(() => setScanToast(null), 2500);
@@ -1111,7 +1132,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           id: Date.now(),
           type: 'warning',
           title: product.name,
-          subtitle: `Max stock reached (${product.stock} in stock)`,
+          subtitle: `${t('scanner.maxStockReached')} (${product.stock})`,
         });
         if (toastDismissTimerRef.current) clearTimeout(toastDismissTimerRef.current);
         toastDismissTimerRef.current = window.setTimeout(() => setScanToast(null), 2500);
@@ -1155,7 +1176,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         id: Date.now(),
         type: 'success',
         title: product.name,
-        subtitle: `${currencySymbol}${product.price.toFixed(2)} • Added to cart`,
+        subtitle: `${currencySymbol}${product.price.toFixed(2)} • ${t('scanner.addedToCart')}`,
       });
 
       if (toastDismissTimerRef.current) {
@@ -1165,7 +1186,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
         setScanToast(null);
       }, 2000);
     },
-    [isInventoryMode, playBeep, scannedCart, unrecognizedBarcode, pushHistory]
+    [isInventoryMode, playBeep, scannedCart, unrecognizedBarcode, pushHistory, currencySymbol, t, language]
   );
 
   // Decrement a product in the cart or remove if quantity reaches 0
@@ -1296,7 +1317,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                               setSearchQuery('');
                             }}
                             className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 flex items-center justify-center transition-all cursor-pointer shrink-0 rounded-full hover:bg-black/5"
-                            aria-label="Back to boxes"
+                            aria-label={t('common.back')}
                           >
                             <ArrowLeft size={24} strokeWidth={2.2} />
                           </button>
@@ -1308,7 +1329,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                           type="button"
                           onClick={onClose}
                           className="p-1 -mr-1 text-[#202522] hover:text-[#68716C] active:scale-95 flex items-center justify-center transition-all cursor-pointer shrink-0 rounded-full hover:bg-black/5"
-                          aria-label="Close"
+                          aria-label={t('common.close')}
                         >
                           <X size={24} strokeWidth={2.2} />
                         </button>
@@ -1320,19 +1341,19 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                             type="button"
                             onClick={onClose}
                             className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 flex items-center justify-center transition-all cursor-pointer shrink-0 rounded-full hover:bg-black/5"
-                            aria-label="Close"
+                            aria-label={t('common.close')}
                           >
                             <X size={24} strokeWidth={2.2} />
                           </button>
                           <h2 className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] text-left leading-tight truncate">
-                            {isInventoryMode ? 'Select Product' : 'Products'}
+                            {isInventoryMode ? t('scanner.selectProduct') : t('scanner.products')}
                           </h2>
                         </div>
 
                         {/* Segmented View Toggle: Shelves | All (matching Inventory) */}
                         <div
                           role="tablist"
-                          aria-label="Product view"
+                          aria-label={language === 'fil' ? 'Tingin ng produkto' : 'Product view'}
                           className="inline-flex items-center p-1 bg-white rounded-[6px] shadow-2xs shrink-0"
                         >
                           {(['shelves', 'all'] as const).map((view) => {
@@ -1361,7 +1382,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                   />
                                 )}
                                 <span className="relative z-10">
-                                  {view === 'shelves' ? 'Boxes' : 'All'}
+                                  {view === 'shelves' ? t('inventory.boxes') : t('inventory.all')}
                                 </span>
                               </button>
                             );
@@ -1382,10 +1403,12 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder={
                           isShowingShelvesGrid
-                            ? 'Search boxes...'
+                            ? t('inventory.searchBoxes')
                             : isInsideShelf && activeShelfName
-                            ? `Search in ${activeShelfName}...`
-                            : 'Search products, barcodes, box...'
+                            ? language === 'fil'
+                              ? `Maghanap sa ${activeShelfName}...`
+                              : `Search in ${activeShelfName}...`
+                            : t('scanner.searchPlaceholder')
                         }
                         className="w-full h-12 pl-11.5 pr-11 bg-white border border-[#DEE3DE] rounded-full text-[14px] text-[#252825] placeholder:text-[#8E948F] focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-[#00A652]/25 transition-all shadow-2xs"
                       />
@@ -1394,7 +1417,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                           type="button"
                           onClick={() => setSearchQuery('')}
                           className="absolute right-3 top-1/2 -translate-y-1/2 w-6.5 h-6.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
-                          aria-label="Clear search"
+                          aria-label={language === 'fil' ? 'Burahin ang paghahanap' : 'Clear search'}
                         >
                           <X size={13} />
                         </button>
@@ -1415,11 +1438,19 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       <div className="flex flex-col items-center justify-center py-16 text-center px-4">
                         <Folder size={34} strokeWidth={1.5} className="text-[#68716C]/60 mb-2.5" />
                         <p className="text-[14.5px] font-semibold text-[#252825]">
-                          {shelfCards.length === 0 ? 'No boxes yet' : 'No matching boxes'}
+                          {shelfCards.length === 0
+                            ? t('inventory.noBoxesTitle')
+                            : language === 'fil'
+                            ? 'Walang tumutugmang kahon'
+                            : 'No matching boxes'}
                         </p>
                         <p className="text-[13px] text-[#717671] mt-1 max-w-xs">
                           {shelfCards.length === 0
-                            ? 'Create boxes in Inventory or switch to All to browse products.'
+                            ? language === 'fil'
+                              ? 'Gumawa ng mga kahon sa Imbentaryo o lumipat sa Lahat para makita ang mga produkto.'
+                              : 'Create boxes in Inventory or switch to All to browse products.'
+                            : language === 'fil'
+                            ? `Walang kahon na tumutugma sa "${searchQuery}".`
                             : `No boxes matching "${searchQuery}".`}
                         </p>
                         {searchQuery && (
@@ -1428,7 +1459,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                             onClick={() => setSearchQuery('')}
                             className="mt-4 px-4 py-2 rounded-xl bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#252825] text-[13px] font-semibold cursor-pointer transition-colors"
                           >
-                            Clear search
+                            {language === 'fil' ? 'Burahin ang paghahanap' : 'Clear search'}
                           </button>
                         )}
                       </div>
@@ -1447,7 +1478,11 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                               setActiveShelfName(shelf.name);
                               setSearchQuery('');
                             }}
-                            ariaLabel={`Open box ${shelf.name}`}
+                            ariaLabel={
+                              language === 'fil'
+                                ? `Buksan ang kahon ${shelf.name}`
+                                : `Open box ${shelf.name}`
+                            }
                           />
                         ))}
                       </div>
@@ -1458,12 +1493,16 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         <Search size={22} strokeWidth={2} />
                       </div>
                       <p className="text-[15px] font-semibold text-[#252825]">
-                        {isInsideShelf && !searchQuery ? 'No products in this box' : 'No matching products'}
+                        {isInsideShelf && !searchQuery
+                          ? t('inventory.emptyBox')
+                          : t('inventory.noMatchingTitle')}
                       </p>
                       <p className="text-[13px] text-[#717671] mt-1 max-w-xs">
                         {isInsideShelf && !searchQuery
-                          ? 'Add products to this box in Inventory or switch to All.'
-                          : 'Try changing your search keywords.'}
+                          ? language === 'fil'
+                            ? 'Magdagdag ng produkto sa kahong ito o lumipat sa Lahat.'
+                            : 'Add products to this box in Inventory or switch to All.'
+                          : t('inventory.noMatchingBody')}
                       </p>
                       {searchQuery && (
                         <button
@@ -1471,7 +1510,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                           onClick={() => setSearchQuery('')}
                           className="mt-4 px-4 py-2 rounded-xl bg-[#F2F4F2] hover:bg-[#E5E9E5] text-[#252825] text-[13px] font-semibold cursor-pointer transition-colors"
                         >
-                          Clear search
+                          {language === 'fil' ? 'Burahin ang paghahanap' : 'Clear search'}
                         </button>
                       )}
                     </div>
@@ -1510,7 +1549,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                       : 'bg-amber-50 text-amber-800 border border-amber-200/60'
                                   }`}
                                 >
-                                  {p.stock <= 0 ? 'Out of stock' : `${p.stock} left`}
+                                  {p.stock <= 0 ? t('common.outOfStock') : `${p.stock} ${t('common.left')}`}
                                 </span>
                               )}
 
@@ -1553,7 +1592,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                                 {!isInventoryMode ? (
                                   isOutOfStock ? (
                                     <span className="text-[10.5px] font-semibold text-red-600 bg-red-50 border border-red-200/60 px-2 py-0.5 rounded-full">
-                                      Out
+                                      {t('common.out')}
                                     </span>
                                   ) : qty > 0 ? (
                                     <div className="flex items-center gap-1 shrink-0">
@@ -1620,7 +1659,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                     <div className="relative w-full max-w-[250px] sm:max-w-[270px] h-[54px] sm:h-[56px] flex items-center justify-between pl-4 sm:pl-4.5 pr-0 bg-[#EEF2F4] backdrop-blur-md rounded-full border border-[#DAE1E4] shadow-lg text-[#202522] pointer-events-auto">
                       <div className="flex flex-col text-left leading-tight py-0.5 min-w-0 pr-2">
                         <span className="text-[11px] text-[#586265] font-normal whitespace-nowrap">
-                          {totalQuantity} {totalQuantity === 1 ? 'item' : 'items'} in cart
+                          {t(totalQuantity === 1 ? 'scanner.cartCount' : 'scanner.cartCounts', {
+                            count: totalQuantity,
+                          })}
                         </span>
                         <span className="text-[15px] font-bold text-[#202522] tracking-tight">
                           {currencySymbol}{totalAmount.toFixed(2)}
@@ -1629,7 +1670,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       <button
                         type="button"
                         onClick={handleCheckout}
-                        aria-label="Proceed to checkout"
+                        aria-label={t('scanner.checkout')}
                         className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#E6F6EE]/50 active:bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
                       >
                         <img
@@ -1652,7 +1693,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         className="w-28 sm:w-30 h-14 rounded-2xl bg-white hover:bg-[#F2F4F2] text-[#4B524D] border border-[#DEE3DE] shadow-xs flex flex-col items-center justify-center gap-1 font-semibold text-[13px] transition-all cursor-pointer select-none"
                       >
                         <ScanLine size={18} strokeWidth={2.3} />
-                        <span>Barcode</span>
+                        <span>{t('scanner.tabBarcode')}</span>
                       </button>
 
                       <button
@@ -1661,7 +1702,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         className="w-28 sm:w-30 h-14 rounded-2xl bg-[#00A652] text-white shadow-[0_4px_16px_rgba(0,166,82,0.38)] flex flex-col items-center justify-center gap-1 font-semibold text-[12.5px] sm:text-[13px] transition-all cursor-pointer select-none px-2"
                       >
                         <Package size={18} strokeWidth={2.2} />
-                        <span className="whitespace-nowrap">All products</span>
+                        <span className="whitespace-nowrap">{t('scanner.tabAllProducts')}</span>
                       </button>
                     </div>
                   )}
@@ -1689,13 +1730,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       type="button"
                       onClick={onClose}
                       className="w-9 h-9 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-md transition-all cursor-pointer"
-                      aria-label="Close scanner"
+                      aria-label={t('common.close')}
                     >
                       <X size={15} strokeWidth={2.4} />
                     </button>
                     {isInventoryMode && (
                       <span className="px-3 py-1 rounded-full bg-black/45 text-white/95 text-[12px] font-semibold backdrop-blur-md">
-                        {title || 'Scan Product Barcode'}
+                        {title || t('nav.scanBarcode')}
                       </span>
                     )}
                   </div>
@@ -1709,7 +1750,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         className={`w-9 h-9 rounded-full flex items-center justify-center backdrop-blur-md transition-all cursor-pointer ${
                           torchOn ? 'bg-[#00A652] text-white shadow-md' : 'bg-black/45 text-white hover:bg-black/65'
                         }`}
-                        aria-label="Toggle Flash"
+                        aria-label={language === 'fil' ? 'I-on o i-off ang flash' : 'Toggle Flash'}
                       >
                         {torchOn ? <Zap size={15} /> : <ZapOff size={15} />}
                       </button>
@@ -1719,7 +1760,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="button"
                         onClick={toggleZoom}
                         className="w-9 h-9 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-md transition-all cursor-pointer"
-                        aria-label="Toggle Zoom"
+                        aria-label={language === 'fil' ? 'I-zoom' : 'Toggle Zoom'}
                       >
                         {zoomLevel === 1 ? <ZoomIn size={15} /> : <ZoomOut size={15} />}
                       </button>
@@ -1728,7 +1769,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       type="button"
                       onClick={toggleFacingMode}
                       className="w-9 h-9 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-md transition-all cursor-pointer"
-                      aria-label="Flip Camera"
+                      aria-label={language === 'fil' ? 'Baliktarin ang kamera' : 'Flip Camera'}
                     >
                       <FlipHorizontal size={15} />
                     </button>
@@ -1736,7 +1777,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       className="w-9 h-9 rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-md transition-all cursor-pointer"
-                      aria-label="Upload Barcode Photo"
+                      aria-label={
+                        language === 'fil' ? 'Mag-upload ng larawan ng barcode' : 'Upload Barcode Photo'
+                      }
                     >
                       <Upload size={15} />
                     </button>
@@ -1907,7 +1950,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                     <div className="relative w-full max-w-[250px] sm:max-w-[270px] h-[54px] sm:h-[56px] flex items-center justify-between pl-4 sm:pl-4.5 pr-0 bg-[#EEF2F4]/95 backdrop-blur-md rounded-full border border-[#DAE1E4] shadow-xl text-[#202522]">
                       <div className="flex flex-col text-left leading-tight py-0.5 min-w-0 pr-2">
                         <span className="text-[11px] text-[#586265] font-normal whitespace-nowrap">
-                          {totalQuantity} {totalQuantity === 1 ? 'item' : 'items'} in cart
+                          {t(totalQuantity === 1 ? 'scanner.cartCount' : 'scanner.cartCounts', {
+                            count: totalQuantity,
+                          })}
                         </span>
                         <span className="text-[15px] font-bold text-[#202522] tracking-tight">
                           {currencySymbol}{totalAmount.toFixed(2)}
@@ -1916,7 +1961,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       <button
                         type="button"
                         onClick={handleCheckout}
-                        aria-label="Proceed to checkout"
+                        aria-label={t('scanner.checkout')}
                         className="-mr-2.5 sm:-mr-3 w-[84px] sm:w-[92px] h-[54px] sm:h-[58px] rounded-full bg-white hover:bg-[#E6F6EE]/50 active:bg-[#E6F6EE] text-[#00A652] flex items-center justify-center shadow-[0_4px_16px_rgba(0,0,0,0.12)] border border-[#D5DCD6] active:scale-95 transition-all cursor-pointer z-10 shrink-0 select-none"
                       >
                         <img
@@ -1939,7 +1984,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         className="w-28 sm:w-30 h-14 rounded-2xl bg-[#00A652] text-white shadow-[0_4px_16px_rgba(0,166,82,0.38)] flex flex-col items-center justify-center gap-1 font-semibold text-[13px] transition-all cursor-pointer select-none"
                       >
                         <ScanLine size={18} strokeWidth={2.3} />
-                        <span>Barcode</span>
+                        <span>{t('scanner.tabBarcode')}</span>
                       </button>
 
                       <button
@@ -1948,7 +1993,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         className="w-28 sm:w-30 h-14 rounded-2xl bg-white/15 hover:bg-white/25 text-white/85 border border-white/15 backdrop-blur-md flex flex-col items-center justify-center gap-1 font-semibold text-[12.5px] sm:text-[13px] transition-all cursor-pointer select-none px-2"
                       >
                         <Package size={18} strokeWidth={2.2} />
-                        <span className="whitespace-nowrap">All products</span>
+                        <span className="whitespace-nowrap">{t('scanner.tabAllProducts')}</span>
                       </button>
                     </div>
                   )}
@@ -1961,8 +2006,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="button"
                         onClick={handleUndo}
                         disabled={!canUndo}
-                        aria-label="Undo scan"
-                        title="Undo scan"
+                        aria-label={t('common.undo')}
+                        title={t('common.undo')}
                         className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center backdrop-blur-md transition-all duration-150 cursor-pointer ${
                           canUndo
                             ? 'bg-white/20 hover:bg-white/30 text-white shadow-md active:scale-95 border border-white/25'
@@ -1978,8 +2023,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                       <button
                         type="button"
                         onClick={triggerScanSession}
-                        aria-label="Scan Barcode"
-                        title="Scan Barcode"
+                        aria-label={t('nav.scanBarcode')}
+                        title={t('nav.scanBarcode')}
                         className={`w-[58px] h-[58px] sm:w-[62px] sm:h-[62px] rounded-full text-white flex items-center justify-center shadow-[0_5px_16px_rgba(0,166,82,0.38)] active:scale-95 transition-all duration-150 cursor-pointer focus-visible:outline-none ${
                           isScanningActive
                             ? 'bg-[#008E46] ring-4 ring-[#00A652]/40 shadow-[0_0_20px_rgba(0,166,82,0.6)]'
@@ -1996,8 +2041,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                         type="button"
                         onClick={handleRedo}
                         disabled={!canRedo}
-                        aria-label="Redo scan"
-                        title="Redo scan"
+                        aria-label={t('common.redo')}
+                        title={t('common.redo')}
                         className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center backdrop-blur-md transition-all duration-150 cursor-pointer ${
                           canRedo
                             ? 'bg-white/20 hover:bg-white/30 text-white shadow-md active:scale-95 border border-white/25'

@@ -4,6 +4,8 @@ import { getPHTParts } from '../utils/philippineDate';
 import { ConfettiExplosion } from './ui/ticket-confirmation-card';
 import { getStoredStoreName, getStoredTIN } from '../utils/storeProfile';
 import { parseStrictCashAmount } from '../utils/currency';
+import { useLanguage } from '../i18n/LanguageContext';
+import { RECEIPT_MESSAGE_KEY, SHOW_TIN_ON_RECEIPT_KEY } from '../utils/storageKeys';
 
 interface ReceiptTicketCardProps {
   transaction: SaleTransaction;
@@ -36,6 +38,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
   currencySymbol = '₱',
   flatTop = false,
 }) => {
+  const { t } = useLanguage();
   const [showConfetti, setShowConfetti] = React.useState(false);
 
   // Cool neutral gray card background (matching Quick actions) for peeking receipts, white for active front receipt
@@ -196,24 +199,37 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
               >
                 {displayStoreName}
               </h1>
-              {displayTIN && (
+              {displayTIN && (() => {
+                try {
+                  return localStorage.getItem(SHOW_TIN_ON_RECEIPT_KEY) !== 'false';
+                } catch {
+                  return true;
+                }
+              })() && (
                 <p className="text-[12px] font-semibold text-[#68716C] mt-1 select-none">
                   TIN: <span className="font-mono text-[#202522] font-bold">{displayTIN}</span>
                 </p>
               )}
               <p className="text-[13px] text-[#68716C] mt-1 max-w-[260px] mx-auto leading-relaxed">
                 {transaction.status === 'voided'
-                  ? 'This transaction has been voided and excluded from totals.'
-                  : 'Your payment has been processed successfully.'}
+                  ? t('receipt.voidedMessage')
+                  : (() => {
+                      try {
+                        const custom = localStorage.getItem(RECEIPT_MESSAGE_KEY)?.trim();
+                        return custom || t('receipt.successMessage');
+                      } catch {
+                        return t('receipt.successMessage');
+                      }
+                    })()}
               </p>
               {transaction.status === 'voided' && (
                 <div className="mt-2 inline-flex flex-col items-center">
                   <span className="px-2.5 py-0.5 rounded-md bg-[#FDF0EF] border border-[#F5C6C3] text-[#D94841] text-[11px] font-bold tracking-wider uppercase">
-                    VOIDED
+                    {t('common.voided')}
                   </span>
                   {transaction.voidReason && (
                     <span className="text-[11px] text-[#D94841] mt-1 max-w-[240px] leading-tight">
-                      Reason: {transaction.voidReason}
+                      {t('common.reason')} {transaction.voidReason}
                     </span>
                   )}
                 </div>
@@ -279,7 +295,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
           } border-b border-[#F1F3F0]`}
         >
           <span className="text-[11px] font-medium text-[#68716C] whitespace-nowrap">
-            Date & time
+            {t('receipt.dateTime')}
           </span>
           <span className="text-[12px] font-bold text-[#202522] tabular-nums whitespace-nowrap">
             {formatReceiptDateTime(transaction.createdAt || transaction.timestamp)}
@@ -290,7 +306,7 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <span className="block text-[11px] font-medium text-[#68716C]">
-              Receipt ID
+              {t('receipt.receiptId')}
             </span>
             <span className="text-[14px] font-bold text-[#202522] font-mono tracking-tight">
               {transaction.transactionNumber}
@@ -303,12 +319,12 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
           </div>
           <div className="text-right">
             <span className="block text-[11px] font-medium text-[#68716C]">
-              Amount
+              {t('receipt.amount')}
             </span>
             <div className="flex items-center justify-end gap-1.5">
               {transaction.status === 'voided' && (
                 <span className="px-1.5 py-0.5 rounded bg-[#FDF0EF] border border-[#F5C6C3] text-[#D94841] text-[9.5px] font-bold tracking-wide uppercase">
-                  VOIDED
+                  {t('common.voided')}
                 </span>
               )}
               <span
@@ -328,10 +344,10 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
         <div className={hideThankYou ? 'pt-0.5' : 'pt-2'}>
           <div className="flex items-center justify-between pb-1.5 border-b border-[#F1F3F0]">
             <span className="text-[11px] font-medium text-[#68716C]">
-              Bought products ({transaction.itemCount} {transaction.itemCount === 1 ? 'item' : 'items'})
+              {t('receipt.boughtProducts')} ({transaction.itemCount} {transaction.itemCount === 1 ? t('common.item') : t('common.items')})
             </span>
             <span className="text-[11px] font-medium text-[#68716C]">
-              Total
+              {t('receipt.total')}
             </span>
           </div>
 
@@ -381,31 +397,31 @@ export const ReceiptTicketCard: React.FC<ReceiptTicketCardProps> = ({
           {/* Subtotal, Payment Method, Cash Received & Change Due Summary */}
           <div className={`${hideThankYou ? 'pt-1.5 space-y-1' : 'pt-3 space-y-1.5'} border-t border-[#E1E6E2] text-[12.5px]`}>
             <div className="flex justify-between text-[#68716C]">
-              <span>Subtotal</span>
+              <span>{t('receipt.subtotal')}</span>
               <span className="font-semibold text-[#202522] tabular-nums">
                 {formatCurrency(transaction.subtotal)}
               </span>
             </div>
             <div className="flex justify-between text-[#68716C]">
-              <span>Payment method</span>
+              <span>{t('receipt.paymentMethod')}</span>
               <span className="font-semibold text-[#202522] uppercase">
                 {transaction.paymentMethod === 'gcash'
-                  ? 'GCash'
+                  ? t('common.gcash')
                   : transaction.paymentMethod === 'card'
-                  ? 'Card'
-                  : 'Cash'}
+                  ? t('common.card')
+                  : t('common.cash')}
               </span>
             </div>
             {transaction.paymentMethod === 'cash' && parsedCash > 0 && (
               <>
                 <div className="flex justify-between text-[#68716C]">
-                  <span>Cash received</span>
+                  <span>{t('receipt.cashReceived')}</span>
                   <span className="font-semibold text-[#202522] tabular-nums">
                     {formatCurrency(parsedCash)}
                   </span>
                 </div>
                 <div className="flex justify-between text-[#202522] font-semibold pt-1 border-t border-[#F1F3F0]">
-                  <span>Change due</span>
+                  <span>{t('receipt.changeDue')}</span>
                   <span className="font-bold text-[#202522] tabular-nums text-[13.5px]">
                     {formatCurrency(actualChange)}
                   </span>

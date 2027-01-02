@@ -1,9 +1,11 @@
 import React from 'react';
 import { WifiOff } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
+  const { t } = useLanguage();
 
   if (isOnline) return null;
 
@@ -19,7 +21,7 @@ export const OfflineIndicator: React.FC = () => {
         <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400" />
       </span>
       <WifiOff size={13} className="text-amber-400 flex-shrink-0" />
-      <span>No internet</span>
+      <span>{t('common.offline')}</span>
     </div>
   );
 };

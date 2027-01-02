@@ -11,7 +11,7 @@ import { HomeScreen } from './components/HomeScreen';
 import { StoreScreen } from './components/StoreScreen';
 import { SalesScreen } from './components/SalesScreen';
 import { StatisticsScreen } from './components/StatisticsScreen';
-import { ProfileScreen } from './components/ProfileScreen';
+import { ProfileScreen, type ProfileSection } from './components/ProfileScreen';
 import { ActiveSaleScreen } from './components/ActiveSaleScreen';
 import { GoalsScreen } from './components/GoalsScreen';
 import { LoansScreen } from './components/LoansScreen';
@@ -67,6 +67,7 @@ import {
   CUSTOM_GOALS_STORAGE_KEY,
   NOTES_STORAGE_KEY,
 } from './utils/storageKeys';
+import { useLanguage } from './i18n/LanguageContext';
 
 function getInitialOnboarded(): boolean {
   try {
@@ -142,9 +143,11 @@ function getInitialProfile(): UserProfile {
 }
 
 export default function App() {
+  const { t, language } = useLanguage();
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [hasOnboarded, setHasOnboarded] = useState<boolean>(getInitialOnboarded);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [profileSection, setProfileSection] = useState<ProfileSection>('menu');
   const [products, setProducts] = useState<Product[]>([]);
   const [sales, setSales] = useState<SaleTransaction[]>([]);
   const [shelves, setShelves] = useState<Shelf[]>([]);
@@ -222,7 +225,7 @@ export default function App() {
 
   useEffect(() => {
     const handleOffline = () => {
-      toast.error('No internet');
+      toast.error(t('common.offline'));
     };
 
     window.addEventListener('offline', handleOffline);
@@ -230,7 +233,7 @@ export default function App() {
     return () => {
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [t]);
 
   const handleFinishOnboarding = (data: { ownerName: string; storeName: string }) => {
     const updated: UserProfile = {
@@ -365,6 +368,7 @@ export default function App() {
   }, [activeTab, activeSaleSession.isOpen]);
 
   const handleSelectTab = (tab: NavTab) => {
+    setProfileSection('menu');
     if (tab === 'home') {
       setHomeClickTrigger((prev) => prev + 1);
       setActiveTab('home');
@@ -599,7 +603,7 @@ export default function App() {
     );
 
     if (!result.success) {
-      toast.error(result.error || 'Failed to void sale.');
+      toast.error(result.error || t('toast.saleVoidError'));
       return false;
     }
 
@@ -615,36 +619,60 @@ export default function App() {
       );
     }
 
-    const txNum = result.voidedSale?.transactionNumber || 'Sale';
+    const txNum = result.voidedSale?.transactionNumber || t('home.sales');
     toast.success(
       restoreStock
-        ? `Sale ${txNum} voided & stock restored`
-        : `Sale ${txNum} marked as voided`
+        ? t('toast.saleVoidedRestored', { id: txNum })
+        : t('toast.saleVoided', { id: txNum })
     );
     return true;
+  };
+
+  const getProfileSectionTitle = (section: ProfileSection): string => {
+    switch (section) {
+      case 'store':
+        return t('profile.storeDetails');
+      case 'preferences':
+        return language === 'fil' ? 'Mga kagustuhan' : 'Preferences';
+      case 'receipts':
+        return language === 'fil' ? 'Mga resibo' : 'Receipts';
+      case 'inventory':
+        return language === 'fil' ? 'Default ng imbentaryo' : 'Inventory defaults';
+      case 'data':
+        return t('profile.dataStorage');
+      case 'help':
+        return language === 'fil' ? 'Tulong at gabay' : 'Help & guide';
+      case 'privacy':
+        return language === 'fil' ? 'Privacy at patakaran' : 'Privacy & policy';
+      case 'about':
+        return language === 'fil' ? 'Tungkol sa app' : 'About';
+      case 'menu':
+      default:
+        return t('header.profile');
+    }
   };
 
   const getHeaderTitle = (tab: NavTab): string => {
     switch (tab) {
       case 'home':
-        return 'Home';
+        return t('header.home');
       case 'store':
       case 'inventory':
-        return 'Inventory';
+        return t('header.inventory');
       case 'sales':
-        return 'Sales';
+        return t('header.sales');
       case 'goals':
-        return 'Goals';
+        return t('header.goals');
       case 'loans':
-        return 'Loans';
+        return t('header.loans');
       case 'notes':
-        return 'Notes';
+        return t('header.notes');
       case 'statistics':
-        return 'Stats';
+        return t('nav.stats');
       case 'profile':
-        return 'Profile';
+        return getProfileSectionTitle(profileSection);
       default:
-        return 'Inventory';
+        return t('header.inventory');
     }
   };
 
@@ -724,14 +752,28 @@ export default function App() {
                 paddingTop: 'var(--safe-area-top, env(safe-area-inset-top, 0px))',
               }}
             >
-              {activeTab === 'sales' || activeTab === 'goals' || activeTab === 'loans' || activeTab === 'notes' ? (
+              {activeTab === 'sales' ||
+              activeTab === 'goals' ||
+              activeTab === 'loans' ||
+              activeTab === 'notes' ||
+              (activeTab === 'profile' && profileSection !== 'menu') ? (
                 <div className="h-16 sm:h-[68px] px-5 flex items-center justify-between gap-2 relative">
                   <div className="flex items-center gap-2 min-w-0">
                     <button
                       type="button"
-                      onClick={() => handleSelectTab('home')}
+                      onClick={() => {
+                        if (activeTab === 'profile' && profileSection !== 'menu') {
+                          setProfileSection('menu');
+                        } else {
+                          handleSelectTab('home');
+                        }
+                      }}
                       className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 transition-all cursor-pointer flex items-center justify-center rounded-full hover:bg-black/5"
-                      aria-label="Back to home"
+                      aria-label={
+                        activeTab === 'profile' && profileSection !== 'menu'
+                          ? t('common.back')
+                          : t('common.backToHome')
+                      }
                     >
                       <ArrowLeft size={24} strokeWidth={2.2} />
                     </button>
@@ -849,6 +891,8 @@ export default function App() {
             {activeTab === 'profile' && (
               <ProfileScreen
                 profile={userProfile}
+                activeSection={profileSection}
+                onChangeSection={setProfileSection}
                 onUpdateProfile={(updated) => {
                   if (!updated.avatarUrl) {
                     deleteProfileImage().catch(() => {});

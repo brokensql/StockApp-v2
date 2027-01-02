@@ -45,6 +45,8 @@ import {
   loadGoals,
 } from '../utils/goals';
 import { PASTEL_CARD_TEXT } from '../constants/pastelPalette';
+import { useLanguage } from '../i18n/LanguageContext';
+import { HIDE_SALES_DEFAULT_KEY } from '../utils/storageKeys';
 
 interface HomeScreenProps {
   products?: Product[];
@@ -114,7 +116,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigate,
   onNewSaleClick,
 }) => {
-  const [isPriceHidden, setIsPriceHidden] = useState<boolean>(false);
+  const { language, t } = useLanguage();
+  const [isPriceHidden, setIsPriceHidden] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(HIDE_SALES_DEFAULT_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [activeTimeframe, setActiveTimeframe] = useState<TimeframeFilter>('today');
   const [isPeriodDropdownOpen, setIsPeriodDropdownOpen] = useState<boolean>(false);
   const [expenses, setExpenses] = useState<ExpenseEntry[]>(loadExpenses);
@@ -255,24 +264,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         const todayUnits = item.dateSales.get(todayKey) || 0;
         const yesterdayUnits = item.dateSales.get(yesterdayKey) || 0;
 
-        let trendLabel = `${calculatedPercent}% store share`;
+        let trendLabel = t('home.storeShare', { pct: calculatedPercent });
         let trendDirection: 'up' | 'down' | 'neutral' = 'neutral';
 
         if (yesterdayUnits > 0) {
           const diff = todayUnits - yesterdayUnits;
           const trendPct = Math.round((diff / yesterdayUnits) * 100);
           if (trendPct > 0) {
-            trendLabel = `+${trendPct}% vs yesterday`;
+            trendLabel = t('home.vsYesterday', { pct: `+${trendPct}` });
             trendDirection = 'up';
           } else if (trendPct < 0) {
-            trendLabel = `${trendPct}% vs yesterday`;
+            trendLabel = t('home.vsYesterday', { pct: `${trendPct}` });
             trendDirection = 'down';
           } else {
-            trendLabel = 'Same as yesterday';
+            trendLabel = t('home.sameAsYesterday');
             trendDirection = 'neutral';
           }
         } else if (todayUnits > 0) {
-          trendLabel = `+${todayUnits} sold today`;
+          trendLabel = t('home.soldToday', { count: `+${todayUnits}` });
           trendDirection = 'up';
         }
 
@@ -289,7 +298,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           historyLabels,
         };
       });
-  }, [completedSales, products]);
+  }, [completedSales, products, t]);
 
   // Sales in current month (PHT)
   const currentMonthSales = useMemo(() => {
@@ -373,11 +382,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const trimmed = expenseLabel.trim();
     const numAmount = roundMoney(Number(expenseAmount));
     if (!trimmed) {
-      toast.error('Enter an expense name');
+      toast.error(t('home.expenseNameRequired'));
       return;
     }
     if (isNaN(numAmount) || numAmount <= 0) {
-      toast.error('Enter a valid amount');
+      toast.error(t('home.expenseAmountInvalid'));
       return;
     }
 
@@ -413,14 +422,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     setExpenseLabel('');
     setExpenseAmount('');
     setExpenseDate(todayKey);
-    toast.success('Expense recorded');
+    toast.success(t('home.expenseAdded'));
   };
 
   const handleDeleteExpense = (id: string) => {
     const next = expenses.filter((entry) => entry.id !== id);
     setExpenses(next);
     saveExpenses(next);
-    toast.success('Expense removed');
+    toast.success(t('home.expenseRemoved'));
   };
 
   const currencySymbol = userProfile?.currency?.includes('$') ? '$' : '₱';
@@ -441,7 +450,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       sales,
       storeGoals,
       customGoals,
-      currencySymbol
+      currencySymbol,
+      language
     );
     const closest = pickClosestGoal(allCards);
     if (!closest) {
@@ -452,19 +462,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       closestGoal: closest,
       closestGoalLottieVariant: getGoalLottieVariant(idx >= 0 ? idx : 0),
     };
-  }, [sales, storeGoals, customGoals, currencySymbol]);
+  }, [sales, storeGoals, customGoals, currencySymbol, language]);
 
   const getPeriodLabel = () => {
     switch (activeTimeframe) {
       case 'today':
-        return 'Today';
+        return t('home.periodToday');
       case 'week':
-        return 'This Week';
+        return t('home.periodWeek');
       case 'all':
-        return 'All Time';
+        return t('home.periodAll');
       case 'month':
       default:
-        return 'This month';
+        return t('home.periodMonth');
     }
   };
 
@@ -564,7 +574,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="flex items-start justify-between gap-3 relative z-10">
             <div className="min-w-0 flex flex-col">
               <span className="text-[13.5px] font-medium text-[#68716C] leading-none">
-                Sales
+                {t('home.sales')}
               </span>
               {isPriceHidden ? (
                 <span className="text-[32px] sm:text-[35px] font-bold text-black tracking-widest leading-[1.06] block">
@@ -581,7 +591,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#68716C] tabular-nums">
                   <Receipt size={13} strokeWidth={2} className="text-[#929A95] shrink-0" />
                   <span>
-                    {completedSales.length} total {completedSales.length === 1 ? 'sale' : 'sales'}
+                    {completedSales.length === 1
+                      ? t('home.totalSale', { count: completedSales.length })
+                      : t('home.totalSales', { count: completedSales.length })}
                   </span>
                 </p>
               ) : !isPriceHidden && Math.abs(comparisonData.diff) >= 0.005 ? (
@@ -606,7 +618,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 id="home-balance-visibility-toggle"
                 onClick={() => setIsPriceHidden((prev) => !prev)}
                 className="w-8 h-8 -mr-1.5 -mt-1.5 rounded-full hover:bg-[#F1F4F2] active:bg-[#E1E6E2] flex items-center justify-center text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer shrink-0 focus-visible:outline-none"
-                aria-label={isPriceHidden ? 'Show sales figures' : 'Hide sales figures'}
+                aria-label={isPriceHidden ? t('home.showAmount') : t('home.hideAmount')}
               >
                 {isPriceHidden ? (
                   <EyeOff size={18} strokeWidth={2} />
@@ -692,10 +704,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     >
                       {(
                         [
-                          { id: 'month', label: 'This month' },
-                          { id: 'today', label: 'Today' },
-                          { id: 'week', label: 'This Week' },
-                          { id: 'all', label: 'All Time' },
+                          { id: 'month', label: t('home.periodMonth') },
+                          { id: 'today', label: t('home.periodToday') },
+                          { id: 'week', label: t('home.periodWeek') },
+                          { id: 'all', label: t('home.periodAll') },
                         ] as const
                       ).map((option) => (
                         <button
@@ -735,7 +747,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           >
             <div className="min-w-0">
               <p className="text-[11.5px] font-medium text-[#68716C] leading-tight whitespace-nowrap">
-                Gross income
+                {t('home.grossIncome')}
               </p>
               <p className="mt-0.5 text-[15px] sm:text-[15.5px] font-bold text-black tabular-nums leading-tight truncate">
                 {isPriceHidden
@@ -746,7 +758,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
             <div className="min-w-0">
               <p className="text-[11.5px] font-medium text-[#68716C] leading-tight whitespace-nowrap">
-                Net income
+                {t('home.netIncome')}
               </p>
               <p className="mt-0.5 text-[15px] sm:text-[15.5px] font-bold text-black tabular-nums leading-tight truncate">
                 {isPriceHidden
@@ -766,7 +778,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             }}
             className="shrink-0 h-9 px-3.5 rounded-[8px] bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] active:scale-[0.98] text-white text-[12px] sm:text-[12.5px] font-semibold whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none"
           >
-            Add expenses
+            {t('home.addExpenses')}
           </button>
         </div>
       </div>
@@ -778,7 +790,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* Section Header: Quick actions */}
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-[16.5px] font-bold text-[#202522]">
-            Quick actions
+            {t('home.quickActions')}
           </h2>
         </div>
 
@@ -787,29 +799,29 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {[
             {
               id: 'home-total-sales-card',
-              label: 'Sales',
-              ariaLabel: 'Total sales',
+              label: t('home.actionSales'),
+              ariaLabel: t('home.actionSales'),
               iconSrc: quickSalesIcon,
               onClick: () => onNavigate && onNavigate('sales'),
             },
             {
               id: 'home-goals-card',
-              label: 'Goals',
-              ariaLabel: 'Goals',
+              label: t('home.actionGoals'),
+              ariaLabel: t('home.actionGoals'),
               iconSrc: quickGoalsIcon,
               onClick: () => onNavigate && onNavigate('goals'),
             },
             {
               id: 'home-loans-card',
-              label: 'Loans',
-              ariaLabel: 'Loans',
+              label: t('home.actionLoans'),
+              ariaLabel: t('home.actionLoans'),
               iconSrc: quickLoansIcon,
               onClick: () => onNavigate && onNavigate('loans'),
             },
             {
               id: 'home-notes-card',
-              label: 'Notes',
-              ariaLabel: 'Notes',
+              label: t('home.actionNotes'),
+              ariaLabel: t('home.actionNotes'),
               iconSrc: quickNotesIcon,
               onClick: () => onNavigate && onNavigate('notes'),
             },
@@ -848,17 +860,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
         {/* Closest Goal to Completion */}
         {closestGoal && (
-          <section aria-label="Goal" className="mb-6">
+          <section aria-label={t('home.goal')} className="mb-6">
             <div className="flex items-center justify-between mb-3.5 px-0.5">
               <h2 className="text-[17px] font-bold text-[#202522]">
-                Goal
+                {t('home.goal')}
               </h2>
               <button
                 type="button"
                 onClick={() => onNavigate && onNavigate('goals')}
                 className="text-[13px] font-semibold text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
               >
-                View all
+                {t('common.viewAll')}
               </button>
             </div>
 
@@ -961,10 +973,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
 
         {/* Transaction Section */}
-        <section aria-label="Transaction" className="mb-4">
+        <section aria-label={t('home.transaction')} className="mb-4">
           <div className="flex items-center justify-between mb-3 px-0.5">
             <h2 className="text-[17px] font-bold text-[#202522]">
-              Transaction
+              {t('home.transaction')}
             </h2>
           </div>
 
@@ -972,17 +984,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <div className="py-8 text-center flex flex-col items-center my-1">
               <Receipt size={32} strokeWidth={1.5} className="text-[#68716C]/60 mb-2.5" />
               <p className="text-[14px] font-semibold text-[#202522] mb-1">
-                No transactions yet
+                {t('home.noTransactionsTitle')}
               </p>
               <p className="text-[13px] text-[#68716C] mb-4 max-w-xs mx-auto">
-                Complete your first checkout to view your sales here.
+                {t('home.noTransactionsBody')}
               </p>
               <button
                 type="button"
                 onClick={onNewSaleClick}
                 className="inline-flex items-center justify-center px-6 py-3 bg-[#00A652] text-white text-[14px] font-semibold rounded-full hover:bg-[#008E46] active:bg-[#00773B] active:scale-98 transition-all cursor-pointer shadow-[0_4px_14px_rgba(0,166,82,0.25)]"
               >
-                Record your first sale
+                {t('home.recordFirstSale')}
               </button>
             </div>
           ) : (
@@ -993,10 +1005,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {recentTransactions.map((sale) => {
                 const paymentLabel =
                   sale.paymentMethod === 'gcash'
-                    ? 'GCash'
+                    ? t('common.gcash')
                     : sale.paymentMethod === 'card'
-                    ? 'Card'
-                    : 'Cash';
+                    ? t('common.card')
+                    : t('common.cash');
                 return (
                   <button
                     key={sale.id || sale.transactionNumber}
@@ -1009,12 +1021,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         {sale.primaryItemName}
                         {sale.items.length > 1 && (
                           <span className="text-[12px] font-normal text-[#8E9791] ml-1.5">
-                            +{sale.items.length - 1} more
+                            {t('common.moreCount', { count: sale.items.length - 1 })}
                           </span>
                         )}
                       </p>
                       <p className="text-[12px] text-[#68716C] truncate mt-0.5 tabular-nums">
-                        {sale.itemCount} {sale.itemCount === 1 ? 'unit' : 'units'} · {paymentLabel} · {formatPHTDateOnly(getTransactionTimestamp(sale))}
+                        {sale.itemCount} {sale.itemCount === 1 ? t('common.unit') : t('common.units')} · {paymentLabel} · {formatPHTDateOnly(getTransactionTimestamp(sale))}
                       </p>
                     </div>
 
@@ -1033,7 +1045,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onClick={() => onNavigate && onNavigate('sales')}
                 className="w-full py-3.5 px-4 text-center text-[13.5px] font-semibold text-[#00A652] hover:bg-[#FAFBFB] active:bg-[#F3F5F4] transition-colors cursor-pointer"
               >
-                See more
+                {t('common.seeMore')}
               </button>
             </div>
           )}
@@ -1090,7 +1102,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       id="home-expenses-modal-title"
                       className="text-[17px] font-bold text-[#202522]"
                     >
-                      Expenses
+                      {t('home.expensesTitle')}
                     </h2>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-[14px] font-semibold text-[#68716C] tabular-nums">
@@ -1100,7 +1112,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         type="button"
                         onClick={() => setIsExpensesModalOpen(false)}
                         className="w-9 h-9 -mr-1.5 rounded-full hover:bg-[#F1F4F2] text-[#68716C] hover:text-[#202522] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                        aria-label="Close"
+                        aria-label={t('common.close')}
                       >
                         <X size={18} />
                       </button>
@@ -1112,7 +1124,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       <input
                         id="home-expense-label-input"
                         type="text"
-                        placeholder="Expense name (e.g. Electricity, delivery)"
+                        placeholder={t('home.expenseNamePlaceholder')}
                         value={expenseLabel}
                         onChange={(e) => setExpenseLabel(e.target.value)}
                         className="w-full h-11.5 px-4 rounded-xl bg-[#F4F6F5] text-[14px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#00A652]/30"
@@ -1124,7 +1136,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           inputMode="decimal"
                           min="0.01"
                           step="any"
-                          placeholder={`Amount (${currencySymbol})`}
+                          placeholder={`${t('home.expenseAmountPlaceholder')} (${currencySymbol})`}
                           value={expenseAmount}
                           onChange={(e) => setExpenseAmount(e.target.value)}
                           onWheel={(e) => e.currentTarget.blur()}
@@ -1136,7 +1148,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           max={getPHTParts(new Date()).dateKey}
                           value={expenseDate}
                           onChange={(e) => setExpenseDate(e.target.value)}
-                          aria-label="Expense date"
+                          aria-label={t('home.expenseDate')}
                           className="w-full min-w-0 h-11.5 px-3 rounded-xl bg-[#F4F6F5] text-[13.5px] text-[#202522] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-[#00A652]/30"
                         />
                       </div>
@@ -1144,14 +1156,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         type="submit"
                         className="w-full h-11.5 rounded-xl bg-[#00A652] hover:bg-[#008E46] active:scale-[0.99] text-white text-[14px] font-semibold cursor-pointer transition-all"
                       >
-                        Add expense
+                        {t('home.addExpense')}
                       </button>
                     </form>
 
                     <div>
                       {incomeSummary.periodExpenses.length === 0 ? (
                         <p className="text-[13px] text-[#8E9791] py-4 border-t border-[#EEF2EF] text-center">
-                          No expenses yet.
+                          {t('home.noExpensesYet')}
                         </p>
                       ) : (
                         <div className="divide-y divide-[#EEF2EF] border-t border-b border-[#EEF2EF]">
@@ -1176,7 +1188,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                                   type="button"
                                   onClick={() => handleDeleteExpense(entry.id)}
                                   className="w-8 h-8 -mr-1.5 rounded-lg hover:bg-red-50 text-[#9AA49E] hover:text-[#D94841] flex items-center justify-center cursor-pointer transition-colors"
-                                  aria-label={`Remove expense ${entry.label}`}
+                                  aria-label={`${t('home.removeExpenseAria')} ${entry.label}`}
                                 >
                                   <Trash2 size={14} />
                                 </button>

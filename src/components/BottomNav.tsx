@@ -4,6 +4,8 @@ import { DraftSaleTransaction, NavTab, Product, SaleItem, SaleTransaction, Shelf
 import type { SaleExecutionResult } from '../services/storageService';
 import { BarcodeScannerModal, ScannerOriginContext } from './BarcodeScannerModal';
 import { toast } from 'sonner';
+import { useLanguage } from '../i18n/LanguageContext';
+import type { TranslationKey } from '../i18n/translations';
 
 interface BottomNavProps {
   activeTab: NavTab;
@@ -142,18 +144,18 @@ const ProfileNavIcon: React.FC<NavIconProps> = ({ filled = false, className }) =
 
 interface NavItemConfig {
   id: NavTab;
-  label: string;
+  labelKey: TranslationKey;
   icon: React.FC<NavIconProps>;
 }
 
 const LEFT_NAV_ITEMS: NavItemConfig[] = [
-  { id: 'home', label: 'Home', icon: HomeNavIcon },
-  { id: 'store', label: 'Inventory', icon: InventoryNavIcon },
+  { id: 'home', labelKey: 'nav.home', icon: HomeNavIcon },
+  { id: 'store', labelKey: 'nav.inventory', icon: InventoryNavIcon },
 ];
 
 const RIGHT_NAV_ITEMS: NavItemConfig[] = [
-  { id: 'statistics', label: 'Stats', icon: StatsNavIcon },
-  { id: 'profile', label: 'Profile', icon: ProfileNavIcon },
+  { id: 'statistics', labelKey: 'nav.stats', icon: StatsNavIcon },
+  { id: 'profile', labelKey: 'nav.profile', icon: ProfileNavIcon },
 ];
 
 export const BottomNav: React.FC<BottomNavProps> = ({
@@ -164,6 +166,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onOpenActiveSale,
   currencySymbol = '₱',
 }) => {
+  const { t } = useLanguage();
   // Barcode Scanner states
   const [isScannerOpen, setIsScannerOpen] = useState(false);
 
@@ -192,7 +195,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       if (onOpenActiveSale) {
         if (matched) {
           if (Number(matched.stock) <= 0) {
-            toast.error(`"${matched.name}" is out of stock (0 available)`);
+            toast.error(t('nav.scanErrorOutOfStock', { name: matched.name }));
             return;
           }
 
@@ -219,11 +222,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
             },
           });
         } else {
-          toast.error(`Barcode "${cleanCode}" not found in inventory`);
+          toast.error(t('nav.scanErrorNotFound', { code: cleanCode }));
         }
       }
     },
-    [products, onOpenActiveSale]
+    [products, onOpenActiveSale, t]
   );
 
   const handleProceedToSale = useCallback(
@@ -254,7 +257,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         onProceedToActiveSale={handleProceedToSale}
         products={products}
         shelves={shelves}
-        title="Scan Barcode"
+        title={t('nav.scanBarcode')}
         currencySymbol={currencySymbol}
       />
 
@@ -330,7 +333,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     type="button"
                     onClick={() => onSelectTab(item.id)}
                     className="flex-1 flex flex-col items-center justify-center py-1 cursor-pointer select-none focus-visible:outline-none active:scale-95 transition-transform duration-100 bg-transparent"
-                    aria-label={item.label}
+                    aria-label={t(item.labelKey)}
                     aria-current={isActive ? 'page' : undefined}
                   >
                     <Icon
@@ -348,7 +351,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                           : 'text-[#929A95] font-medium'
                       }`}
                     >
-                      {item.label}
+                      {t(item.labelKey)}
                     </span>
                   </button>
                 );
@@ -362,8 +365,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   id="nav-center-action-btn"
                   type="button"
                   onClick={handleCenterButtonClick}
-                  aria-label="Scan Barcode"
-                  title="Scan Barcode"
+                  aria-label={t('nav.scanBarcode')}
+                  title={t('nav.scanBarcode')}
                   className="w-[58px] h-[58px] rounded-full bg-[#00A652] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(0,166,82,0.36)] hover:bg-[#008E46] active:bg-[#00773B] hover:shadow-[0_8px_22px_rgba(0,166,82,0.44)] active:scale-95 transition-all duration-150 cursor-pointer focus-visible:outline-none"
                 >
                   <ScanLine size={26} strokeWidth={2.3} />
@@ -384,7 +387,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     type="button"
                     onClick={() => onSelectTab(item.id)}
                     className="flex-1 flex flex-col items-center justify-center py-1 cursor-pointer select-none focus-visible:outline-none active:scale-95 transition-transform duration-100 bg-transparent"
-                    aria-label={item.label}
+                    aria-label={t(item.labelKey)}
                     aria-current={isActive ? 'page' : undefined}
                   >
                     <Icon
@@ -402,7 +405,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                           : 'text-[#929A95] font-medium'
                       }`}
                     >
-                      {item.label}
+                      {t(item.labelKey)}
                     </span>
                   </button>
                 );

@@ -14,3 +14,9 @@ export const LOANS_STORAGE_KEY = 'sage_store_loans_v1';
 export const GOALS_STORAGE_KEY = 'sage_store_goals_v1';
 export const CUSTOM_GOALS_STORAGE_KEY = 'sage_custom_goals_v1';
 export const NOTES_STORAGE_KEY = 'sage_store_notes_v1';
+export const LANGUAGE_STORAGE_KEY = 'sage_app_language_v1';
+export const HIDE_SALES_DEFAULT_KEY = 'sage_hide_sales_default_v1';
+export const SHOW_TIN_ON_RECEIPT_KEY = 'sage_show_tin_on_receipt_v1';
+export const RECEIPT_MESSAGE_KEY = 'sage_receipt_message_v1';
+export const DEFAULT_LOW_STOCK_KEY = 'sage_default_low_stock_v1';
+

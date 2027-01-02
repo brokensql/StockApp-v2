@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import loanPersonImg from '../assets/images/loan-person.webp';
 import { LoanEntry, LoanPayment } from '../types';
 import { LOANS_STORAGE_KEY } from '../utils/storageKeys';
+import { useLanguage } from '../i18n/LanguageContext';
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
@@ -51,6 +52,7 @@ interface LoansScreenProps {
 export const LoansScreen: React.FC<LoansScreenProps> = ({
   currencySymbol,
 }) => {
+  const { t, language } = useLanguage();
   const [loans, setLoans] = useState<LoanEntry[]>(loadLoans);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
@@ -105,11 +107,11 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
     const trimmed = customerName.trim();
     const numericAmount = roundMoney(Number(amount));
     if (!trimmed) {
-      toast.error('Enter customer name');
+      toast.error(t('loans.nameRequired'));
       return;
     }
     if (isNaN(numericAmount) || numericAmount <= 0) {
-      toast.error('Enter a valid amount');
+      toast.error(t('loans.amountInvalid'));
       return;
     }
 
@@ -124,7 +126,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
     };
     persistLoans([entry, ...loans]);
     closeAddModal();
-    toast.success('Loan recorded');
+    toast.success(t('loans.added'));
   };
 
   const recordPayment = (loanId: string, rawPayment: number) => {
@@ -134,11 +136,15 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
 
     const remaining = getRemainingAmount(target);
     if (isNaN(paymentAmount) || paymentAmount <= 0) {
-      toast.error('Enter a valid payment amount');
+      toast.error(t('loans.amountInvalid'));
       return;
     }
     if (paymentAmount > remaining + 0.001) {
-      toast.error(`Amount exceeds remaining balance (${formatMoney(remaining)})`);
+      toast.error(
+        language === 'fil'
+          ? `Lampas ang halaga sa natitirang balanse (${formatMoney(remaining)})`
+          : `Amount exceeds remaining balance (${formatMoney(remaining)})`
+      );
       return;
     }
 
@@ -158,7 +164,13 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
       )
     );
     setPartialAmount('');
-    toast.success(fullyPaid ? 'Loan paid in full' : `Recorded ${formatMoney(newPayment.amount)}`);
+    toast.success(
+      fullyPaid
+        ? t('loans.paidInFull')
+        : language === 'fil'
+        ? `Naitala ang ${formatMoney(newPayment.amount)}`
+        : `Recorded ${formatMoney(newPayment.amount)}`
+    );
   };
 
   const handlePartialSubmit = (e: React.FormEvent) => {
@@ -183,14 +195,14 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
         return { ...l, payments: nextPayments, isPaid: fullyPaid };
       })
     );
-    toast.success('Payment removed');
+    toast.success(t('loans.paymentUndone'));
   };
 
   const reopenLegacyPaidLoan = (loanId: string) => {
     persistLoans(
       loans.map((l) => (l.id === loanId ? { ...l, isPaid: false, payments: [] } : l))
     );
-    toast.success('Marked as unpaid');
+    toast.success(language === 'fil' ? 'Minarkahang hindi pa bayad' : 'Marked as unpaid');
   };
 
   const togglePaid = (loan: LoanEntry) => {
@@ -211,7 +223,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
   const deleteLoan = (id: string) => {
     persistLoans(loans.filter((loan) => loan.id !== id));
     if (selectedLoanId === id) closeDetailModal();
-    toast.success('Loan removed');
+    toast.success(t('loans.deleted'));
   };
 
   const unpaidTotal = useMemo(
@@ -269,7 +281,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
           <input
             id="loans-search-input"
             type="text"
-            placeholder="Search borrower or note..."
+            placeholder={t('loans.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-inset focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
@@ -279,7 +291,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
               type="button"
               onClick={() => setSearchQuery('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
-              aria-label="Clear search"
+              aria-label={language === 'fil' ? 'Burahin ang paghahanap' : 'Clear search'}
             >
               <X size={14} />
             </button>
@@ -290,8 +302,8 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
           id="btn-add-loan"
           type="button"
           onClick={() => setIsAddModalOpen(true)}
-          aria-label="Add loan"
-          title="Add loan"
+          aria-label={t('loans.newLoan')}
+          title={t('loans.newLoan')}
           className="h-12 sm:h-12.5 px-3.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0"
         >
           <Plus size={16} strokeWidth={2.4} className="shrink-0" />
@@ -316,7 +328,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
           className="bg-white border border-[#E5E8E5] rounded-[14px] px-4 sm:px-5 py-4.5 sm:py-5 min-h-[104px] sm:min-h-[112px] shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col justify-between min-w-0"
         >
           <span className="block text-[12.5px] sm:text-[13px] font-medium text-[#68716C] leading-tight">
-            Unpaid balance
+            {t('loans.unpaidBalance')}
           </span>
           <span className="block text-[24px] sm:text-[26px] font-bold text-[#202522] tracking-[-0.025em] leading-tight tabular-nums truncate">
             {formatMoney(unpaidTotal)}
@@ -327,7 +339,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
           className="bg-white border border-[#E5E8E5] rounded-[14px] px-4 sm:px-5 py-4.5 sm:py-5 min-h-[104px] sm:min-h-[112px] shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex flex-col justify-between min-w-0"
         >
           <span className="block text-[12.5px] sm:text-[13px] font-medium text-[#68716C] leading-tight">
-            Collected
+            {t('loans.collected')}
           </span>
           <span className="block text-[24px] sm:text-[26px] font-bold text-black tracking-[-0.025em] leading-tight tabular-nums truncate">
             {formatMoney(paidTotal)}
@@ -338,19 +350,19 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
       {/* Borrowers List Section */}
       <section className="space-y-3 pt-1">
         <h2 className="text-[16.5px] font-bold text-[#202522]">
-          Borrowers
+          {t('loans.borrowers')}
         </h2>
 
         {/* Unboxed Empty State or Single Hairline-Divided List */}
         {filteredLoans.length === 0 ? (
           <div className="py-16 px-4 text-center flex flex-col items-center">
             <p className="text-[14.5px] font-semibold text-[#202522]">
-              {loans.length === 0 ? 'No loans yet' : 'No matching loans'}
+              {loans.length === 0 ? t('loans.emptyTitle') : t('loans.noMatchTitle')}
             </p>
             <p className="text-[12.5px] text-[#68716C] mt-1 max-w-[260px] leading-relaxed">
               {loans.length === 0
-                ? 'Tap + to add a borrower.'
-                : 'Try clearing your search.'}
+                ? t('loans.emptyBody')
+                : t('loans.noMatchBody')}
             </p>
           </div>
         ) : (
@@ -375,7 +387,11 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                     className="w-9 h-11 -ml-1.5 flex items-center justify-center shrink-0 cursor-pointer"
                     aria-label={
                       fullyPaid
-                        ? `Mark loan for ${loan.customerName} as unpaid`
+                        ? language === 'fil'
+                          ? `Markahang hindi pa bayad ang utang ni ${loan.customerName}`
+                          : `Mark loan for ${loan.customerName} as unpaid`
+                        : language === 'fil'
+                        ? `Markahang bayad na nang buo ang utang ni ${loan.customerName}`
                         : `Mark loan for ${loan.customerName} as paid in full`
                     }
                   >
@@ -415,7 +431,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       </p>
                       <p className="text-[12px] text-[#68716C] truncate mt-0.5 tabular-nums">
                         {isPartial
-                          ? `${formatMoney(paidAmt)} paid · ${loan.note ? `${loan.note} · ` : ''}${loan.createdAt}`
+                          ? `${formatMoney(paidAmt)} ${t('common.paid')} · ${loan.note ? `${loan.note} · ` : ''}${loan.createdAt}`
                           : loan.note
                           ? `${loan.note} · ${loan.createdAt}`
                           : loan.createdAt}
@@ -440,7 +456,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       </span>
                       {isPartial && (
                         <span className="block text-[11px] text-[#8E9791] tabular-nums">
-                          left
+                          {t('common.left')}
                         </span>
                       )}
                     </div>
@@ -450,7 +466,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                     type="button"
                     onClick={() => setLoanToDelete(loan)}
                     className="w-9 h-10 -mr-1.5 rounded-xl hover:bg-red-50 text-[#9AA49E] hover:text-[#D94841] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                    aria-label={`Remove loan for ${loan.customerName}`}
+                    aria-label={language === 'fil' ? `Alisin ang utang ni ${loan.customerName}` : `Remove loan for ${loan.customerName}`}
                   >
                     <Trash2 size={15.5} />
                   </button>
@@ -502,13 +518,13 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       id="add-loan-modal-title"
                       className="text-[17px] font-bold text-[#202522]"
                     >
-                      New loan
+                      {t('loans.newLoan')}
                     </h2>
                     <button
                       type="button"
                       onClick={closeAddModal}
                       className="w-9 h-9 -mr-1.5 rounded-full hover:bg-[#F1F4F2] text-[#68716C] hover:text-[#202522] flex items-center justify-center cursor-pointer transition-colors"
-                      aria-label="Close"
+                      aria-label={t('common.close')}
                     >
                       <X size={18} />
                     </button>
@@ -520,13 +536,13 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                         htmlFor="loan-customer-name"
                         className="block text-[12.5px] font-medium text-[#68716C] mb-1.5"
                       >
-                        Customer name
+                        {t('loans.customerName')}
                       </label>
                       <input
                         id="loan-customer-name"
                         type="text"
                         autoFocus
-                        placeholder="e.g. Maria Santos"
+                        placeholder={t('loans.customerPlaceholder')}
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
                         className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#00A652]/25"
@@ -538,7 +554,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                         htmlFor="loan-amount"
                         className="block text-[12.5px] font-medium text-[#68716C] mb-1.5"
                       >
-                        Amount ({currencySymbol})
+                        {t('loans.amount')} ({currencySymbol})
                       </label>
                       <input
                         id="loan-amount"
@@ -559,12 +575,12 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                         htmlFor="loan-note"
                         className="block text-[12.5px] font-medium text-[#68716C] mb-1.5"
                       >
-                        Item or note <span className="text-[#9AA49E] font-normal">(optional)</span>
+                        {t('loans.noteOptional')}
                       </label>
                       <input
                         id="loan-note"
                         type="text"
-                        placeholder="e.g. 2kg rice, canned goods"
+                        placeholder={t('loans.notePlaceholder')}
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
                         className="w-full h-12 px-4 rounded-xl bg-[#F4F6F5] text-[14.5px] text-[#202522] placeholder:text-[#8E9791] transition-colors focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#00A652]/25"
@@ -575,7 +591,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       type="submit"
                       className="w-full h-12 mt-2 rounded-2xl bg-[#00A652] hover:bg-[#008E46] active:scale-[0.99] text-white text-[14.5px] font-semibold cursor-pointer transition-all"
                     >
-                      Save loan
+                      {t('loans.saveLoan')}
                     </button>
                   </form>
                 </motion.div>
@@ -632,6 +648,8 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       <p className="text-[12.5px] text-[#68716C] truncate mt-0.5">
                         {selectedLoan.note
                           ? `${selectedLoan.note} · ${selectedLoan.createdAt}`
+                          : language === 'fil'
+                          ? `Inutang noong ${selectedLoan.createdAt}`
                           : `Borrowed ${selectedLoan.createdAt}`}
                       </p>
                     </div>
@@ -639,7 +657,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       type="button"
                       onClick={closeDetailModal}
                       className="w-9 h-9 -mr-1.5 -mt-0.5 rounded-full hover:bg-[#F1F4F2] text-[#68716C] hover:text-[#202522] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                      aria-label="Close"
+                      aria-label={t('common.close')}
                     >
                       <X size={18} />
                     </button>
@@ -649,7 +667,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                     {/* Open Unboxed Balance Progress */}
                     <div>
                       <span className="block text-[12px] font-medium text-[#68716C] mb-1">
-                        {selectedIsFullyPaid ? 'Status' : 'Remaining balance'}
+                        {selectedIsFullyPaid ? t('loans.status') : t('loans.remainingBalance')}
                       </span>
                       <div className="flex items-baseline justify-between gap-3">
                         <span
@@ -657,10 +675,10 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                             selectedIsFullyPaid ? 'text-[#00A652]' : 'text-[#202522]'
                           }`}
                         >
-                          {selectedIsFullyPaid ? 'Paid in full' : formatMoney(selectedRemaining)}
+                          {selectedIsFullyPaid ? t('loans.paidInFull') : formatMoney(selectedRemaining)}
                         </span>
                         <span className="text-[12.5px] text-[#68716C] tabular-nums shrink-0">
-                          of {formatMoney(selectedLoan.amount)}
+                          {t('loans.ofAmount', { amount: formatMoney(selectedLoan.amount) })}
                         </span>
                       </div>
                       <div className="mt-3 h-1.5 w-full rounded-full bg-[#EDF1EE] overflow-hidden">
@@ -670,7 +688,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                         />
                       </div>
                       <p className="mt-1.5 text-[12px] text-[#68716C] tabular-nums">
-                        {formatMoney(selectedPaid)} paid so far
+                        {t('loans.paidSoFar', { amount: formatMoney(selectedPaid) })}
                       </p>
                     </div>
 
@@ -681,7 +699,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                           htmlFor="partial-payment-input"
                           className="block text-[12.5px] font-medium text-[#68716C]"
                         >
-                          Record payment
+                          {t('loans.recordPayment')}
                         </label>
                         <form onSubmit={handlePartialSubmit} className="flex gap-2">
                           <input
@@ -690,7 +708,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                             inputMode="decimal"
                             min="0.01"
                             step="any"
-                            placeholder={`Amount (${currencySymbol})`}
+                            placeholder={`${t('loans.paymentPlaceholder')} (${currencySymbol})`}
                             value={partialAmount}
                             onChange={(e) => setPartialAmount(e.target.value)}
                             onWheel={(e) => e.currentTarget.blur()}
@@ -700,7 +718,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                             type="submit"
                             className="h-12 px-5 rounded-xl bg-[#00A652] hover:bg-[#008E46] active:scale-[0.98] text-white text-[14px] font-semibold cursor-pointer shrink-0 transition-all"
                           >
-                            Save
+                            {t('common.save')}
                           </button>
                         </form>
                         <button
@@ -708,7 +726,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                           onClick={() => handleMarkPaidInFull(selectedLoan)}
                           className="w-full h-11 rounded-xl bg-[#E6F6EE] hover:bg-[#66CA97]/35 active:scale-[0.99] text-[#00A652] text-[13.5px] font-semibold cursor-pointer transition-all"
                         >
-                          Mark paid in full ({formatMoney(selectedRemaining)})
+                          {t('loans.markPaidInFull')} ({formatMoney(selectedRemaining)})
                         </button>
                       </div>
                     )}
@@ -716,7 +734,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                     {/* Payment History */}
                     <div>
                       <h3 className="text-[12.5px] font-medium text-[#68716C] mb-2">
-                        Payment history
+                        {t('loans.paymentHistory')}
                       </h3>
 
                       {selectedLoan.payments && selectedLoan.payments.length > 0 ? (
@@ -737,7 +755,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                                   type="button"
                                   onClick={() => removePayment(selectedLoan.id, payment.id)}
                                   className="w-8 h-8 -mr-1.5 rounded-lg hover:bg-red-50 text-[#9AA49E] hover:text-[#D94841] flex items-center justify-center cursor-pointer transition-colors"
-                                  aria-label={`Remove payment of ${formatMoney(payment.amount)}`}
+                                  aria-label={language === 'fil' ? `Alisin ang bayad na ${formatMoney(payment.amount)}` : `Remove payment of ${formatMoney(payment.amount)}`}
                                 >
                                   <X size={14} />
                                 </button>
@@ -748,19 +766,19 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       ) : selectedLoan.isPaid ? (
                         <div className="flex items-center justify-between py-2.5 border-t border-b border-[#EEF2EF] gap-2">
                           <span className="text-[13px] text-[#68716C]">
-                            Marked paid in full
+                            {t('loans.markedPaidInFull')}
                           </span>
                           <button
                             type="button"
                             onClick={() => reopenLegacyPaidLoan(selectedLoan.id)}
                             className="text-[12.5px] font-semibold text-[#00A652] hover:underline cursor-pointer"
                           >
-                            Undo
+                            {t('common.undo')}
                           </button>
                         </div>
                       ) : (
                         <p className="text-[13px] text-[#8E9791] py-2 border-t border-[#EEF2EF]">
-                          No payments recorded yet.
+                          {t('loans.noPaymentsYet')}
                         </p>
                       )}
                     </div>
@@ -802,14 +820,10 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       id="confirm-delete-loan-title"
                       className="text-[17px] font-bold text-[#202522]"
                     >
-                      Delete loan
+                      {t('loans.deleteTitle', { name: loanToDelete.customerName })}
                     </h3>
                     <p className="text-[13.5px] text-[#68716C] leading-relaxed">
-                      Do you want to delete the loan for{' '}
-                      <span className="font-semibold text-[#202522]">
-                        {loanToDelete.customerName}
-                      </span>{' '}
-                      ({formatMoney(loanToDelete.amount)})? This action cannot be undone.
+                      {t('loans.deleteBody')} ({formatMoney(loanToDelete.amount)})
                     </p>
                   </div>
 
@@ -820,7 +834,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       onClick={() => setLoanToDelete(null)}
                       className="h-10 px-4 rounded-xl border border-[#E1E6E2] text-[13.5px] font-semibold text-[#202522] hover:bg-gray-100 active:scale-95 transition-all cursor-pointer"
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                     <button
                       type="button"
@@ -831,7 +845,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       }}
                       className="h-10 px-4 rounded-xl bg-[#D94841] hover:bg-[#B83832] active:bg-[#9B2F2A] text-white text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer shadow-xs"
                     >
-                      Delete
+                      {t('common.delete')}
                     </button>
                   </div>
                 </motion.div>

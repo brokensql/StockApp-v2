@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Share2, PlusSquare, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface PWAInstallButtonProps {
   variant?: 'banner' | 'button';
@@ -11,6 +12,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'button',
   onDismiss,
 }) => {
+  const { t } = useLanguage();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState<boolean>(false);
   const [isDismissed, setIsDismissed] = useState<boolean>(false);
@@ -56,10 +58,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             </div>
             <div className="min-w-0">
               <h4 className="text-[13px] font-semibold text-[#252825] leading-snug truncate">
-                Install StockApp for Offline Use
+                {t('pwa.bannerTitle')}
               </h4>
               <p className="text-[11px] text-[#6E746F] leading-tight">
-                Add to your home screen for quick offline access
+                {t('pwa.bannerSubtitle')}
               </p>
             </div>
           </div>
@@ -70,13 +72,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               onClick={handleInstallClick}
               className="px-3.5 py-1.5 rounded-full bg-[#00A652] text-white text-[12px] font-semibold hover:bg-[#008E46] active:bg-[#00773B] active:scale-95 transition-all cursor-pointer shadow-2xs"
             >
-              {isIOS ? 'Instructions' : 'Install'}
+              {isIOS ? t('pwa.instructions') : t('pwa.install')}
             </button>
             <button
               type="button"
               onClick={handleDismiss}
               className="p-1 text-[#6E746F] hover:text-[#252825] rounded-full transition-colors cursor-pointer"
-              aria-label="Dismiss install banner"
+              aria-label={t('pwa.dismiss')}
             >
               <X size={16} />
             </button>
@@ -97,7 +99,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     />
                   </div>
                   <h3 className="text-[16px] font-bold text-[#252825]">
-                    Install on iPhone / iPad
+                    {t('pwa.iosTitle')}
                   </h3>
                 </div>
                 <button
@@ -113,13 +115,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <div className="flex items-start gap-3 p-2.5 rounded-xl bg-[#E6F6EE]">
                   <Share2 size={18} className="text-[#00A652] mt-0.5 flex-shrink-0" />
                   <p>
-                    <strong>1.</strong> Tap the <strong>Share</strong> icon in the Safari navigation bar at the bottom.
+                    <strong>1.</strong> {t('pwa.iosStep1')}
                   </p>
                 </div>
                 <div className="flex items-start gap-3 p-2.5 rounded-xl bg-[#E6F6EE]">
                   <PlusSquare size={18} className="text-[#00A652] mt-0.5 flex-shrink-0" />
                   <p>
-                    <strong>2.</strong> Scroll down and select <strong>Add to Home Screen</strong>.
+                    <strong>2.</strong> {t('pwa.iosStep2')}
                   </p>
                 </div>
               </div>
@@ -129,7 +131,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 onClick={() => setShowIOSGuide(false)}
                 className="w-full py-2.5 rounded-full bg-[#00A652] text-white text-[13px] font-semibold hover:bg-[#008E46] active:bg-[#00773B] active:scale-98 transition-all cursor-pointer text-center shadow-xs"
               >
-                Got It
+                {t('pwa.gotIt')}
               </button>
             </div>
           </div>
@@ -145,10 +147,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         id="btn-pwa-install"
         onClick={handleInstallClick}
         className="h-9 px-3 rounded-full bg-[#E6F6EE]/50 hover:bg-[#E6F6EE] text-[#252825] border border-[#DEE3DE] text-[12px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors active:scale-95"
-        title="Install StockApp to Home Screen"
+        title={t('pwa.bannerTitle')}
       >
         <Download size={14} className="text-[#00A652]" />
-        <span>Install App</span>
+        <span>{t('pwa.bannerTitle')}</span>
       </button>
 
       {showIOSGuide && (
@@ -164,7 +166,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   />
                 </div>
                 <h3 className="text-[16px] font-bold text-[#252825]">
-                  Install on iPhone / iPad
+                  {t('pwa.iosTitle')}
                 </h3>
               </div>
               <button
@@ -180,13 +182,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="flex items-start gap-3 p-2.5 rounded-xl bg-[#E6F6EE]">
                 <Share2 size={18} className="text-[#00A652] mt-0.5 flex-shrink-0" />
                 <p>
-                  <strong>1.</strong> Tap the <strong>Share</strong> icon in the Safari navigation bar at the bottom.
+                  <strong>1.</strong> {t('pwa.iosStep1')}
                 </p>
               </div>
               <div className="flex items-start gap-3 p-2.5 rounded-xl bg-[#E6F6EE]">
                 <PlusSquare size={18} className="text-[#00A652] mt-0.5 flex-shrink-0" />
                 <p>
-                  <strong>2.</strong> Scroll down and select <strong>Add to Home Screen</strong>.
+                  <strong>2.</strong> {t('pwa.iosStep2')}
                 </p>
               </div>
             </div>
@@ -196,7 +198,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               onClick={() => setShowIOSGuide(false)}
               className="w-full py-2.5 rounded-xl bg-[#00A652] text-white text-[13px] font-semibold hover:bg-[#008E46] active:bg-[#00773B] active:scale-98 transition-all cursor-pointer text-center"
             >
-              Got It
+              {t('pwa.gotIt')}
             </button>
           </div>
         </div>

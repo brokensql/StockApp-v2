@@ -5,6 +5,7 @@ import './index.css';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Capacitor } from '@capacitor/core';
 import { initPWAUpdateManager } from './utils/pwaUpdate';
+import { LanguageProvider } from './i18n/LanguageContext';
 
 const isNative =
   Capacitor.isNativePlatform() ||
@@ -27,6 +28,8 @@ initPWAUpdateManager();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>
   </StrictMode>,
 );

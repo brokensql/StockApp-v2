@@ -9,6 +9,8 @@ import {
   generateAndDownloadSalesReportPdf,
 } from '../utils/generateSalesReportPdf';
 import { getCurrencySymbol } from '../utils/currency';
+import { useLanguage } from '../i18n/LanguageContext';
+import type { TranslationKey } from '../i18n/translations';
 
 interface SalesReportModalProps {
   isOpen: boolean;
@@ -19,12 +21,12 @@ interface SalesReportModalProps {
   initialPeriod?: ReportPeriod;
 }
 
-const PERIOD_OPTIONS: { id: ReportPeriod; label: string }[] = [
-  { id: 'day', label: 'Today' },
-  { id: 'week', label: 'Week' },
-  { id: 'month', label: 'Month' },
-  { id: 'year', label: 'Year' },
-  { id: 'all', label: 'All' },
+const PERIOD_OPTIONS: { id: ReportPeriod; labelKey: TranslationKey }[] = [
+  { id: 'day', labelKey: 'report.periodToday' },
+  { id: 'week', labelKey: 'report.periodWeek' },
+  { id: 'month', labelKey: 'report.periodMonth' },
+  { id: 'year', labelKey: 'report.periodYear' },
+  { id: 'all', labelKey: 'report.periodAll' },
 ];
 
 export const SalesReportModal: React.FC<SalesReportModalProps> = ({
@@ -35,6 +37,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
   userProfile,
   initialPeriod = 'month',
 }) => {
+  const { t, language } = useLanguage();
   const [selectedPeriod, setSelectedPeriod] = useState<ReportPeriod>(initialPeriod);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -90,13 +93,13 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
       });
 
       if (result.success) {
-        toast.success(result.message || 'Sales report PDF downloaded!');
+        toast.success(t('report.exported'));
         onClose();
       } else {
-        toast.error(result.error || 'Could not generate PDF report.');
+        toast.error(result.error || t('report.exportError'));
       }
     } catch {
-      toast.error('Something went wrong while generating the PDF.');
+      toast.error(t('report.exportError'));
     } finally {
       setIsGenerating(false);
     }
@@ -152,10 +155,10 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                     id="sales-report-modal-title"
                     className="text-[16.5px] font-bold text-[#202522] leading-tight truncate"
                   >
-                    Sales & Financial Report (PDF)
+                    {t('report.title')}
                   </h2>
                   <p className="text-[12px] text-[#68716C] leading-tight mt-0.5">
-                    A4 summary with income, charts & store data
+                    {t('report.subtitle')}
                   </p>
                 </div>
               </div>
@@ -165,7 +168,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                 onClick={onClose}
                 disabled={isGenerating}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-[#68716C] hover:text-[#202522] hover:bg-[#F3F5F4] transition-colors cursor-pointer disabled:opacity-50"
-                aria-label="Close modal"
+                aria-label={t('common.close')}
               >
                 <X size={18} strokeWidth={2.2} />
               </button>
@@ -176,7 +179,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
               {/* Period Selector */}
               <div>
                 <span className="block text-[12px] font-semibold text-[#68716C] mb-2">
-                  Report period
+                  {t('report.period')}
                 </span>
                 <div className="grid grid-cols-5 gap-1.5 bg-[#F4F6F4] p-1 rounded-full border border-[#E5E8E5]">
                   {PERIOD_OPTIONS.map((opt) => {
@@ -192,7 +195,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                             : 'text-[#68716C] hover:text-[#202522]'
                         }`}
                       >
-                        {opt.label}
+                        {t(opt.labelKey)}
                       </button>
                     );
                   })}
@@ -226,18 +229,18 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <div className="bg-white rounded-xl border border-[#E5E8E5] px-3 py-2">
                     <span className="block text-[10.5px] font-medium text-[#68716C]">
-                      Revenue
+                      {t('report.revenue')}
                     </span>
                     <span className="block text-[13.5px] font-bold text-[#202522] tabular-nums truncate mt-0.5">
                       {formatMoney(preview.totalRevenue)}
                     </span>
                     <span className="block text-[10px] text-[#838C87] tabular-nums mt-0.5">
-                      {preview.transactionCount} {preview.transactionCount === 1 ? 'sale' : 'sales'} • {preview.itemsSold} units
+                      {preview.transactionCount} {preview.transactionCount === 1 ? t('common.sale') : t('common.sales')} • {preview.itemsSold} {t('common.units')}
                     </span>
                   </div>
                   <div className="bg-white rounded-xl border border-[#E5E8E5] px-3 py-2">
                     <span className="block text-[10.5px] font-medium text-[#68716C]">
-                      Gross income
+                      {t('report.grossIncome')}
                     </span>
                     <span
                       className={`block text-[13.5px] font-bold tabular-nums truncate mt-0.5 ${grossValueClass}`}
@@ -246,26 +249,35 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                     </span>
                     <span className="block text-[10px] text-[#838C87] truncate mt-0.5">
                       {!preview.hasTrackedIncome
-                        ? 'Add original price'
+                        ? language === 'fil'
+                          ? 'Magdagdag ng puhunan'
+                          : 'Add original price'
                         : preview.trackedUnits < preview.totalIncomeUnits
-                        ? `${preview.trackedUnits} of ${preview.totalIncomeUnits} units tracked`
+                        ? language === 'fil'
+                          ? `${preview.trackedUnits} sa ${preview.totalIncomeUnits} na piraso`
+                          : `${preview.trackedUnits} of ${preview.totalIncomeUnits} units tracked`
                         : `${preview.grossMarginPct}% margin`}
                     </span>
                   </div>
                   <div className="bg-white rounded-xl border border-[#E5E8E5] px-3 py-2">
                     <span className="block text-[10.5px] font-medium text-[#68716C]">
-                      Expenses
+                      {t('report.expenses')}
                     </span>
                     <span className="block text-[13.5px] font-bold text-[#202522] tabular-nums truncate mt-0.5">
                       {formatMoney(preview.totalExpenses)}
                     </span>
                     <span className="block text-[10px] text-[#838C87] tabular-nums mt-0.5">
-                      {preview.expensesCount} {preview.expensesCount === 1 ? 'entry' : 'entries'}
+                      {preview.expensesCount}{' '}
+                      {language === 'fil'
+                        ? 'gastos'
+                        : preview.expensesCount === 1
+                        ? 'entry'
+                        : 'entries'}
                     </span>
                   </div>
                   <div className="bg-white rounded-xl border border-[#E5E8E5] px-3 py-2">
                     <span className="block text-[10.5px] font-medium text-[#68716C]">
-                      Net income
+                      {t('report.netIncome')}
                     </span>
                     <span
                       className={`block text-[13.5px] font-bold tabular-nums truncate mt-0.5 ${netValueClass}`}
@@ -273,7 +285,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                       {preview.hasIncomeBasis ? formatMoney(preview.netIncome) : '—'}
                     </span>
                     <span className="block text-[10px] text-[#838C87] truncate mt-0.5">
-                      Gross minus expenses
+                      {language === 'fil' ? 'Kita bawas gastos' : 'Gross minus expenses'}
                     </span>
                   </div>
                 </div>
@@ -282,13 +294,13 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                 <div className="space-y-1 pt-0.5 text-[11.5px] text-[#68716C]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate">
-                      Top item:{' '}
+                      {t('report.topItem')}{' '}
                       <strong className="font-semibold text-[#202522]">
-                        {preview.topProductName || 'None in period'}
+                        {preview.topProductName || (language === 'fil' ? 'Wala pa' : 'None in period')}
                       </strong>
                     </span>
                     <span className="shrink-0 tabular-nums">
-                      Stock: <strong className="text-[#00A652]">{preview.inStockCount}</strong> /{' '}
+                      {t('report.stock')} <strong className="text-[#00A652]">{preview.inStockCount}</strong> /{' '}
                       <strong className="text-[#E5A020]">{preview.lowStockCount}</strong> /{' '}
                       <strong className="text-[#D94841]">{preview.outOfStockCount}</strong>
                     </span>
@@ -297,7 +309,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                     <div className="flex items-center justify-between gap-2 tabular-nums text-[11px]">
                       {preview.unpaidLoansCount > 0 ? (
                         <span>
-                          Unpaid loans:{' '}
+                          {t('report.unpaidLoans')}{' '}
                           <strong className="font-semibold text-[#C2780C]">
                             {formatMoney(preview.unpaidLoansTotal)}
                           </strong>{' '}
@@ -308,7 +320,7 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                       )}
                       {preview.voidedCount > 0 && (
                         <span>
-                          Voided:{' '}
+                          {t('report.voided')}{' '}
                           <strong className="font-semibold text-[#D94841]">
                             {preview.voidedCount}
                           </strong>
@@ -320,14 +332,24 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
 
                 {/* Sections Included */}
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-2 border-t border-[#E5E8E5] text-[11.5px] text-[#49524D]">
-                  {[
-                    'Gross & net income',
-                    'Expenses breakdown',
-                    'Charts & top products',
-                    'Goals, loans & restock',
-                    'Payment & inventory mix',
-                    'Transactions & voids',
-                  ].map((item) => (
+                  {(language === 'fil'
+                    ? [
+                        'Kabuuang at netong kita',
+                        'Detalye ng mga gastos',
+                        'Tsart at mabentang produkto',
+                        'Target, utang at stock',
+                        'Paraan ng bayad at halo',
+                        'Transaksyon at kinansela',
+                      ]
+                    : [
+                        'Gross & net income',
+                        'Expenses breakdown',
+                        'Charts & top products',
+                        'Goals, loans & restock',
+                        'Payment & inventory mix',
+                        'Transactions & voids',
+                      ]
+                  ).map((item) => (
                     <div key={item} className="flex items-center gap-1.5">
                       <Check size={12.5} strokeWidth={2.5} className="text-[#00A652] shrink-0" />
                       <span className="truncate">{item}</span>
@@ -352,12 +374,12 @@ export const SalesReportModal: React.FC<SalesReportModalProps> = ({
                 {isGenerating ? (
                   <>
                     <Loader2 size={18} className="animate-spin" />
-                    <span>Generating PDF...</span>
+                    <span>{t('report.generatingPdf')}</span>
                   </>
                 ) : (
                   <>
                     <Download size={18} strokeWidth={2.2} />
-                    <span>Download PDF Report</span>
+                    <span>{t('report.downloadPdf')}</span>
                   </>
                 )}
               </button>

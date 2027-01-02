@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, Download, ArrowRight, X, Loader2, CheckCircle2 } from 'lucide-react';
 import { saveBackupFile } from '../utils/backup';
 import { toast } from 'sonner';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface BackupReminderModalProps {
   isOpen: boolean;
@@ -23,6 +24,7 @@ export const BackupReminderModal: React.FC<BackupReminderModalProps> = ({
   onCancel,
   isDestructive = true,
 }) => {
+  const { t, language } = useLanguage();
   const [isExporting, setIsExporting] = useState(false);
   const [hasExported, setHasExported] = useState(false);
 
@@ -31,12 +33,12 @@ export const BackupReminderModal: React.FC<BackupReminderModalProps> = ({
   const handleDownloadBackup = async () => {
     try {
       setIsExporting(true);
-      const savedPath = await saveBackupFile();
+      await saveBackupFile();
       setHasExported(true);
-      toast.success(`Backup successfully created: ${savedPath}`);
+      toast.success(t('backup.exportSuccess'));
     } catch (err) {
       console.error('Failed to export backup before destructive action:', err);
-      toast.error('Failed to download backup file. Please check device permissions.');
+      toast.error(t('backup.exportError'));
     } finally {
       setIsExporting(false);
     }
@@ -69,13 +71,14 @@ export const BackupReminderModal: React.FC<BackupReminderModalProps> = ({
                 <AlertTriangle size={20} strokeWidth={2.2} />
               </div>
               <div>
-                <h3 className="text-[16px] font-semibold text-[#202522]">Backup Reminder</h3>
-                <p className="text-[12px] text-[#68716C] mt-0.5">Protect your business-critical data</p>
+                <h3 className="text-[16px] font-semibold text-[#202522]">{t('backup.title')}</h3>
+                <p className="text-[12px] text-[#68716C] mt-0.5">{t('backup.subtitle')}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={onCancel}
+              aria-label={t('common.close')}
               className="text-[#8B938D] hover:text-[#202522] p-1.5 rounded-lg hover:bg-[#F2F4F2] transition-colors"
             >
               <X size={18} />
@@ -97,11 +100,15 @@ export const BackupReminderModal: React.FC<BackupReminderModalProps> = ({
               )}
               <div className="flex-1 min-w-0">
                 <p className="text-[13px] font-medium text-[#202522]">
-                  {hasExported ? 'Backup Downloaded!' : 'Export a copy first?'}
+                  {hasExported ? t('backup.downloaded') : t('backup.exportFirst')}
                 </p>
                 <p className="text-[12px] text-[#556057] mt-0.5 leading-relaxed">
                   {hasExported
-                    ? 'Your inventory and sales ledger have been saved to your device.'
+                    ? language === 'fil'
+                      ? 'Na-save na sa iyong device ang imbentaryo at kasaysayan ng benta.'
+                      : 'Your inventory and sales ledger have been saved to your device.'
+                    : language === 'fil'
+                    ? 'Inirerekomenda naming mag-save muna ng kopya ng lahat ng produkto, benta, at detalye ng tindahan.'
                     : 'We strongly recommend taking a 1-click snapshot of all products, sales history, and store profile.'}
                 </p>
                 <button
@@ -113,17 +120,17 @@ export const BackupReminderModal: React.FC<BackupReminderModalProps> = ({
                   {isExporting ? (
                     <>
                       <Loader2 size={13} className="animate-spin" />
-                      <span>Generating backup...</span>
+                      <span>{t('backup.generating')}</span>
                     </>
                   ) : hasExported ? (
                     <>
                       <Download size={13} />
-                      <span>Download again</span>
+                      <span>{t('backup.downloadAgain')}</span>
                     </>
                   ) : (
                     <>
                       <Download size={13} />
-                      <span>Download Backup Now</span>
+                      <span>{t('backup.downloadNow')}</span>
                     </>
                   )}
                 </button>
@@ -138,7 +145,7 @@ export const BackupReminderModal: React.FC<BackupReminderModalProps> = ({
               onClick={onCancel}
               className="py-2.5 px-4 bg-white border border-[#E1E6E2] rounded-xl text-[13px] font-medium text-[#202522] hover:bg-[#F2F4F2] transition-colors cursor-pointer"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"

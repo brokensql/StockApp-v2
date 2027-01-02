@@ -13,6 +13,8 @@ import {
 } from '../utils/imageStorage';
 import { generateEntityId } from '../utils/idGenerator';
 import { parseStrictCashAmount, roundMoney } from '../utils/currency';
+import { useLanguage } from '../i18n/LanguageContext';
+import { DEFAULT_LOW_STOCK_KEY } from '../utils/storageKeys';
 
 interface ProductDetailModalProps {
   isOpen: boolean;
@@ -39,6 +41,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onSave,
   onDelete,
 }) => {
+  const { language, t } = useLanguage();
   const isEditing = Boolean(product);
 
   const [name, setName] = useState('');
@@ -165,7 +168,16 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         setPrice('');
         setOriginalPrice('');
         setStock('');
-        setThreshold('5');
+        let defaultThreshold = '5';
+        try {
+          const saved = Number(localStorage.getItem(DEFAULT_LOW_STOCK_KEY));
+          if (Number.isFinite(saved) && saved >= 0 && saved <= 999) {
+            defaultThreshold = String(Math.floor(saved));
+          }
+        } catch {
+          // Use fallback 5
+        }
+        setThreshold(defaultThreshold);
         setSku(initialSku || '');
         setImagePreview(null);
       }
@@ -205,7 +217,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   const handleProcessFile = async (file: File) => {
     if (!file.type.startsWith('image/')) {
-      setError('Please upload a valid image file (PNG, JPG, WebP)');
+      setError(t('product.photoError'));
       return;
     }
 
@@ -216,7 +228,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       setImagePreview(compressedDataUrl);
       setHasImageChanged(true);
     } catch {
-      setError('Failed to process image. Please try another photo.');
+      setError(t('product.photoError'));
     } finally {
       setIsCompressingImage(false);
     }
@@ -306,12 +318,12 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError('Product name is required');
+      setError(t('product.nameRequired'));
       return;
     }
     const numPrice = parseStrictCashAmount(price);
     if (numPrice === null) {
-      setError('Please enter a valid sell price (up to 2 decimal places)');
+      setError(t('product.sellPriceInvalid'));
       return;
     }
     const trimmedOriginalPrice = originalPrice.trim();
@@ -319,14 +331,18 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     if (trimmedOriginalPrice !== '') {
       const parsedOriginal = parseStrictCashAmount(trimmedOriginalPrice);
       if (parsedOriginal === null) {
-        setError('Please enter a valid original price (up to 2 decimal places)');
+        setError(
+          language === 'fil'
+            ? 'Maglagay ng tamang puhunan'
+            : 'Please enter a valid original price (up to 2 decimal places)'
+        );
         return;
       }
       numOriginalPrice = parsedOriginal;
     }
     const trimmedStock = stock.trim();
     if (!/^\d+$/.test(trimmedStock)) {
-      setError('Please enter a valid whole-number stock quantity');
+      setError(t('product.stockInvalid'));
       return;
     }
     const numStock = parseInt(trimmedStock, 10);
@@ -437,10 +453,16 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   id="product-modal-title"
                   className="text-[20px] font-bold text-[#202522]"
                 >
-                  {isEditing ? 'Edit product' : 'Add product'}
+                  {isEditing ? t('product.editTitle') : t('product.addTitle')}
                 </h2>
                 <p className="text-[13px] text-[#68716C] mt-0.5">
-                  {isEditing ? 'Update stock levels or product details' : 'Enter product details to add to inventory'}
+                  {isEditing
+                    ? language === 'fil'
+                      ? 'I-update ang stock o detalye ng produkto'
+                      : 'Update stock levels or product details'
+                    : language === 'fil'
+                    ? 'Ilagay ang detalye ng produkto para idagdag sa imbentaryo'
+                    : 'Enter product details to add to inventory'}
                 </p>
               </div>
 
@@ -448,7 +470,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 type="button"
                 onClick={onClose}
                 className="w-9 h-9 rounded-full bg-white border border-[#E1E6E2] flex items-center justify-center text-[#68716C] hover:text-[#202522] transition-colors cursor-pointer"
-                aria-label="Close"
+                aria-label={t('common.close')}
               >
                 <X size={18} />
               </button>
@@ -466,7 +488,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               {/* Product Photo Upload / Drag & Drop with Instant Preview */}
               <div id="product-photo-upload-section">
                 <label className="block text-[13px] font-medium text-[#202522] mb-1.5">
-                  Product photo
+                  {language === 'fil' ? 'Larawan ng produkto' : 'Product photo'}
                 </label>
 
                 {/* Direct native camera input (outside the app) */}
@@ -517,8 +539,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         if (cameraInputRef.current) cameraInputRef.current.value = '';
                       }}
                       className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/2 w-8 h-8 rounded-full bg-white hover:bg-[#D94841] text-[#D94841] hover:text-white border border-[#E1E6E2] hover:border-[#D94841] flex items-center justify-center transition-all cursor-pointer shadow-md z-10 active:scale-95"
-                      title="Delete photo"
-                      aria-label="Delete photo"
+                      title={t('product.deletePhoto')}
+                      aria-label={t('product.deletePhoto')}
                     >
                       <Trash2 size={15} />
                     </button>
@@ -537,7 +559,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     {isCompressingImage ? (
                       <div className="flex flex-col items-center gap-2 py-3 text-[#00A652]">
                         <Loader2 size={22} className="animate-spin" />
-                        <span className="text-[12px] font-medium">Optimizing...</span>
+                        <span className="text-[12px] font-medium">{t('product.optimizing')}</span>
                       </div>
                     ) : (
                       <div className="flex flex-col items-center justify-center gap-2.5 w-full">
@@ -547,7 +569,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                           className="w-36 h-9.5 px-3 rounded-xl bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs whitespace-nowrap"
                         >
                           <Camera size={15} strokeWidth={2.2} />
-                          <span>Take picture</span>
+                          <span>{t('product.takePicture')}</span>
                         </button>
                         <button
                           type="button"
@@ -555,7 +577,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                           className="w-36 h-9.5 px-3 rounded-xl bg-white hover:bg-[#E6F6EE]/30 text-[#00A652] border border-[#00A652]/40 hover:border-[#00A652] text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-2xs whitespace-nowrap"
                         >
                           <Upload size={15} strokeWidth={2.2} />
-                          <span>Upload image</span>
+                          <span>{t('product.uploadImage')}</span>
                         </button>
                       </div>
                     )}
@@ -569,14 +591,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   htmlFor="input-product-name"
                   className="block text-[13px] font-medium text-[#202522] mb-1.5"
                 >
-                  Product name
+                  {t('product.nameLabel')}
                 </label>
                 <input
                   id="input-product-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Canned Sardines 155g"
+                  placeholder={t('product.namePlaceholder')}
                   className="w-full h-12 px-3.5 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652]"
                   autoFocus
                 />
@@ -588,7 +610,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   htmlFor="input-product-category"
                   className="block text-[13px] font-medium text-[#202522] mb-1.5"
                 >
-                  Box
+                  {t('product.boxLabel')}
                 </label>
                 <div id="product-category-container" className="relative">
                   <input
@@ -604,7 +626,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       setCategory(e.target.value);
                       setIsCategoryOpen(true);
                     }}
-                    placeholder="Type a box or brand (e.g. Nestlé)"
+                    placeholder={
+                      language === 'fil'
+                        ? 'Mag-type ng kahon o brand (hal. De-lata)'
+                        : 'Type a box or brand (e.g. Nestlé)'
+                    }
                     autoComplete="off"
                     className="w-full h-12 pl-3.5 pr-16 bg-white border border-[#E1E6E2] rounded-xl text-[15px] text-[#202522] placeholder:text-[#68716C]/50 focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652] transition-colors"
                   />
@@ -720,10 +746,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         htmlFor="input-product-original-price"
                         className="text-[12.5px] sm:text-[13px] font-medium text-[#202522] truncate"
                       >
-                        Original price ({currencySymbol})
+                        {t('product.originalPrice')} ({currencySymbol})
                       </label>
                       <span className="text-[10.5px] font-normal text-[#68716C] shrink-0 ml-1">
-                        Optional
+                        {t('common.optional')}
                       </span>
                     </div>
                     <input
@@ -743,7 +769,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       htmlFor="input-product-price"
                       className="block text-[13px] font-medium text-[#202522] mb-1.5"
                     >
-                      Sell price ({currencySymbol})
+                      {t('product.sellPrice')} ({currencySymbol})
                     </label>
                     <input
                       id="input-product-price"
@@ -770,12 +796,11 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                           diff >= 0 ? 'text-[#00A652]' : 'text-[#D94841]'
                         }`}
                       >
-                        {diff >= 0 ? 'Profit' : 'Loss'}:{' '}
+                        {diff >= 0 ? t('product.profitPerItem') : t('product.lossPerItem')}:{' '}
                         {diff < 0 ? '-' : ''}{currencySymbol}{Math.abs(diff).toLocaleString('en-PH', {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
-                        })}{' '}
-                        per item{sellVal > 0 ? ` (${pct}%)` : ''}
+                        })}{sellVal > 0 ? ` (${pct}%)` : ''}
                       </p>
                     );
                   }
@@ -790,7 +815,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     htmlFor="input-product-stock"
                     className="block text-[13px] font-medium text-[#202522] mb-1.5"
                   >
-                    Stock (units)
+                    {t('product.stockLabel')}
                   </label>
                   <input
                     id="input-product-stock"
@@ -809,7 +834,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     htmlFor="input-product-threshold"
                     className="block text-[13px] font-medium text-[#202522] mb-1.5"
                   >
-                    Low stock alert at
+                    {t('product.lowStockAlertAt')}
                   </label>
                   <input
                     id="input-product-threshold"
@@ -832,10 +857,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       htmlFor="input-product-sku"
                       className="text-[12.5px] sm:text-[13px] font-medium text-[#202522] truncate"
                     >
-                      SKU / Barcode
+                      {t('product.skuBarcode')}
                     </label>
                     <span className="text-[10.5px] font-normal text-[#68716C] shrink-0 ml-1">
-                      Optional
+                      {t('common.optional')}
                     </span>
                   </div>
                   <div className="relative flex items-center">
@@ -845,14 +870,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       value={sku}
                       readOnly
                       onClick={() => setIsBarcodeScannerOpen(true)}
-                      placeholder="Scan to add"
+                      placeholder={t('product.scanToAdd')}
                       className="w-full h-12 pl-3.5 pr-10 bg-[#FAFBFB] hover:bg-[#F4F6F4] border border-[#E1E6E2] rounded-xl text-[14px] text-[#202522] placeholder:text-[#68716C]/60 cursor-pointer focus:outline-none focus:border-[#00A652] focus:ring-1 focus:ring-[#00A652] select-none transition-colors font-mono"
                     />
                     <button
                       type="button"
                       onClick={() => setIsBarcodeScannerOpen(true)}
                       className="absolute right-2 text-[#00A652] hover:bg-[#00A652]/10 p-1.5 rounded-lg transition-colors cursor-pointer"
-                      title="Scan barcode with camera or upload"
+                      title={t('nav.scanBarcode')}
                     >
                       <ScanLine size={19} strokeWidth={2.3} />
                     </button>
@@ -866,7 +891,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <AlertCircle size={18} className="shrink-0 mt-0.5 text-[#00A652]" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="font-semibold text-[#00773B]">Existing product detected</p>
+                      <p className="font-semibold text-[#00773B]">{t('product.existingNotice')}</p>
                       <button
                         type="button"
                         onClick={() => {
@@ -885,13 +910,12 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         }}
                         className="text-[11px] font-semibold text-[#00A652] hover:text-[#008E46] underline cursor-pointer shrink-0"
                       >
-                        Load current info
+                        {t('product.loadCurrentInfo')}
                       </button>
                     </div>
                     <p className="text-[12px] text-[#00773B] mt-1 leading-relaxed">
                       "<span className="font-medium text-[#00773B]">{matchingExistingProduct.name}</span>"
-                      {matchingExistingProduct.sku ? ` (${matchingExistingProduct.sku})` : ''} is already in your inventory.
-                      Saving will update this product instead of creating a duplicate.
+                      {matchingExistingProduct.sku ? ` (${matchingExistingProduct.sku})` : ''}
                     </p>
                   </div>
                 </div>
@@ -908,10 +932,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   className="w-full h-13 bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[15px] font-semibold rounded-xl flex items-center justify-center cursor-pointer transition-all shadow-[0_4px_14px_rgba(0,166,82,0.25)] active:scale-[0.99]"
                 >
                   {isEditing
-                    ? 'Save changes'
-                    : matchingExistingProduct
-                    ? 'Update existing product'
-                    : 'Add product'}
+                    ? t('product.saveChanges')
+                    : t('product.addTitle')}
                 </button>
 
                 {isEditing && (
@@ -922,7 +944,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     className="w-full h-11 bg-transparent text-[#D94841] text-[14px] font-medium rounded-xl flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[#D94841]/10 active:bg-[#D94841]/20 transition-colors"
                   >
                     <Trash2 size={16} />
-                    <span>Delete product</span>
+                    <span>{t('product.deleteProduct')}</span>
                   </button>
                 )}
               </div>
@@ -937,7 +959,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             shelves={shelves}
             mode="inventory"
             currencySymbol={currencySymbol}
-            title="Scan Product Barcode"
+            title={t('nav.scanBarcode')}
           />
 
           {/* Delete Product Confirmation Popup */}
@@ -970,14 +992,10 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                           id="confirm-delete-product-title"
                           className="text-[17px] font-bold text-[#202522]"
                         >
-                          Delete product
+                          {t('product.deleteConfirmTitle', { name: product.name })}
                         </h3>
                         <p className="text-[13.5px] text-[#68716C] leading-relaxed">
-                          Do you want to delete{' '}
-                          <span className="font-semibold text-[#202522]">
-                            {product.name}
-                          </span>{' '}
-                          from your inventory? This action cannot be undone.
+                          {t('product.deleteConfirmBody')}
                         </p>
                       </div>
 
@@ -988,7 +1006,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                           onClick={() => setIsConfirmDeleteOpen(false)}
                           className="h-10 px-4 rounded-xl border border-[#E1E6E2] text-[13.5px] font-semibold text-[#202522] hover:bg-gray-100 active:scale-95 transition-all cursor-pointer"
                         >
-                          Cancel
+                          {t('common.cancel')}
                         </button>
                         <button
                           type="button"
@@ -996,7 +1014,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                           onClick={handleDelete}
                           className="h-10 px-4 rounded-xl bg-[#D94841] hover:bg-[#B83832] active:bg-[#9B2F2A] text-white text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer shadow-xs"
                         >
-                          Delete
+                          {t('common.delete')}
                         </button>
                       </div>
                     </motion.div>

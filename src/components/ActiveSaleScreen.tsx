@@ -31,6 +31,7 @@ import { useProductImages } from '../hooks/useProductImages';
 import paymentCashImg from '../assets/images/payment-cash.webp';
 import paymentGcashImg from '../assets/images/payment-gcash.webp';
 import paymentCardImg from '../assets/images/payment-card.webp';
+import { useLanguage } from '../i18n/LanguageContext';
 
 
 const CheckoutCardImage: React.FC<{ src?: string | null; alt: string }> = ({ src, alt }) => {
@@ -87,6 +88,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   tinNumber,
   currencySymbol = '₱',
 }) => {
+  const { t, language } = useLanguage();
   const [cart, setCart] = useState<SaleItem[]>(() =>
     sanitizeCartStock(initialItems, products)
   );
@@ -184,13 +186,13 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
         currencySymbol
       );
       if (result.success) {
-        toast.success(result.message || 'Receipt saved to StockApp album in gallery!');
+        toast.success(t('checkout.receiptSaved'));
       } else {
-        toast.error(result.error || 'Failed to download receipt');
+        toast.error(result.error || t('checkout.receiptError'));
       }
     } catch (err) {
       console.error('Download receipt error:', err);
-      toast.error('Could not download receipt');
+      toast.error(t('checkout.receiptError'));
     } finally {
       setIsDownloading(false);
     }
@@ -203,9 +205,14 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
     const sanitized = sanitizeCartStock(initialItems, productsRef.current);
     setCart(sanitized);
     if (initialItems.length > 0 && sanitized.length < initialItems.length) {
-      showWarning('Some items were excluded because they are out of stock.', 3500);
+      showWarning(
+        language === 'fil'
+          ? 'Inalis ang ilang aytem dahil ubos na ang stock.'
+          : 'Some items were excluded because they are out of stock.',
+        3500
+      );
     }
-  }, [initialItems]);
+  }, [initialItems, language]);
 
   // Keep return context synced if parent supplies a new origin context
   useEffect(() => {
@@ -246,13 +253,23 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
   const handleAddToCart = (product: Product) => {
     const prod = products.find((p) => p.id === product.id) || product;
     if (prod.stock <= 0) {
-      showWarning(`"${prod.name}" is out of stock (0 available).`, 3000);
+      showWarning(
+        language === 'fil'
+          ? `Ubos na ang stock ng "${prod.name}" (0 natitira).`
+          : `"${prod.name}" is out of stock (0 available).`,
+        3000
+      );
       return;
     }
 
     const remainingStock = getProductRemainingStock(prod.id);
     if (remainingStock <= 0) {
-      showWarning(`Only ${prod.stock} units available for "${prod.name}".`, 3000);
+      showWarning(
+        language === 'fil'
+          ? `${prod.stock} piraso lang ang natitira para sa "${prod.name}".`
+          : `Only ${prod.stock} units available for "${prod.name}".`,
+        3000
+      );
       return;
     }
 
@@ -294,11 +311,21 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
     if (delta > 0) {
       if (!prod || prod.stock <= 0) {
-        showWarning(`"${existing.name}" is out of stock.`, 3000);
+        showWarning(
+          language === 'fil'
+            ? `Ubos na ang stock ng "${existing.name}".`
+            : `"${existing.name}" is out of stock.`,
+          3000
+        );
         return;
       }
       if (existing.quantity >= prod.stock) {
-        showWarning(`Only ${prod.stock} units available for ${prod.name}.`, 3000);
+        showWarning(
+          language === 'fil'
+            ? `${prod.stock} piraso lang ang natitira para sa ${prod.name}.`
+            : `Only ${prod.stock} units available for ${prod.name}.`,
+          3000
+        );
         return;
       }
       setStockWarning(null);
@@ -374,21 +401,28 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
     if (!freshValidation.isValid) {
       const names = freshValidation.invalidItems.map((i) => `"${i.name}"`).join(', ');
       showWarning(
-        `Cannot complete sale: ${names} ${
-          freshValidation.invalidItems.length === 1 ? 'is' : 'are'
-        } out of stock or exceed inventory.`,
+        language === 'fil'
+          ? `Hindi matapos ang benta: ${names} ay ubos na o lampas sa stock.`
+          : `Cannot complete sale: ${names} ${
+              freshValidation.invalidItems.length === 1 ? 'is' : 'are'
+            } out of stock or exceed inventory.`,
         4000
       );
       return;
     }
 
     if (isInvalidCash) {
-      showWarning('Please enter a valid cash amount (non-negative, up to 2 decimal places).', 3000);
+      showWarning(
+        language === 'fil'
+          ? 'Maglagay ng tamang halaga ng cash (hindi negatibo, hanggang 2 decimal).'
+          : 'Please enter a valid cash amount (non-negative, up to 2 decimal places).',
+        3000
+      );
       return;
     }
 
     if (isShortCash) {
-      showWarning('Cash received is less than total amount due.', 3000);
+      showWarning(t('checkout.insufficientCash'), 3000);
       return;
     }
 
@@ -443,12 +477,22 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
     if (matched) {
       if (matched.stock <= 0) {
-        showWarning(`"${matched.name}" is out of stock (0 available).`, 3000);
+        showWarning(
+          language === 'fil'
+            ? `Ubos na ang stock ng "${matched.name}" (0 natitira).`
+            : `"${matched.name}" is out of stock (0 available).`,
+          3000
+        );
         return;
       }
       handleAddToCart(matched);
     } else {
-      showWarning(`No product found matching "${cleanCode}".`, 3000);
+      showWarning(
+        language === 'fil'
+          ? `Walang nahanap na produkto para sa "${cleanCode}".`
+          : `No product found matching "${cleanCode}".`,
+        3000
+      );
     }
   };
 
@@ -478,7 +522,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
               type="button"
               onClick={onCancelSale}
               className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 transition-all cursor-pointer flex items-center justify-center rounded-full hover:bg-black/5"
-              aria-label="Back"
+              aria-label={t('common.back')}
             >
               <ArrowLeft size={24} strokeWidth={2.2} />
             </button>
@@ -488,8 +532,8 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
               type="button"
               onClick={handleDownloadReceipt}
               disabled={isDownloading}
-              aria-label="Download receipt"
-              title="Download receipt"
+              aria-label={t('receipt.download')}
+              title={t('receipt.download')}
               className="h-11 px-3.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-65 shrink-0 select-none"
             >
               {isDownloading ? (
@@ -620,7 +664,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
               type="button"
               onClick={handleBackToProducts}
               className="p-1 -ml-1 text-[#202522] hover:text-[#68716C] active:scale-95 flex items-center justify-center transition-all cursor-pointer rounded-full hover:bg-black/5 shrink-0"
-              aria-label="Back to products"
+              aria-label={t('common.back')}
             >
               <ArrowLeft size={24} strokeWidth={2.2} />
             </button>
@@ -629,7 +673,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                 id="active-sale-page-title"
                 className="text-[26px] sm:text-[28px] font-bold text-[#202522] tracking-[-0.02em] leading-tight truncate"
               >
-                Sale Checkout
+                {t('checkout.title')}
               </h1>
             </div>
           </div>
@@ -641,8 +685,8 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
               type="button"
               onClick={handleOpenScannerToAdd}
               className="h-10 pl-2.5 pr-2 rounded-full bg-white border border-[#E1E6E2] hover:bg-[#F7F9F8] active:scale-95 shadow-[0_2px_8px_rgba(32,37,34,0.05)] flex items-center gap-0.5 cursor-pointer transition-all shrink-0"
-              aria-label="Add products"
-              title="Add products"
+              aria-label={t('checkout.addProducts')}
+              title={t('checkout.addProducts')}
             >
               <Plus size={18} strokeWidth={2.5} className="text-[#202522] shrink-0" />
               <span className="w-7 h-7 flex items-center justify-center shrink-0 overflow-hidden">
@@ -693,10 +737,10 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                 />
               </div>
               <p className="text-[15px] font-semibold text-[#202522]">
-                No products in sale yet
+                {t('checkout.emptyTitle')}
               </p>
               <p className="text-[13.5px] text-[#68716C] mt-1 max-w-[240px] mx-auto">
-                Scan customer items using the camera scanner.
+                {t('checkout.emptyBody')}
               </p>
             </div>
           ) : (
@@ -709,7 +753,9 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                   prod?.unit?.trim() ||
                   item.category ||
                   prod?.category ||
-                  `${formatCurrency(item.unitPrice)} each`;
+                  (language === 'fil'
+                    ? `${formatCurrency(item.unitPrice)} bawat isa`
+                    : `${formatCurrency(item.unitPrice)} each`);
 
                 return (
                   <div
@@ -743,11 +789,11 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                           <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1">
                             {isOutOfStock ? (
                               <span className="text-[10px] font-semibold text-[#D94841] bg-[#FDF0EE] border border-[#FADCDA] px-1.5 py-0.5 rounded-md shrink-0">
-                                Out
+                                {t('common.out')}
                               </span>
                             ) : isExceedingStock ? (
                               <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/80 px-1.5 py-0.5 rounded-md shrink-0">
-                                Max {prod?.stock}
+                                {t('checkout.maxStock', { count: prod?.stock ?? 0 })}
                               </span>
                             ) : null}
                             <button
@@ -760,7 +806,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                                 })
                               }
                               className="w-7 h-7 rounded-full hover:bg-red-50 active:scale-95 text-[#9AA49E] hover:text-[#D94841] flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                              aria-label={`Remove ${item.name} from sale`}
+                              aria-label={language === 'fil' ? `Alisin ang ${item.name}` : `Remove ${item.name} from sale`}
                             >
                               <X size={16} strokeWidth={2} />
                             </button>
@@ -827,7 +873,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
             >
               <div className="px-4 py-2.5 flex items-center justify-between gap-3">
                 <span className="text-[13px] font-medium text-[#929A95]">
-                  Subtotal
+                  {t('checkout.subtotal')}
                 </span>
                 <span className="text-[13.5px] font-semibold text-[#202522] tabular-nums">
                   {formatCurrency(subtotal)}
@@ -836,7 +882,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
               <div className="px-4 py-2.5 flex items-center justify-between gap-3">
                 <span className="text-[13.5px] font-semibold text-[#202522]">
-                  Total Due
+                  {t('checkout.totalDue')}
                 </span>
                 <span className="text-[14px] font-bold text-[#00A652] tabular-nums">
                   {formatCurrency(total)}
@@ -847,27 +893,27 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
             {/* Payment Method Selector */}
             <div className="pt-2 space-y-2.5">
               <h2 className="text-[17px] font-bold text-[#202522]">
-                Payment Method
+                {t('checkout.paymentMethod')}
               </h2>
 
               <div className="flex flex-col gap-2.5">
                 {[
                   {
                     id: 'cash' as PaymentMethod,
-                    label: 'Cash',
-                    subtitle: 'Bills & coins',
+                    label: t('common.cash'),
+                    subtitle: t('checkout.cashDesc'),
                     image: paymentCashImg,
                   },
                   {
                     id: 'gcash' as PaymentMethod,
-                    label: 'GCash',
-                    subtitle: 'E-Wallet QR',
+                    label: t('common.gcash'),
+                    subtitle: t('checkout.gcashDesc'),
                     image: paymentGcashImg,
                   },
                   {
                     id: 'card' as PaymentMethod,
-                    label: 'Cards',
-                    subtitle: 'Debit / Credit',
+                    label: t('common.cards'),
+                    subtitle: t('checkout.cardDesc'),
                     image: paymentCardImg,
                   },
                 ].map((method) => {
@@ -930,12 +976,12 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                               id="cash-received-tray"
                               className="w-full bg-[#EEF2F5] rounded-b-[8px] pt-[18px] pb-3.5 px-4 space-y-2.5"
                             >
-                              <label
-                                htmlFor="cash-tendered-input"
-                                className="block text-[12.5px] font-semibold text-[#555F59]"
-                              >
-                                Cash received
-                              </label>
+                                <label
+                                  htmlFor="cash-tendered-input"
+                                  className="block text-[12.5px] font-semibold text-[#555F59]"
+                                >
+                                  {t('checkout.cashReceived')}
+                                </label>
 
                               <div
                                 className={`flex items-center gap-1.5 pb-1.5 border-b transition-colors ${
@@ -963,7 +1009,9 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
 
                               {isInvalidCash && (
                                 <p id="cash-tendered-error" className="text-[12px] font-medium text-[#D94841]">
-                                  Enter a valid amount (non-negative, up to 2 decimal places).
+                                  {language === 'fil'
+                                    ? 'Maglagay ng tamang halaga (hindi negatibo, hanggang 2 decimal).'
+                                    : 'Enter a valid amount (non-negative, up to 2 decimal places).'}
                                 </p>
                               )}
 
@@ -977,7 +1025,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                                         : 'text-[#555F59] font-semibold'
                                     }
                                   >
-                                    {isShortCash ? 'Short by:' : 'Change due:'}
+                                    {isShortCash ? t('checkout.shortBy') : t('checkout.changeDue')}
                                   </span>
                                   <span
                                     className={`tabular-nums font-bold text-[14.5px] ${
@@ -1010,7 +1058,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                 className="w-full h-12 bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-bold rounded-full flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-all"
               >
                 {isSubmitting && <Loader2 size={17} className="animate-spin" />}
-                <span>{isSubmitting ? 'Completing...' : 'Complete Sale'}</span>
+                <span>{isSubmitting ? t('checkout.completing') : t('checkout.completeSale')}</span>
               </button>
             </div>
           </div>
@@ -1046,10 +1094,15 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
           const sanitized = sanitizeCartStock(items || [], products);
           setCart(sanitized);
           if (items && items.length > 0 && sanitized.length < items.length) {
-            showWarning('Some items were excluded because they are out of stock.', 3500);
+            showWarning(
+              language === 'fil'
+                ? 'Inalis ang ilang aytem dahil ubos na ang stock.'
+                : 'Some items were excluded because they are out of stock.',
+              3500
+            );
           }
         }}
-        title="Scan Barcode"
+        title={t('nav.scanBarcode')}
       />
 
       {/* Minimalist Black and White Confirmation Popup for Item Removal */}
@@ -1067,10 +1120,10 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
           >
             <div className="space-y-1.5">
               <h3 className="text-[17px] font-bold text-[#202522]">
-                Remove item
+                {t('checkout.removeItemTitle')}
               </h3>
               <p className="text-[13.5px] text-[#68716C] leading-relaxed">
-                Do you want to remove <span className="font-semibold text-[#202522]">{itemToDelete.name}</span> from this sale?
+                {t('checkout.removeItemBody', { name: itemToDelete.name })}
               </p>
             </div>
 
@@ -1081,7 +1134,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                 onClick={() => setItemToDelete(null)}
                 className="h-10 px-4 rounded-xl border border-[#E1E6E2] text-[13.5px] font-semibold text-[#202522] hover:bg-gray-100 active:scale-95 transition-all cursor-pointer"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -1092,7 +1145,7 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
                 }}
                 className="h-10 px-4 rounded-xl bg-[#D94841] hover:bg-[#B83832] active:bg-[#9B2F2A] text-white text-[13.5px] font-semibold active:scale-95 transition-all cursor-pointer shadow-xs"
               >
-                Remove
+                {t('common.remove')}
               </button>
             </div>
           </div>

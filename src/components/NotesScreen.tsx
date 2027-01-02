@@ -20,30 +20,32 @@ import { getPHTParts, PHILIPPINES_TIMEZONE } from '../utils/philippineDate';
 import { generateEntityId } from '../utils/idGenerator';
 import { PASTEL_CARD_PALETTE } from '../constants/pastelPalette';
 import quickNotesIcon from '../assets/images/quick-notes.webp';
+import { useLanguage } from '../i18n/LanguageContext';
+import type { TranslationKey } from '../i18n/translations';
 
 type NoteSectionKey = 'pinned' | 'today' | 'week' | 'month' | 'earlier';
 
-const SECTION_LABELS: Record<NoteSectionKey, string> = {
-  pinned: 'Pinned',
-  today: 'Today',
-  week: 'This week',
-  month: 'This month',
-  earlier: 'Earlier',
+const SECTION_LABEL_KEYS: Record<NoteSectionKey, TranslationKey> = {
+  pinned: 'notes.sectionPinned',
+  today: 'notes.sectionToday',
+  week: 'notes.sectionThisWeek',
+  month: 'notes.sectionThisMonth',
+  earlier: 'notes.sectionEarlier',
 };
 
 const SECTION_ORDER: NoteSectionKey[] = ['pinned', 'today', 'week', 'month', 'earlier'];
 
 const DEFAULT_NOTE_COLOR = '#EEF2F5';
 
-const NOTE_STYLE_SWATCHES: readonly { color: string; label: string }[] = [
-  { color: DEFAULT_NOTE_COLOR, label: 'Gray' },
-  { color: PASTEL_CARD_PALETTE[0], label: 'Lavender' },
-  { color: PASTEL_CARD_PALETTE[1], label: 'Mint' },
-  { color: PASTEL_CARD_PALETTE[2], label: 'Sky' },
-  { color: PASTEL_CARD_PALETTE[3], label: 'Peach' },
-  { color: PASTEL_CARD_PALETTE[4], label: 'Pink' },
-  { color: PASTEL_CARD_PALETTE[5], label: 'Butter' },
-  { color: PASTEL_CARD_PALETTE[6], label: 'Aqua' },
+const NOTE_STYLE_SWATCHES: readonly { color: string; labelKey: TranslationKey }[] = [
+  { color: DEFAULT_NOTE_COLOR, labelKey: 'notes.styleGray' },
+  { color: PASTEL_CARD_PALETTE[0], labelKey: 'notes.styleLavender' },
+  { color: PASTEL_CARD_PALETTE[1], labelKey: 'notes.styleMint' },
+  { color: PASTEL_CARD_PALETTE[2], labelKey: 'notes.styleSky' },
+  { color: PASTEL_CARD_PALETTE[3], labelKey: 'notes.stylePeach' },
+  { color: PASTEL_CARD_PALETTE[4], labelKey: 'notes.stylePink' },
+  { color: PASTEL_CARD_PALETTE[5], labelKey: 'notes.styleButter' },
+  { color: PASTEL_CARD_PALETTE[6], labelKey: 'notes.styleAqua' },
 ];
 
 function getNoteBackground(color?: string): string {
@@ -91,11 +93,14 @@ function loadNotes(): NoteEntry[] {
   }
 }
 
-function getDefaultNoteTitle(epoch: number): string {
+function getDefaultNoteTitle(
+  epoch: number,
+  tFn: (key: TranslationKey, params?: Record<string, string | number>) => string
+): string {
   const parts = getPHTParts(epoch);
   const dd = String(parts.day).padStart(2, '0');
   const mm = String(parts.month).padStart(2, '0');
-  return `Text note ${dd}/${mm}`;
+  return tFn('notes.defaultTitle', { date: `${dd}/${mm}` });
 }
 
 function formatNoteDate(epoch: number): string {
@@ -337,6 +342,7 @@ function buildSavedNoteFromDraft(
 }
 
 export const NotesScreen: React.FC = () => {
+  const { t, language } = useLanguage();
   const [notes, setNotes] = useState<NoteEntry[]>(loadNotes);
   const [searchQuery, setSearchQuery] = useState('');
   const [draft, setDraft] = useState<EditorDraft | null>(null);
@@ -459,7 +465,7 @@ export const NotesScreen: React.FC = () => {
     const exists = notesRef.current.some((n) => n.id === currentDraft.id);
     if (exists) {
       persistNotes(notesRef.current.filter((n) => n.id !== currentDraft.id));
-      toast.success('Note deleted');
+      toast.success(t('notes.deleted'));
     }
     setDraft(null);
   };
@@ -471,7 +477,7 @@ export const NotesScreen: React.FC = () => {
       if (draftHasContent(next)) {
         syncDraftToStorage(next, false);
       }
-      toast.success(next.pinned ? 'Note pinned' : 'Note unpinned');
+      toast.success(next.pinned ? t('notes.pinned') : t('notes.unpinned'));
       return next;
     });
     setIsMenuOpen(false);
@@ -783,14 +789,14 @@ export const NotesScreen: React.FC = () => {
     const sorted = [...notes].sort((a, b) => b.updatedAt - a.updatedAt);
     if (!normalizedQuery) return sorted;
     return sorted.filter((note) => {
-      const displayTitle = (note.title || getDefaultNoteTitle(note.updatedAt)).toLowerCase();
+      const displayTitle = (note.title || getDefaultNoteTitle(note.updatedAt, t)).toLowerCase();
       const bodyMatch = note.body.toLowerCase().includes(normalizedQuery);
       const checklistMatch = note.checklist.some((item) =>
         item.text.toLowerCase().includes(normalizedQuery)
       );
       return displayTitle.includes(normalizedQuery) || bodyMatch || checklistMatch;
     });
-  }, [notes, normalizedQuery]);
+  }, [notes, normalizedQuery, t]);
 
   const groupedSections = useMemo(() => {
     const nowEpoch = Date.now();
@@ -810,10 +816,10 @@ export const NotesScreen: React.FC = () => {
     }
     return SECTION_ORDER.filter((key) => buckets[key].length > 0).map((key) => ({
       key,
-      label: SECTION_LABELS[key],
+      label: t(SECTION_LABEL_KEYS[key]),
       items: buckets[key],
     }));
-  }, [filteredNotes]);
+  }, [filteredNotes, t]);
 
   const editorBg = draft ? getNoteBackground(draft.color) : DEFAULT_NOTE_COLOR;
 
@@ -841,7 +847,7 @@ export const NotesScreen: React.FC = () => {
           <input
             id="notes-search-input"
             type="text"
-            placeholder="Search notes..."
+            placeholder={t('notes.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full h-12 sm:h-12.5 pl-11.5 pr-11 bg-white border border-[#E1E6E2] rounded-full text-[14.5px] text-[#202522] placeholder:text-[#68716C]/60 focus:outline-none focus:border-[#00A652] focus:ring-2 focus:ring-inset focus:ring-[#00A652]/25 shadow-[0_2px_6px_rgba(32,37,34,0.02)] transition-all"
@@ -851,7 +857,7 @@ export const NotesScreen: React.FC = () => {
               type="button"
               onClick={() => setSearchQuery('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center cursor-pointer transition-colors"
-              aria-label="Clear search"
+              aria-label={language === 'fil' ? 'Burahin ang paghahanap' : 'Clear search'}
             >
               <X size={14} />
             </button>
@@ -862,8 +868,8 @@ export const NotesScreen: React.FC = () => {
           id="btn-add-note"
           type="button"
           onClick={openNewNote}
-          aria-label="Add note"
-          title="Add note"
+          aria-label={t('notes.newNote')}
+          title={t('notes.newNote')}
           className="h-12 sm:h-12.5 px-3.5 rounded-full bg-white/95 hover:bg-white active:scale-95 border border-[#E1E6E2] shadow-[0_2px_8px_rgba(32,37,34,0.06),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-sm text-[#202522] inline-flex items-center gap-1.5 cursor-pointer transition-all shrink-0"
         >
           <Plus size={16} strokeWidth={2.4} className="shrink-0" />
@@ -882,12 +888,12 @@ export const NotesScreen: React.FC = () => {
       {groupedSections.length === 0 ? (
         <div className="py-16 px-4 text-center flex flex-col items-center">
           <p className="text-[14.5px] font-semibold text-[#202522]">
-            {notes.length > 0 ? 'No matching notes' : 'No notes yet'}
+            {notes.length > 0 ? t('notes.noMatchTitle') : t('notes.emptyTitle')}
           </p>
           <p className="text-[12.5px] text-[#68716C] mt-1 max-w-[260px] leading-relaxed">
             {notes.length > 0
-              ? 'Try clearing your search.'
-              : 'Tap + to jot down reminders or checklists.'}
+              ? t('notes.noMatchBody')
+              : t('notes.emptyBody')}
           </p>
           {!normalizedQuery && (
             <button
@@ -895,7 +901,7 @@ export const NotesScreen: React.FC = () => {
               onClick={openNewNote}
               className="mt-4 h-9 px-4 rounded-[14px] bg-[#00A652] hover:bg-[#008E46] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
             >
-              New note
+              {t('notes.newNote')}
             </button>
           )}
         </div>
@@ -909,7 +915,7 @@ export const NotesScreen: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-x-3.5 gap-y-5">
                 {section.items.map((note) => {
-                  const displayTitle = note.title || getDefaultNoteTitle(note.updatedAt);
+                  const displayTitle = note.title || getDefaultNoteTitle(note.updatedAt, t);
                   const displayDate = formatNoteDate(note.updatedAt);
                   const previewBlocks = parseNoteToBlocks(note);
                   const cardBg = getNoteBackground(note.color);
@@ -920,7 +926,7 @@ export const NotesScreen: React.FC = () => {
                       id={`note-card-${note.id}`}
                       type="button"
                       onClick={() => openExistingNote(note)}
-                      aria-label={`Open note ${displayTitle}`}
+                      aria-label={language === 'fil' ? `Buksan ang tala ${displayTitle}` : `Open note ${displayTitle}`}
                       className="group w-full flex flex-col items-center text-center cursor-pointer select-none active:scale-[0.98] transition-transform focus-visible:outline-none min-w-0"
                     >
                       {/* Note preview card (default muted gray #EEF2F5 or chosen pastel style) */}
@@ -930,7 +936,7 @@ export const NotesScreen: React.FC = () => {
                       >
                         {note.pinned && (
                           <span
-                            aria-label="Pinned"
+                            aria-label={t('notes.sectionPinned')}
                             className="absolute top-2.5 right-2.5 text-[#68716C]/70"
                           >
                             <Pin size={13} strokeWidth={2.2} />
@@ -1013,7 +1019,7 @@ export const NotesScreen: React.FC = () => {
                 id="note-editor-overlay"
                 role="dialog"
                 aria-modal="true"
-                aria-label="Note editor"
+                aria-label={language === 'fil' ? 'Editor ng tala' : 'Note editor'}
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 16 }}
@@ -1035,7 +1041,7 @@ export const NotesScreen: React.FC = () => {
                       id="btn-note-back"
                       type="button"
                       onClick={closeEditor}
-                      aria-label="Back to notes"
+                      aria-label={t('common.back')}
                       className="w-10 h-10 -ml-1 rounded-full hover:bg-black/5 active:scale-95 text-[#202522] flex items-center justify-center cursor-pointer transition-all"
                     >
                       <ArrowLeft size={24} strokeWidth={2.2} />
@@ -1049,13 +1055,21 @@ export const NotesScreen: React.FC = () => {
                         onClick={handleToggleChecklistAtCursor}
                         aria-label={
                           activeBlockType === 'check'
-                            ? 'Convert line to plain text'
+                            ? language === 'fil'
+                              ? 'Gawing simpleng teksto'
+                              : 'Convert line to plain text'
+                            : language === 'fil'
+                            ? 'Gawing checklist'
                             : 'Turn line into checklist'
                         }
                         aria-pressed={activeBlockType === 'check'}
                         title={
                           activeBlockType === 'check'
-                            ? 'Convert line to plain text'
+                            ? language === 'fil'
+                              ? 'Gawing simpleng teksto'
+                              : 'Convert line to plain text'
+                            : language === 'fil'
+                            ? 'Gawing checklist'
                             : 'Turn line into checklist'
                         }
                         className={`w-10 h-10 rounded-full active:scale-95 flex items-center justify-center cursor-pointer transition-all ${
@@ -1073,7 +1087,7 @@ export const NotesScreen: React.FC = () => {
                           id="btn-note-options"
                           type="button"
                           onClick={() => setIsMenuOpen((prev) => !prev)}
-                          aria-label="Note options"
+                          aria-label={language === 'fil' ? 'Mga opsyon ng tala' : 'Note options'}
                           aria-haspopup="menu"
                           aria-expanded={isMenuOpen}
                           className="w-10 h-10 -mr-1 rounded-full hover:bg-black/5 active:scale-95 text-[#202522] flex items-center justify-center cursor-pointer transition-all"
@@ -1105,24 +1119,25 @@ export const NotesScreen: React.FC = () => {
                                 ) : (
                                   <Pin size={17} strokeWidth={2} className="text-[#68716C]" />
                                 )}
-                                <span>{draft.pinned ? 'Unpin note' : 'Pin note'}</span>
+                                <span>{draft.pinned ? t('notes.unpinNote') : t('notes.pinNote')}</span>
                               </button>
 
                               {/* Note Style Color Picker */}
                               <div className="px-3.5 py-2.5 border-y border-[#F0F2F0] my-1">
                                 <p className="text-[11.5px] font-semibold text-[#68716C] mb-2">
-                                  Note style
+                                  {t('notes.noteStyle')}
                                 </p>
                                 <div className="grid grid-cols-4 gap-2">
                                   {NOTE_STYLE_SWATCHES.map((swatch) => {
                                     const isActive = draft.color === swatch.color;
+                                    const swatchLabel = t(swatch.labelKey);
                                     return (
                                       <button
                                         key={swatch.color}
                                         type="button"
                                         onClick={() => handleSelectColor(swatch.color)}
-                                        aria-label={`Set note style to ${swatch.label}`}
-                                        title={swatch.label}
+                                        aria-label={swatchLabel}
+                                        title={swatchLabel}
                                         className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform active:scale-90 border ${
                                           isActive
                                             ? 'border-[#00A652] ring-2 ring-[#00A652]/25'
@@ -1148,7 +1163,7 @@ export const NotesScreen: React.FC = () => {
                                 className="w-full px-3.5 py-2.5 flex items-center gap-3 text-[14px] font-medium text-[#D94841] hover:bg-red-50 active:bg-red-100/70 transition-colors cursor-pointer"
                               >
                                 <Trash2 size={17} strokeWidth={2} />
-                                <span>Delete note</span>
+                                <span>{t('notes.deleteNote')}</span>
                               </button>
                             </motion.div>
                           )}
@@ -1179,7 +1194,7 @@ export const NotesScreen: React.FC = () => {
                           prev ? { ...prev, title: e.target.value } : prev
                         )
                       }
-                      placeholder={getDefaultNoteTitle(draft.createdAt)}
+                      placeholder={getDefaultNoteTitle(draft.createdAt, t)}
                       className="w-full bg-transparent text-[22px] font-bold text-[#202522] placeholder:text-[#8E9791]/75 focus:outline-none tracking-[-0.02em] pb-1"
                     />
 
@@ -1201,7 +1216,13 @@ export const NotesScreen: React.FC = () => {
                               onMouseDown={(e) => e.preventDefault()}
                               onClick={() => handleToggleChecklistItem(block.id)}
                               aria-label={
-                                block.checked ? 'Uncheck item' : 'Check item'
+                                block.checked
+                                  ? language === 'fil'
+                                    ? 'Alisin ang tsek'
+                                    : 'Uncheck item'
+                                  : language === 'fil'
+                                  ? 'Lagyan ng tsek'
+                                  : 'Check item'
                               }
                               className={`mt-[3px] w-5 h-5 rounded-[6px] shrink-0 flex items-center justify-center cursor-pointer transition-colors ${
                                 block.checked
@@ -1230,7 +1251,7 @@ export const NotesScreen: React.FC = () => {
                                 recordBlockSelection(block, e.currentTarget);
                               }}
                               onKeyDown={(e) => handleChecklistKeyDown(block.id, e)}
-                              placeholder="List item"
+                              placeholder={t('notes.listItemPlaceholder')}
                               className={`flex-1 min-w-0 bg-transparent text-[15px] leading-relaxed focus:outline-none resize-none overflow-hidden placeholder:text-[#8E9791]/70 ${
                                 block.checked
                                   ? 'text-[#8E9791] line-through'
@@ -1258,7 +1279,7 @@ export const NotesScreen: React.FC = () => {
                             handleUpdateBlockText(block.id, e.target.value);
                             recordBlockSelection(block, e.currentTarget);
                           }}
-                          placeholder={isOnlyEmptyText ? 'Write a note...' : ''}
+                          placeholder={isOnlyEmptyText ? t('notes.writeNotePlaceholder') : ''}
                           className="w-full bg-transparent text-[15px] leading-relaxed text-[#202522] placeholder:text-[#8E9791]/75 focus:outline-none resize-none overflow-hidden"
                         />
                       );

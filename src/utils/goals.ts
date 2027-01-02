@@ -10,6 +10,7 @@ import {
   assignNonAdjacentPastelColors,
   getStablePastelColor,
 } from '../constants/pastelPalette';
+import { AppLanguage, translate } from '../i18n/translations';
 
 export function loadGoals(): StoreGoals {
   try {
@@ -63,12 +64,13 @@ export function formatGoalMoney(val: number, currencySymbol: string): string {
 export function getDefaultGoalTitle(
   targetAmount: number,
   period: GoalTrackingPeriod,
-  currencySymbol: string
+  currencySymbol: string,
+  language: AppLanguage = 'en'
 ): string {
   const amt = formatGoalMoney(targetAmount, currencySymbol);
-  if (period === 'day') return `Reach ${amt} today`;
-  if (period === 'month') return `Reach ${amt} this month`;
-  return `Reach ${amt}`;
+  if (period === 'day') return translate(language, 'goals.defaultTitleToday', { amount: amt });
+  if (period === 'month') return translate(language, 'goals.defaultTitleMonth', { amount: amt });
+  return translate(language, 'goals.defaultTitleOngoing', { amount: amt });
 }
 
 export interface UnifiedGoalCard {
@@ -114,7 +116,8 @@ export function buildUnifiedGoalCards(
   sales: SaleTransaction[],
   goals: StoreGoals,
   customGoals: CustomGoal[],
-  currencySymbol: string
+  currencySymbol: string,
+  language: AppLanguage = 'en'
 ): UnifiedGoalCard[] {
   const completedSales = sales.filter((s) => isCompletedSale(s));
   const todayTotal = calculateSalesForGoalPeriod(completedSales, 'day');
@@ -129,11 +132,13 @@ export function buildUnifiedGoalCards(
     rawCards.push({
       id: 'target-daily',
       source: 'daily',
-      title: getDefaultGoalTitle(goals.dailyTarget, 'day', currencySymbol),
+      title: getDefaultGoalTitle(goals.dailyTarget, 'day', currencySymbol, language),
       eyebrow:
         remaining === 0
-          ? 'Goal reached today'
-          : `${formatGoalMoney(remaining, currencySymbol)} left to go`,
+          ? translate(language, 'goals.reachedToday')
+          : translate(language, 'goals.leftToGo', {
+              amount: formatGoalMoney(remaining, currencySymbol),
+            }),
       current: todayTotal,
       target: goals.dailyTarget,
       remaining,
@@ -151,11 +156,13 @@ export function buildUnifiedGoalCards(
     rawCards.push({
       id: 'target-monthly',
       source: 'monthly',
-      title: getDefaultGoalTitle(goals.monthlyTarget, 'month', currencySymbol),
+      title: getDefaultGoalTitle(goals.monthlyTarget, 'month', currencySymbol, language),
       eyebrow:
         remaining === 0
-          ? 'Monthly goal reached'
-          : `${formatGoalMoney(remaining, currencySymbol)} left to go`,
+          ? translate(language, 'goals.reachedMonth')
+          : translate(language, 'goals.leftToGo', {
+              amount: formatGoalMoney(remaining, currencySymbol),
+            }),
       current: monthTotal,
       target: goals.monthlyTarget,
       remaining,
@@ -183,8 +190,10 @@ export function buildUnifiedGoalCards(
         title: goal.title,
         eyebrow:
           remaining === 0
-            ? 'Goal reached'
-            : `${formatGoalMoney(remaining, currencySymbol)} left to go`,
+            ? translate(language, 'goals.reached')
+            : translate(language, 'goals.leftToGo', {
+                amount: formatGoalMoney(remaining, currencySymbol),
+              }),
         current,
         target: goal.targetAmount,
         remaining,
@@ -202,8 +211,8 @@ export function buildUnifiedGoalCards(
         source: 'custom',
         title: goal.title,
         eyebrow: goal.completed
-          ? `Goal reached · ${goal.createdAt}`
-          : `Goal · ${goal.createdAt}`,
+          ? translate(language, 'goals.reachedWithDate', { date: goal.createdAt })
+          : translate(language, 'goals.goalWithDate', { date: goal.createdAt }),
         remaining: goal.completed ? 0 : Number.POSITIVE_INFINITY,
         ratio: goal.completed ? 1 : 0,
         pct,
@@ -251,9 +260,10 @@ export function getClosestGoalToFinish(
   sales: SaleTransaction[],
   goals: StoreGoals,
   customGoals: CustomGoal[],
-  currencySymbol: string
+  currencySymbol: string,
+  language: AppLanguage = 'en'
 ): UnifiedGoalCard | null {
   return pickClosestGoal(
-    buildUnifiedGoalCards(sales, goals, customGoals, currencySymbol)
+    buildUnifiedGoalCards(sales, goals, customGoals, currencySymbol, language)
   );
 }

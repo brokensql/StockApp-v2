@@ -6,6 +6,7 @@ import { SaleTransaction } from '../types';
 import { ReceiptTicketCard } from './ReceiptTicketCard';
 import { downloadReceiptTicket } from '../utils/downloadReceipt';
 import { getStoredTIN } from '../utils/storeProfile';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface TransactionDetailModalProps {
   isOpen: boolean;
@@ -30,6 +31,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
   onClose,
   onVoidSale,
 }) => {
+  const { t, language } = useLanguage();
   const [isDownloading, setIsDownloading] = useState(false);
   const [showVoidConfirm, setShowVoidConfirm] = useState(false);
   const [voidReason, setVoidReason] = useState('');
@@ -80,13 +82,13 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
         currencySymbol
       );
       if (result.success) {
-        toast.success(result.message || 'Receipt saved to StockApp album in gallery!');
+        toast.success(t('checkout.receiptSaved'));
       } else {
-        toast.error(result.error || 'Failed to download receipt');
+        toast.error(result.error || t('checkout.receiptError'));
       }
     } catch (err) {
       console.error('Download receipt error:', err);
-      toast.error('Could not download receipt');
+      toast.error(t('checkout.receiptError'));
     } finally {
       setIsDownloading(false);
     }
@@ -98,7 +100,11 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
 
     const trimmedReason = voidReason.trim();
     if (!trimmedReason) {
-      setVoidReasonError('Please enter a reason to void this sale.');
+      setVoidReasonError(
+        language === 'fil'
+          ? 'Maglagay ng dahilan para kanselahin ang bentang ito.'
+          : 'Please enter a reason to void this sale.'
+      );
       return;
     }
 
@@ -149,11 +155,11 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
             <div className="w-full flex items-center justify-between mb-2.5 px-1">
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-semibold text-white/90 drop-shadow-xs">
-                  Transaction Receipt
+                  {t('receipt.title')}
                 </span>
                 {isVoided && (
                   <span className="px-2 py-0.5 rounded-md bg-[#D94841] text-white text-[10.5px] font-bold tracking-wider uppercase shadow-xs">
-                    VOIDED
+                    {t('common.voided')}
                   </span>
                 )}
               </div>
@@ -161,7 +167,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                 type="button"
                 onClick={handleClose}
                 className="w-8 h-8 rounded-full bg-white/90 hover:bg-white text-[#252825] flex items-center justify-center transition-all cursor-pointer shadow-md active:scale-95"
-                aria-label="Close receipt"
+                aria-label={t('common.close')}
               >
                 <X size={17} strokeWidth={2.2} />
               </button>
@@ -191,12 +197,12 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                 {isDownloading ? (
                   <>
                     <Loader2 size={18} className="animate-spin text-white" />
-                    <span>Saving receipt...</span>
+                    <span>{t('receipt.saving')}</span>
                   </>
                 ) : (
                   <>
                     <Download size={18} strokeWidth={2.2} />
-                    <span>Download receipt</span>
+                    <span>{t('receipt.download')}</span>
                   </>
                 )}
               </button>
@@ -205,11 +211,11 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                 <div className="w-full mt-0.5 px-3.5 py-2.5 rounded-xl bg-white/95 border border-[#F5C6C3] text-center">
                   <div className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#D94841]">
                     <Ban size={14} strokeWidth={2.2} />
-                    <span>Voided sale (excluded from totals)</span>
+                    <span>{t('receipt.voidedBanner')}</span>
                   </div>
                   {transaction.voidReason && (
                     <p className="text-[12px] text-[#68716C] mt-0.5 break-words">
-                      Reason: {transaction.voidReason}
+                      {t('common.reason')} {transaction.voidReason}
                     </p>
                   )}
                 </div>
@@ -226,7 +232,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                     }}
                     className="w-auto mx-auto py-2 px-3 text-[#D94841] hover:text-[#B83832] active:text-[#9B2F2A] text-[13px] font-medium transition-colors cursor-pointer select-none text-center"
                   >
-                    Void sale
+                    {t('receipt.voidSale')}
                   </button>
                 )
               )}
@@ -257,11 +263,11 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                   <div className="w-8 h-8 rounded-full bg-[#FDF0EF] flex items-center justify-center shrink-0">
                     <AlertTriangle size={17} className="text-[#D94841]" />
                   </div>
-                  <span>Void sale {transaction.transactionNumber}?</span>
+                  <span>{t('receipt.voidConfirmTitle')} ({transaction.transactionNumber})</span>
                 </div>
 
                 <p className="text-[13px] text-[#68716C] mb-3.5 leading-relaxed">
-                  Marks <span className="font-semibold text-[#202522]">{transaction.transactionNumber}</span> as voided and excludes it from all sales totals. The record stays in history for audit.
+                  {t('receipt.voidConfirmBody')}
                 </p>
 
                 <div className="mb-3.5">
@@ -269,7 +275,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                     htmlFor="void-reason-input"
                     className="block text-[12px] font-semibold text-[#202522] mb-1.5"
                   >
-                    Void reason <span className="text-[#D94841]">*</span>
+                    {t('receipt.voidReason')} <span className="text-[#D94841]">*</span>
                   </label>
                   <input
                     id="void-reason-input"
@@ -281,7 +287,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                         setVoidReasonError(null);
                       }
                     }}
-                    placeholder="e.g., Customer cancelled, wrong item"
+                    placeholder={t('receipt.voidReasonPlaceholder')}
                     disabled={isVoiding}
                     autoFocus
                     className={`w-full h-10.5 px-3 bg-white border rounded-xl text-[13.5px] text-[#202522] placeholder:text-[#929A95] focus:outline-none transition-colors ${
@@ -306,7 +312,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                     disabled={isVoiding}
                     className="w-4 h-4 rounded text-[#00A652] accent-[#00A652] focus:ring-[#00A652] cursor-pointer"
                   />
-                  <span>Restore sold items back to stock</span>
+                  <span>{t('receipt.restoreStock')}</span>
                 </label>
 
                 <div className="flex items-center gap-2.5">
@@ -316,7 +322,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                     disabled={isVoiding}
                     className="flex-1 h-10.5 bg-[#F1F3F0] hover:bg-[#E5E8E4] active:bg-[#DDE1DD] text-[#202522] text-[13.5px] font-medium rounded-xl transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                   <button
                     id="btn-confirm-void-sale"
@@ -327,10 +333,10 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                     {isVoiding ? (
                       <>
                         <Loader2 size={15} className="animate-spin" />
-                        <span>Voiding...</span>
+                        <span>{t('receipt.voiding')}</span>
                       </>
                     ) : (
-                      <span>Void sale</span>
+                      <span>{t('receipt.voidSale')}</span>
                     )}
                   </button>
                 </div>
