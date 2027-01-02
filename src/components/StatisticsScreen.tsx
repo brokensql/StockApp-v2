@@ -171,6 +171,9 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
           className="w-full bg-white border border-[#E5E8E5] rounded-[10px] px-5 py-4 shadow-[0_2px_10px_rgba(32,37,34,0.02)] flex items-center justify-between gap-4"
         >
           <div className="min-w-0">
+            <span className="text-[13.5px] font-medium text-[#68716C] leading-none block mb-2">
+              Items sold
+            </span>
             <div className="flex items-baseline gap-0.5 tabular-nums leading-none min-w-0">
               <span className="text-[38px] sm:text-[42px] font-bold text-[#111111] tracking-[-0.03em] truncate">
                 {totalItemsSold.toLocaleString('en-PH')}
@@ -179,14 +182,9 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                 /{sellThroughTotal.toLocaleString('en-PH')}
               </span>
             </div>
-            <div className="flex items-center gap-2.5 mt-2.5 flex-wrap">
-              <span className="text-[13.5px] font-medium text-[#68716C] leading-none">
-                Items sold
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F6F4] px-2.5 py-1 text-[12px] font-semibold text-[#202522] tabular-nums leading-none">
-                <TrendingUp size={12} strokeWidth={2.4} className="text-[#00A652]" />
-                {sellThroughPct}%
-              </span>
+            <div className="flex items-center gap-1 mt-2 text-[12.5px] font-semibold text-[#00A652] tabular-nums leading-none">
+              <TrendingUp size={13} strokeWidth={2.4} className="shrink-0" />
+              <span>{sellThroughPct}%</span>
             </div>
           </div>
 
@@ -262,9 +260,9 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
               </div>
             ) : (
               <div className="space-y-4">
-                {topProducts.map((prod, idx) => {
+                {topProducts.map((prod) => {
                   const maxRevenue = topProducts[0]?.revenue || 1;
-                  const TOP_PRODUCT_BAR_SEGMENTS = 96;
+                  const TOP_PRODUCT_BAR_SEGMENTS = 64;
                   const filledSegments =
                     prod.revenue <= 0
                       ? 0
@@ -275,11 +273,6 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                             Math.round((prod.revenue / maxRevenue) * TOP_PRODUCT_BAR_SEGMENTS)
                           )
                         );
-                  const isLeader = idx === 0;
-                  const barViewWidth = TOP_PRODUCT_BAR_SEGMENTS * 2 - 1;
-                  const barFillWidth = filledSegments <= 0 ? 0 : filledSegments * 2 - 1;
-                  const patternId = `top-prod-bars-${timeframe}-${idx}`;
-                  const maskId = `top-prod-mask-${timeframe}-${idx}`;
 
                   return (
                     <div key={prod.id}>
@@ -296,45 +289,19 @@ export const StatisticsScreen: React.FC<StatisticsScreenProps> = ({
                           {formatCurrency(prod.revenue)}
                         </span>
                       </div>
-                      <svg
-                        viewBox={`0 0 ${barViewWidth} 16`}
-                        preserveAspectRatio="none"
-                        className="w-full h-4 block mt-2"
+                      <div
                         aria-hidden="true"
+                        className="w-full h-4 flex items-stretch gap-[2px] mt-2"
                       >
-                        <defs>
-                          <pattern
-                            id={patternId}
-                            width="2"
-                            height="16"
-                            patternUnits="userSpaceOnUse"
-                          >
-                            <rect x="0" y="0" width="1.15" height="16" rx="0.575" fill="white" />
-                          </pattern>
-                          <mask id={maskId}>
-                            <rect
-                              x="0"
-                              y="0"
-                              width={barViewWidth}
-                              height="16"
-                              fill={`url(#${patternId})`}
-                            />
-                          </mask>
-                        </defs>
-                        <g mask={`url(#${maskId})`}>
-                          <rect x="0" y="0" width={barViewWidth} height="16" fill="#E6EBE7" />
-                          {barFillWidth > 0 && (
-                            <rect
-                              x="0"
-                              y="0"
-                              width={barFillWidth}
-                              height="16"
-                              fill={isLeader ? '#00A652' : '#66CA97'}
-                              className="transition-[width] duration-300 ease-out"
-                            />
-                          )}
-                        </g>
-                      </svg>
+                        {Array.from({ length: TOP_PRODUCT_BAR_SEGMENTS }).map((_, segIdx) => (
+                          <span
+                            key={segIdx}
+                            className={`flex-1 min-w-0 h-full rounded-full transition-colors duration-300 ${
+                              segIdx < filledSegments ? 'bg-[#00A652]' : 'bg-[#E6EBE7]'
+                            }`}
+                          />
+                        ))}
+                      </div>
                     </div>
                   );
                 })}

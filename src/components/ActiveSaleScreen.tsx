@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   Check,
   AlertCircle,
-  Camera,
   Package,
   Download,
   Loader2,
@@ -641,11 +640,20 @@ export const ActiveSaleScreen: React.FC<ActiveSaleScreenProps> = ({
               id="btn-scan-more-header"
               type="button"
               onClick={handleOpenScannerToAdd}
-              className="h-9 px-3 rounded-full bg-[#00A652] hover:bg-[#008E46] active:bg-[#00773B] text-white text-[12.5px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+              className="h-10 pl-2.5 pr-2 rounded-full bg-white border border-[#E1E6E2] hover:bg-[#F7F9F8] active:scale-95 shadow-[0_2px_8px_rgba(32,37,34,0.05)] flex items-center gap-0.5 cursor-pointer transition-all shrink-0"
+              aria-label="Add products"
               title="Add products"
             >
-              <Camera size={15} />
-              <span>Add</span>
+              <Plus size={18} strokeWidth={2.5} className="text-[#202522] shrink-0" />
+              <span className="w-7 h-7 flex items-center justify-center shrink-0 overflow-hidden">
+                <img
+                  src="/assets/aistudio/1000103812_73758cbe.webp"
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="w-full h-full object-contain scale-[1.36] select-none pointer-events-none block"
+                />
+              </span>
             </button>
           </div>
         </div>
