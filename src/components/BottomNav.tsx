@@ -6,6 +6,8 @@ import { BarcodeScannerModal, ScannerOriginContext } from './BarcodeScannerModal
 import { toast } from 'sonner';
 import { useLanguage } from '../i18n/LanguageContext';
 import type { TranslationKey } from '../i18n/translations';
+import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
+import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
 
 interface BottomNavProps {
   activeTab: NavTab;
@@ -167,6 +169,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   currencySymbol = '₱',
 }) => {
   const { t } = useLanguage();
+  const isKeyboardOpen = useKeyboardOpen();
   // Barcode Scanner states
   const [isScannerOpen, setIsScannerOpen] = useState(false);
 
@@ -265,7 +268,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <nav
         id="bottom-nav-container"
         aria-label="Bottom Navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 flex justify-center pointer-events-none"
+        className={`fixed bottom-0 left-0 right-0 z-40 flex justify-center pointer-events-none ${
+          isKeyboardOpen ? 'hidden' : ''
+        }`}
       >
         <div className="w-full max-w-[430px] relative pointer-events-none">
           {/* Background Bar Silhouette with Curved Center Cutout */}

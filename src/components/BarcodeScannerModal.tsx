@@ -24,6 +24,7 @@ import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
 import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { Product, SaleItem, SaleTransaction, Shelf } from '../types';
 import { useProductImages } from '../hooks/useProductImages';
+import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
 import { KraftBoxCard } from './KraftBoxCard';
 import { useLanguage } from '../i18n/LanguageContext';
 
@@ -170,6 +171,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   currencySymbol = '₱',
 }) => {
   const { t, language } = useLanguage();
+  const isKeyboardOpen = useKeyboardOpen();
   const isInventoryMode =
     mode === 'inventory' || mode === 'single' || (!onProceedToActiveSale && Boolean(onScanSuccess));
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -1430,7 +1432,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 <div
                   className="flex-1 overflow-y-auto px-4 py-3"
                   style={{
-                    paddingBottom: 'calc(10rem + env(safe-area-inset-bottom, 0px))',
+                    paddingBottom: isKeyboardOpen
+                      ? '1.5rem'
+                      : 'calc(10rem + env(safe-area-inset-bottom, 0px))',
                   }}
                 >
                   {isShowingShelvesGrid ? (
@@ -1648,6 +1652,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 </div>
 
                 {/* Bottom Floating Bar: Summary & Checkout + Switcher */}
+                {!isKeyboardOpen && (
                 <div
                   className="absolute bottom-0 left-0 right-0 z-30 flex flex-col items-center gap-3.5 sm:gap-4 px-4 pt-6 bg-gradient-to-t from-[#F7F9FB] via-[#F7F9FB]/95 to-transparent pointer-events-none"
                   style={{
@@ -1707,6 +1712,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                     </div>
                   )}
                 </div>
+                )}
               </motion.div>
             ) : (
               /* LIVE CAMERA BARCODE SCANNER VIEW (Full Page) */
@@ -1942,7 +1948,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
                 {/* Bottom Floating Bar */}
                 <div
-                  className="relative z-30 flex flex-col items-center gap-3.5 sm:gap-4 p-4 pt-0"
+                  className={`relative z-30 flex flex-col items-center gap-3.5 sm:gap-4 p-4 pt-0 ${
+                    isKeyboardOpen ? 'hidden' : ''
+                  }`}
                   onClick={(e) => e.stopPropagation()}
                 >
                   {/* Floating Checkout Summary Bar if items have been scanned (Sales Mode only) */}
